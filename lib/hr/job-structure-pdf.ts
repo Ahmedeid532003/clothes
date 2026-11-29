@@ -76,6 +76,7 @@ function buildReportMarkup({
     align,
     html: `
       <div class="hr-pdf-root" dir="${dir}" style="direction:${dir};text-align:${align};font-family:'Cairo Variable','Cairo',Tahoma,Arial,sans-serif;color:#0f172a;background:#fff;padding:4px;">
+        <div class="brand-logo"><img src="/kipu-logo-640.png" alt="Kipu" /></div>
         ${safePortal ? `<div class="brand">${safePortal}</div>` : ''}
         <h1>${safeTitle}</h1>
         ${safeSubtitle ? `<p class="subtitle">${safeSubtitle}</p>` : ''}
@@ -84,14 +85,16 @@ function buildReportMarkup({
           <thead><tr>${headCells}</tr></thead>
           <tbody>${bodyRows}</tbody>
         </table>
-        <p class="footer">Ma7alyErp</p>
+        <p class="footer">Kipu</p>
       </div>
       <style>
         .hr-pdf-root { width: 100%; }
+        .hr-pdf-root .brand-logo { margin-bottom: 10px; }
+        .hr-pdf-root .brand-logo img { height: 36px; width: auto; display: block; }
         .hr-pdf-root .brand {
           display: inline-block;
           border-radius: 999px;
-          background: linear-gradient(135deg, #2563eb, #1d4ed8);
+          background: linear-gradient(135deg, #002D72, #1d4ed8);
           color: #fff;
           padding: 6px 14px;
           font-size: 10px;

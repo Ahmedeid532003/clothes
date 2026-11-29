@@ -13,7 +13,7 @@ type Props = {
 };
 
 /** Bump this on every UI deploy so iframe bypasses stale cached HTML/JS. */
-const PRODUCT_CANVAS_CACHE_BUST = 'v13-accent-restore-orange-20260808a';
+const PRODUCT_CANVAS_CACHE_BUST = 'v13-barcode-reports-20261129b';
 
 /**
  * Isolated product canvas host (iframe → product.html).

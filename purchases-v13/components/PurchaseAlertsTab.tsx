@@ -1,508 +1,64 @@
-import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// @ts-nocheck
+/**
+ * Ported from AI Studio purchases — Y1 (.tmp-purch-Y1_alerts.js).
+ */
+import React from 'react';
+import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
+import {
+  FileText,
+  Plus,
+  Columns3,
+  Download,
+  Printer,
+  ChevronRight,
+  ChevronLeft,
+  Save,
+  MapPin,
+  MoreHorizontal,
+  Eye,
+  Trash2,
+  ClipboardList,
+  Tags,
+  CreditCard,
+  TrendingUp,
+  FileBarChart2,
+  Calendar,
+  Bell,
+  RotateCcw,
+  Truck,
+  MessageCircle,
+  Phone,
+  Globe,
+  LayoutGrid,
+  Table2,
+  Filter,
+  ChevronUp,
+  ChevronDown,
+  ArrowUpDown,
+  Pencil,
+  CheckCircle2,
+  Search,
+  X as XIcon,
+  Check,
+  User,
+  Landmark,
+  Share2,
+  FileSpreadsheet,
+  Copy,
+  Package,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { cn } from '../lib/utils';
-import { Search, Package, Bell, Plus, Trash2, Send, Save, X, Phone, ChevronDown, Settings } from 'lucide-react';
-import { PurchaseOrder } from './PurchaseOrdersTab';
+import { ProductViewModal } from './ProductViewModal';
+import { ExportShareModal } from './ExportShareModal';
 
-interface PurchaseAlertsTabProps {
-  lang: 'ar' | 'en';
-  products: any[];
-  purchaseOrders?: PurchaseOrder[];
-  setPurchaseOrders?: React.Dispatch<React.SetStateAction<PurchaseOrder[]>>;
-}
 
-export const PurchaseAlertsTab: React.FC<PurchaseAlertsTabProps> = ({ lang, products, purchaseOrders, setPurchaseOrders }) => {
-  const isAr = lang === 'ar';
-  const [salesPercent, setSalesPercent] = useState<string>('65');
-  const [remainingBalance, setRemainingBalance] = useState<string>('2');
-  
-  const [filterType, setFilterType] = useState<'sales' | 'balance'>('sales');
-  const [sortBySupplier, setSortBySupplier] = useState(true);
-  const [isQueried, setIsQueried] = useState(true);
-  const [isDirty, setIsDirty] = useState(false);
-  const [seasonSearch, setSeasonSearch] = useState('');
-  const [selectedSeason, setSelectedSeason] = useState('current');
-  const [isSeasonOpen, setIsSeasonOpen] = useState(false);
 
-  const [orderModalOpen, setOrderModalOpen] = useState(false);
-  const [selectedSupplier, setSelectedSupplier] = useState<any>(null);
-  
-  // Dummy data representing alerted items per supplier
-  const [alertData, setAlertData] = useState([
-    {
-      supplierId: 'sup-1',
-      supplierName: isAr ? 'مكتب الروان للملابس' : 'Al Rawan Clothes',
-      supplierPhone: '201000000000',
-      totalItems: 10,
-      soldQuantity: 80,
-      totalQuantity: 120,
-      salesPercentage: 66,
-      items: [
-        { id: '1', barcode: '23252252', model: '300', desc: isAr ? 'قميص كاروه مقلم' : 'Striped Shirt', brand: isAr ? 'زارا' : 'Zara', inQty: 20, returnQty: 0, netIn: 20, netSold: 13, balance: 7, orderQty: 1 },
-        { id: '2', barcode: '23252253', model: '301', desc: isAr ? 'بنطلون جينز' : 'Jeans', brand: isAr ? 'زارا' : 'Zara', inQty: 15, returnQty: 2, netIn: 13, netSold: 10, balance: 3, orderQty: 2 },
-      ]
-    },
-    {
-      supplierId: 'sup-2',
-      supplierName: isAr ? 'مصنع النور' : 'Al Noor Factory',
-      supplierPhone: '201111111111',
-      totalItems: 5,
-      soldQuantity: 40,
-      totalQuantity: 50,
-      salesPercentage: 80,
-      items: [
-        { id: '3', barcode: '88776655', model: '400', desc: isAr ? 'تيشرت قطن' : 'Cotton T-Shirt', brand: isAr ? 'بولو' : 'Polo', inQty: 30, returnQty: 0, netIn: 30, netSold: 25, balance: 5, orderQty: 5 },
-      ]
-    }
-  ]);
+const ALERT_DIVISIONS = [{id:"men",nameAr:"رجالى",nameEn:"Men"},{id:"kids",nameAr:"اطفال",nameEn:"Kids"},{id:"women",nameAr:"حريمى",nameEn:"Women"},{id:"shoes_bags",nameAr:"احذيه وشنط",nameEn:"Shoes & Bags"}] as any[];
 
-  const handleQuery = () => {
-    // In a real app, this would fetch or filter data based on the selected criteria
-    setIsQueried(true);
-    setIsDirty(false);
-  };
+/** Studio injects extra supplier groups at build-time; keep empty fallback for canvas. */
+const EXTRA_SUPPLIER_GROUPS: { id: string; name: string }[] = [];
 
-  const handleRemoveItem = (supplierId: string, itemId: string) => {
-    setAlertData(prev => prev.map(sup => {
-      if (sup.supplierId === supplierId) {
-        return {
-          ...sup,
-          items: sup.items.filter(item => item.id !== itemId)
-        };
-      }
-      return sup;
-    }));
-  };
-
-  const handleOpenOrder = (supplier: any) => {
-    setSelectedSupplier(supplier);
-    setOrderModalOpen(true);
-  };
-
-  const createOrder = (withWhatsapp: boolean) => {
-    if (setPurchaseOrders && purchaseOrders && selectedSupplier) {
-      const newOrder: PurchaseOrder = {
-        id: "PO-" + Date.now(),
-        code: "PO-" + Math.floor(Math.random() * 10000),
-        barcode: new Date().toISOString().split('T')[0],
-        name: selectedSupplier.supplierName,
-        costPrice: 0, 
-        sellPrice: 0,
-        groupId: 'not_supplied',
-        components: selectedSupplier.items.map((i: any) => ({
-          productId: i.id,
-          qty: i.orderQty
-        }))
-      };
-      setPurchaseOrders([newOrder, ...purchaseOrders]);
-      
-      if (withWhatsapp && selectedSupplier.supplierPhone) {
-        const text = isAr 
-          ? `مرحبا، نود طلب طلبية جديدة:\n${selectedSupplier.items.map((i: any) => `- ${i.desc} (كمية: ${i.orderQty})`).join('\n')}`
-          : `Hello, we would like to place a new order:\n${selectedSupplier.items.map((i: any) => `- ${i.desc} (Qty: ${i.orderQty})`).join('\n')}`;
-        window.open(`https://wa.me/${selectedSupplier.supplierPhone}?text=${encodeURIComponent(text)}`, '_blank');
-      }
-      
-      setOrderModalOpen(false);
-      
-      // Remove the supplier from alerts after creating order
-      setAlertData(prev => prev.filter(sup => sup.supplierId !== selectedSupplier.supplierId));
-    }
-  };
-
-  return (
-    <div className="h-full flex flex-col space-y-4" dir={isAr ? "rtl" : "ltr"}>
-      {/* Header */}
-      <div className="bg-white shadow-sm border border-gray-300 rounded-[12px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px]">
-        <div className="flex items-center justify-between h-full gap-4">
-          <div className="space-y-0.5 overflow-hidden">
-            <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate">
-              <Bell className="w-5 h-5 text-orange-500 shrink-0" />
-              <span className="truncate">{isAr ? "التنبيهات لشراء المنتجات" : "Products Purchase Alerts"}</span>
-            </h2>
-            <p className="text-[10px] sm:text-xs text-slate-500 truncate">
-              {isAr ? "تنبيهات لسرعة تكرار شراء الأصناف التي تحقق أعلى معدلات للمبيعات" : "Alerts for fast re-purchasing of high-selling items"}
-            </p>
-          </div>
-
-          <button
-            onClick={handleQuery}
-            disabled={!isDirty}
-            className={cn(
-              "h-[36px] pr-4 pl-2 font-black rounded-lg shadow-sm transition-colors text-xs flex items-center gap-2 w-[134px] justify-center",
-              isDirty ? "bg-orange-500 hover:bg-orange-600 text-white" : "bg-slate-200 text-slate-400 cursor-not-allowed"
-            )}
-          >
-            <Search size={16} />
-            {isAr ? "إعادة التحميل" : "Reload"}
-          </button>
-        </div>
-      </div>
-
-      {/* Filters Section */}
-      <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm mt-4 mb-4 -mx-[8px] text-[12px]">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          <div className="flex flex-col gap-3">
-            <label className={cn("flex items-center gap-3 border rounded-lg p-2 bg-slate-50 text-[16px] h-[42px] transition-colors cursor-pointer", filterType === 'sales' ? "border-orange-500" : "border-gray-300")}>
-              <input 
-                type="checkbox" 
-                checked={filterType === 'sales'} 
-                onChange={() => { setFilterType('sales'); setIsDirty(true); }}
-                className="w-4 h-4 rounded text-orange-500 focus:ring-orange-500 accent-orange-500 cursor-pointer"
-              />
-              <span className="font-bold text-[11px] text-slate-700 flex-1">{isAr ? "مبيعات تساوي أو أعلى من :" : "Sales >= :"}</span>
-              <div className="flex items-center gap-2 bg-white border border-gray-300 rounded px-2" onClick={(e) => e.stopPropagation()}>
-                <span className="text-slate-500 font-bold text-[11px]">%</span>
-                <input 
-                  type="number" 
-                  value={salesPercent}
-                  onChange={(e) => { setSalesPercent(e.target.value); setIsDirty(true); }}
-                  disabled={filterType !== 'sales'}
-                  className="w-16 h-8 outline-none text-left font-bold text-[14px] text-slate-700 disabled:bg-slate-100"
-                />
-              </div>
-            </label>
-            <label className={cn("flex items-center gap-2 border rounded-lg p-2 bg-slate-50 h-[42px] transition-colors cursor-pointer", sortBySupplier ? "border-orange-500" : "border-gray-300")}>
-              <input 
-                type="checkbox" 
-                checked={sortBySupplier} 
-                onChange={(e) => { setSortBySupplier(e.target.checked); setIsDirty(true); }}
-                className="w-4 h-4 rounded text-orange-500 focus:ring-orange-500 accent-orange-500 cursor-pointer"
-              />
-              <span className="font-bold text-[11px] text-slate-700">{isAr ? "ترتيب حسب المورد" : "Sort by Supplier"}</span>
-            </label>
-          </div>
-          
-          <div className="flex flex-col gap-3">
-            <label className={cn("flex items-center gap-3 border rounded-lg p-2 bg-slate-50 h-[42px] transition-colors cursor-pointer", filterType === 'balance' ? "border-orange-500" : "border-gray-300")}>
-              <input 
-                type="checkbox" 
-                checked={filterType === 'balance'} 
-                onChange={() => { setFilterType('balance'); setIsDirty(true); }}
-                className="w-4 h-4 rounded text-orange-500 focus:ring-orange-500 accent-orange-500 cursor-pointer"
-              />
-              <span className="font-bold text-[11px] text-slate-700 flex-1">{isAr ? "الرصيد الحالي يساوي أو أقل من :" : "Current balance <= :"}</span>
-              <div className="flex items-center gap-2 bg-white border border-gray-300 rounded px-2" onClick={(e) => e.stopPropagation()}>
-                <span className="text-slate-500 font-bold text-[11px]">{isAr ? "قطعة" : "Pcs"}</span>
-                <input 
-                  type="number" 
-                  value={remainingBalance}
-                  onChange={(e) => { setRemainingBalance(e.target.value); setIsDirty(true); }}
-                  disabled={filterType !== 'balance'}
-                  className="w-16 h-8 outline-none text-left font-bold text-[14px] text-slate-700 disabled:bg-slate-100"
-                />
-              </div>
-            </label>
-            
-            <div className="relative border border-gray-300 rounded-lg bg-slate-50 h-[42px] flex items-center">
-              <button
-                type="button"
-                onClick={() => setIsSeasonOpen(!isSeasonOpen)}
-                className="w-full h-full px-3 flex items-center justify-between text-[13px] font-bold text-slate-700 outline-none"
-              >
-                <span>
-                  {selectedSeason === 'current' && (isAr ? "الموسم الحالي" : "Current Season")}
-                  {selectedSeason === 'summer' && (isAr ? "صيفي" : "Summer")}
-                  {selectedSeason === 'winter' && (isAr ? "شتوي" : "Winter")}
-                  {selectedSeason === 'autumn' && (isAr ? "خريفي" : "Autumn")}
-                  {selectedSeason === 'spring' && (isAr ? "ربيعي" : "Spring")}
-                </span>
-                <ChevronDown size={16} className={cn("text-slate-500 transition-transform", isSeasonOpen ? "rotate-180" : "")} />
-              </button>
-
-              <AnimatePresence>
-                {isSeasonOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -5 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -5 }}
-                    className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden z-50"
-                  >
-                    <div className="p-2 border-b border-gray-100">
-                      <div className="relative">
-                        <input
-                          type="text"
-                          value={seasonSearch}
-                          onChange={(e) => setSeasonSearch(e.target.value)}
-                          placeholder={isAr ? "بحث عن موسم..." : "Search season..."}
-                          className="w-full text-[12px] p-2 pl-8 pr-2 rtl:pr-8 rtl:pl-2 bg-slate-50 border border-gray-200 rounded-md outline-none focus:border-orange-400 focus:bg-white transition-colors"
-                        />
-                        <Search size={14} className="absolute left-2.5 rtl:right-2.5 rtl:left-auto top-1/2 -translate-y-1/2 text-slate-400" />
-                      </div>
-                    </div>
-                    <div className="max-h-48 overflow-y-auto">
-                      {[
-                        { value: 'current', label: isAr ? 'الموسم الحالي' : 'Current Season' },
-                        { value: 'summer', label: isAr ? 'صيفي' : 'Summer' },
-                        { value: 'winter', label: isAr ? 'شتوي' : 'Winter' },
-                        { value: 'autumn', label: isAr ? 'خريفي' : 'Autumn' },
-                        { value: 'spring', label: isAr ? 'ربيعي' : 'Spring' },
-                      ].filter(opt => opt.label.toLowerCase().includes(seasonSearch.toLowerCase()))
-                        .map(opt => (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => {
-                            setSelectedSeason(opt.value);
-                            setIsDirty(true);
-                            setIsSeasonOpen(false);
-                            setSeasonSearch('');
-                          }}
-                          className={cn(
-                            "w-full text-start px-3 py-2 text-[12px] transition-colors",
-                            selectedSeason === opt.value ? "bg-orange-50 text-orange-600 font-bold" : "text-slate-700 hover:bg-slate-50"
-                          )}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                      {[
-                        { value: 'current', label: isAr ? 'الموسم الحالي' : 'Current Season' },
-                        { value: 'summer', label: isAr ? 'صيفي' : 'Summer' },
-                        { value: 'winter', label: isAr ? 'شتوي' : 'Winter' },
-                        { value: 'autumn', label: isAr ? 'خريفي' : 'Autumn' },
-                        { value: 'spring', label: isAr ? 'ربيعي' : 'Spring' },
-                      ].filter(opt => opt.label.toLowerCase().includes(seasonSearch.toLowerCase())).length === 0 && (
-                        <div className="px-3 py-4 text-center text-[12px] text-slate-500">
-                          {isAr ? "لا توجد نتائج" : "No results found"}
-                        </div>
-                      )}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Results Section */}
-      <div className="flex-1 overflow-y-auto space-y-6 pb-20">
-        {isQueried && alertData.map((supplier) => (
-          <div key={supplier.supplierId} className="bg-white rounded-xl border-2 border-orange-200 overflow-hidden shadow-sm mb-4">
-            {/* Supplier Header */}
-            <div className="bg-slate-50 p-3 sm:px-4 sm:pt-[6px] sm:h-[46px] border-b border-orange-200 flex flex-col sm:flex-row flex-wrap gap-3 sm:gap-4 items-stretch sm:items-center justify-between text-[11px]">
-              <h3 className="text-[14px] sm:text-[12px] font-black text-slate-800 leading-[18.5px] sm:h-[34px] sm:w-[114px] sm:-mr-[13px] text-center sm:text-right flex items-center justify-center sm:justify-start w-full sm:w-auto">{supplier.supplierName}</h3>
-              
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-4 text-[11px] font-bold w-full sm:w-auto">
-                <div className="bg-white px-4 py-2 sm:py-1 border border-gray-300 rounded-lg text-slate-700 sm:h-[34px] sm:pt-[7px] sm:pb-0 w-full sm:w-auto text-center">
-                  {isAr ? "عدد الأصناف" : "Items Count"}: <span className="text-orange-600 ml-1">{supplier.totalItems}</span>
-                </div>
-                <div className="bg-white px-4 py-2 sm:py-1 border border-gray-300 rounded-lg text-slate-700 sm:h-[34px] sm:pt-[7px] sm:pb-0 sm:-mr-[2px] sm:-ml-[11px] w-full sm:w-auto text-center">
-                  {isAr ? "مبيعاتهم" : "Sales"}: <span className="text-orange-600 ml-1">{isAr ? `عدد ${supplier.soldQuantity} من أصل ${supplier.totalQuantity}` : `${supplier.soldQuantity} out of ${supplier.totalQuantity}`}</span>
-                </div>
-                <div className="bg-white px-4 py-2 sm:py-1 border border-gray-300 rounded-lg text-slate-700 sm:h-[34px] sm:pt-[7px] sm:pb-0 sm:-ml-[10px] sm:-mr-[1px] w-full sm:w-auto text-center">
-                  {isAr ? "نسبة مبيعاتهم" : "Sales Ratio"}: <span className="text-orange-600 ml-1">{supplier.salesPercentage}%</span>
-                </div>
-                
-                <button 
-                  onClick={() => handleOpenOrder(supplier)}
-                  className="bg-orange-500 hover:bg-orange-600 text-white px-6 py-2 sm:py-1 rounded-lg font-black transition-colors text-[14px] sm:text-[12px] sm:h-[34px] sm:-ml-[9px] w-full sm:w-auto mt-2 sm:mt-0"
-                >
-                  {isAr ? "اصنع أمر شراء" : "Create Order"}
-                </button>
-              </div>
-            </div>
-
-            {/* Supplier Items - Desktop Table & Mobile Cards */}
-            <div className="w-full">
-              {/* Desktop Table */}
-              <div className="hidden lg:block overflow-x-auto">
-                <table className="w-full text-left rtl:text-right border-collapse text-xs font-bold text-slate-700">
-                  <thead className="sticky top-0 z-30 bg-orange-500 text-white select-none">
-                    <tr className="bg-orange-500 text-white font-extrabold border-b border-white/30">
-                      <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? "باركود" : "Barcode"}</th>
-                      <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? "موديل" : "Model"}</th>
-                      <th className="p-1.5 text-center w-auto min-w-[120px] whitespace-normal break-words">{isAr ? "اسم الصنف" : "Item Name"}</th>
-                      <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? "وارد" : "In"}</th>
-                      <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? "مرتد" : "Return"}</th>
-                      <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? "صافي مباع" : "Net Sold"}</th>
-                      <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? "رصيد بكل الفروع" : "Total Balance"}</th>
-                      <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? "اوردر" : "Order"}</th>
-                      <th className="p-1.5 text-center w-auto whitespace-nowrap"><Settings className="w-4 h-4 mx-auto text-white" /></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-300 text-[#040466]">
-                    {supplier.items.map((item: any, idx: number) => (
-                      <tr key={item.id} className={cn("transition-colors hover:bg-orange-50/70 border-b border-gray-200", idx % 2 === 0 ? "bg-white" : "bg-slate-50/50")}>
-                        <td className="p-1.5 whitespace-nowrap text-center font-black">{item.barcode}</td>
-                        <td className="p-1.5 whitespace-nowrap text-center">{item.model}</td>
-                        <td className="p-1.5 text-right text-[#040466] whitespace-normal break-words min-w-[120px]">
-                          {item.brand} {item.desc}
-                        </td>
-                        <td className="p-1.5 text-center whitespace-nowrap">{item.inQty}</td>
-                        <td className="p-1.5 text-center whitespace-nowrap">{item.returnQty > 0 ? item.returnQty : ''}</td>
-                        <td className="p-1.5 text-center whitespace-nowrap font-black text-orange-600">{item.netSold}</td>
-                        <td className="p-1.5 text-center whitespace-nowrap font-black">{item.balance}</td>
-                        <td className="p-1.5 text-center whitespace-nowrap">
-                          <input 
-                            type="number" 
-                            value={item.orderQty}
-                            onChange={(e) => {
-                              const val = parseInt(e.target.value) || 0;
-                              setAlertData(prev => prev.map(s => s.supplierId === supplier.supplierId ? {
-                                ...s,
-                                items: s.items.map(i => i.id === item.id ? { ...i, orderQty: val } : i)
-                              } : s));
-                            }}
-                            className="w-full max-w-[64px] h-8 text-center border border-gray-300 rounded focus:border-orange-500 outline-none font-bold text-slate-700 bg-white"
-                          />
-                        </td>
-                        <td className="p-1.5 text-center whitespace-nowrap">
-                          <button 
-                            onClick={() => handleRemoveItem(supplier.supplierId, item.id)}
-                            className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors mx-auto"
-                            title={isAr ? "إزالة من التنبيهات" : "Remove from alerts"}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                    {supplier.items.length === 0 && (
-                      <tr>
-                        <td colSpan={9} className="p-6 text-slate-400 text-center font-bold">
-                          {isAr ? "لا توجد أصناف" : "No items"}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Mobile Cards */}
-              <div className="lg:hidden flex flex-col gap-3 p-3 bg-slate-50">
-                {supplier.items.map((item: any) => (
-                  <div key={item.id} className="bg-white border border-gray-200 rounded-xl p-3 shadow-sm flex flex-col gap-3 relative">
-                    <button 
-                      onClick={() => handleRemoveItem(supplier.supplierId, item.id)}
-                      className="absolute top-3 left-3 rtl:right-auto rtl:left-3 ltr:right-3 ltr:left-auto p-1.5 text-red-500 bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
-                      title={isAr ? "إزالة من التنبيهات" : "Remove from alerts"}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                    
-                    <div className="flex flex-col pr-8 rtl:pr-0 rtl:pl-8">
-                      <span className="text-xs text-slate-500 mb-1 font-bold" dir="ltr">{item.barcode} • {item.model}</span>
-                      <h4 className="text-[13px] font-bold text-slate-800 leading-tight">{item.brand} {item.desc}</h4>
-                    </div>
-                    
-                    <div className="grid grid-cols-4 gap-2 text-center text-xs bg-slate-50 p-2 rounded-lg border border-gray-100">
-                      <div className="flex flex-col">
-                        <span className="text-slate-500 mb-0.5">{isAr ? "وارد" : "In"}</span>
-                        <span className="font-bold text-slate-700">{item.inQty}</span>
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-slate-500 mb-0.5">{isAr ? "مرتد" : "Return"}</span>
-                        <span className="font-bold text-slate-700">{item.returnQty > 0 ? item.returnQty : '-'}</span>
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-slate-500 mb-0.5">{isAr ? "مباع" : "Sold"}</span>
-                        <span className="font-black text-orange-600">{item.netSold}</span>
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-slate-500 mb-0.5">{isAr ? "رصيد" : "Bal"}</span>
-                        <span className="font-black text-slate-700">{item.balance}</span>
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center justify-between border-t border-gray-100 pt-3 mt-1">
-                      <span className="font-bold text-slate-700 text-[13px]">{isAr ? "تكرار (اوردر)" : "Order Qty"}</span>
-                      <input 
-                        type="number" 
-                        value={item.orderQty}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value) || 0;
-                          setAlertData(prev => prev.map(s => s.supplierId === supplier.supplierId ? {
-                            ...s,
-                            items: s.items.map(i => i.id === item.id ? { ...i, orderQty: val } : i)
-                          } : s));
-                        }}
-                        className="w-20 h-9 text-center border border-gray-300 rounded focus:border-orange-500 outline-none font-bold text-slate-700 bg-white"
-                      />
-                    </div>
-                  </div>
-                ))}
-                {supplier.items.length === 0 && (
-                  <div className="p-6 text-slate-400 text-center font-bold bg-white border border-gray-200 rounded-xl">
-                    {isAr ? "لا توجد أصناف" : "No items"}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        ))}
-        {isQueried && alertData.length === 0 && (
-          <div className="text-center p-12 bg-white rounded-xl border border-gray-200">
-            <Package size={48} className="mx-auto text-slate-300 mb-4" />
-            <p className="text-lg font-bold text-slate-500">{isAr ? "لا توجد تنبيهات تطابق المعايير المحددة" : "No alerts matching the selected criteria"}</p>
-          </div>
-        )}
-      </div>
-
-      {/* Create Order Modal */}
-      <AnimatePresence>
-        {orderModalOpen && selectedSupplier && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
-              onClick={() => setOrderModalOpen(false)}
-            />
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 20 }}
-              className="relative bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden"
-            >
-              <div className="bg-orange-500 p-4 flex items-center justify-between text-white">
-                <h3 className="text-lg font-black flex items-center gap-2">
-                  <Package className="w-5 h-5" />
-                  {isAr ? "إنشاء أمر شراء" : "Create Purchase Order"}
-                </h3>
-                <button 
-                  onClick={() => setOrderModalOpen(false)}
-                  className="p-1 hover:bg-white/20 rounded-lg transition-colors"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-              
-              <div className="p-6 space-y-6">
-                <div className="text-center">
-                  <p className="text-slate-500 text-sm font-bold mb-1">{isAr ? "المورد" : "Supplier"}</p>
-                  <p className="text-xl font-black text-slate-800">{selectedSupplier.supplierName}</p>
-                </div>
-                
-                <div className="bg-slate-50 p-4 rounded-xl border border-gray-200">
-                  <p className="text-center font-bold text-slate-700 mb-2">
-                    {isAr ? `سيتم إنشاء أمر شراء لعدد ${selectedSupplier.items.length} صنف` : `Order will be created for ${selectedSupplier.items.length} items`}
-                  </p>
-                </div>
-                
-                <div className="flex flex-col gap-3">
-                  <button
-                    onClick={() => createOrder(false)}
-                    className="w-full py-3 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <Save size={18} />
-                    {isAr ? "حفظ فقط" : "Save Only"}
-                  </button>
-                  <button
-                    onClick={() => createOrder(true)}
-                    className="w-full py-3 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <Phone size={18} />
-                    {isAr ? "حفظ وإرسال على واتساب" : "Save & Send via WhatsApp"}
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-};
+export function PurchaseAlertsTab({lang:t,products:a,purchaseOrders:n,setPurchaseOrders:o,groups:l=[]}) {const r=t==="ar",[i,p]=React.useState("65"),[x,j]=React.useState("2"),[u,y]=React.useState("sales"),[g,w]=React.useState(!0),[k,M]=React.useState(!0),[F,c]=React.useState(!1),[T,se]=React.useState(""),[B,W]=React.useState("current"),[f,Z]=React.useState(!1),[D,fe]=React.useState("all"),[V,te]=React.useState(!1),[ae,_]=React.useState(""),[oe,ne]=React.useState(["all"]),[le,b]=React.useState(!1),[he,v]=React.useState(!1),[S,E]=React.useState(null),[I,re]=React.useState(null),[xe,C]=React.useState(!1),[N,q]=React.useState(""),[Y,de]=React.useState([]),[z,$]=React.useState(""),[H,P]=React.useState(""),[U,X]=React.useState([{supplierId:"sup-1",supplierName:r?"مكتب الروان للملابس":"Al Rawan Clothes",supplierPhone:"01012344321",items:[{id:"1",barcode:"23252252",model:"300",desc:r?"قميص كاروه مقلم":"Striped Shirt",brand:r?"زارا":"Zara",department:"رجالى",inQty:20,returnQty:0,netIn:20,netSold:13,balance:7,orderQty:1},{id:"2",barcode:"23252253",model:"301",desc:r?"بنطلون جينز كاجوال":"Casual Jeans",brand:r?"زارا":"Zara",department:"رجالى",inQty:15,returnQty:2,netIn:13,netSold:10,balance:3,orderQty:2}]},{supplierId:"sup-2",supplierName:r?"مصنع النور":"Al Noor Factory",supplierPhone:"01144556677",items:[{id:"3",barcode:"88776655",model:"400",desc:r?"تيشرت قطن أطفال":"Kids Cotton T-Shirt",brand:r?"بولو":"Polo",department:"اطفال",inQty:30,returnQty:0,netIn:30,netSold:25,balance:5,orderQty:5},{id:"4",barcode:"88776656",model:"402",desc:r?"شورت جينز أولادي":"Boys Denim Shorts",brand:r?"ديفاكتو":"DeFacto",department:"اطفال",inQty:25,returnQty:1,netIn:24,netSold:20,balance:4,orderQty:3}]},{supplierId:"sup-3",supplierName:r?"مكتب سارة للأزياء":"Sarah Fashion Office",supplierPhone:"01233445566",items:[{id:"5",barcode:"77665544",model:"510",desc:r?"فستان سهرة شيفون":"Chiffon Evening Dress",brand:r?"مانجو":"Mango",department:"حريمى",inQty:25,returnQty:1,netIn:24,netSold:18,balance:6,orderQty:3},{id:"6",barcode:"77665546",model:"512",desc:r?"بلوزة حريرية مطرزة":"Embroidered Silk Blouse",brand:r?"اتش اند ام":"H&M",department:"حريمى",inQty:20,returnQty:0,netIn:20,netSold:16,balance:4,orderQty:2}]},{supplierId:"sup-4",supplierName:r?"شركة النيل للمصنوعات الجلدية":"Nile Leather Co.",supplierPhone:"01566778899",items:[{id:"7",barcode:"66554433",model:"601",desc:r?"حذاء كلاسيك جلد طبيعي":"Classic Leather Shoes",brand:r?"كلاركس":"Clarks",department:"احذيه وشنط",inQty:18,returnQty:0,netIn:18,netSold:14,balance:4,orderQty:2},{id:"8",barcode:"66554434",model:"605",desc:r?"حقيبة يد نسائية فاخرة":"Luxury Handbag",brand:r?"غوتشي":"Gucci",department:"احذيه وشنط",inQty:12,returnQty:0,netIn:12,netSold:9,balance:3,orderQty:2}]}]),K=React.useMemo(()=>{const ie=[{id:"all",nameAr:"كل الموردين",nameEn:"All Suppliers"},{id:"sup-1",nameAr:"مكتب الروان للملابس",nameEn:"Al Rawan Clothes"},{id:"sup-2",nameAr:"مصنع النور",nameEn:"Al Noor Factory"},{id:"sup-3",nameAr:"مكتب سارة للأزياء",nameEn:"Sarah Fashion Office"},{id:"sup-4",nameAr:"شركة النيل للمصنوعات الجلدية",nameEn:"Nile Leather Co."}],Me=[...(EXTRA_SUPPLIER_GROUPS||[]),...(Array.isArray(l)?l:[])].map(we=>({id:we.id,nameAr:we.nameAr||we.name||"",nameEn:we.nameEn||we.name||""})).filter(we=>we.id&&!ie.some(Q=>Q.id===we.id));return[...ie,...Me]},[]),G=ie=>{if(c(!0),ie==="all"){oe.includes("all")||oe.length===ALERT_DIVISIONS.length?ne([]):ne(["all"]);return}let Me;oe.includes("all")?Me=ALERT_DIVISIONS.map(we=>we.id).filter(we=>we!==ie):oe.includes(ie)?Me=oe.filter(we=>we!==ie):(Me=[...oe,ie],Me.length===ALERT_DIVISIONS.length&&(Me=["all"])),ne(Me.length===0?[]:Me)},Pe=()=>oe.includes("all")||oe.length===ALERT_DIVISIONS.length?r?"كل الاقسام":"All Divisions":oe.length===0?r?"لم يتم تحديد قسم":"No division selected":oe.length<=2?oe.map(ie=>{var Me;return(Me=ALERT_DIVISIONS.find(we=>we.id===ie))==null?void 0:Me[r?"nameAr":"nameEn"]}).filter(Boolean).join(" ، "):r?`محدد (${oe.length})`:`Selected (${oe.length})`,be=()=>{if(D==="all")return r?"كل الموردين":"All Suppliers";const ie=K.find(Me=>Me.id===D);return ie?r?ie.nameAr||ie.nameEn:ie.nameEn||ie.nameAr:r?"كل الموردين":"All Suppliers"},me=React.useMemo(()=>{let ie=U;return D!=="all"&&(ie=ie.filter(Me=>Me.supplierId===D||Me.supplierName===D)),ie.map(Me=>{const we=Me.items.filter(We=>{if(!oe.includes("all")&&oe.length>0){const Fe=We.department;if(!oe.some(Le=>!!(Le==="men"&&(Fe==="رجالى"||Fe!=null&&Fe.includes("رجال")||Fe!=null&&Fe.toLowerCase().includes("men"))||Le==="kids"&&(Fe==="اطفال"||Fe!=null&&Fe.includes("طفل")||Fe!=null&&Fe.toLowerCase().includes("kid"))||Le==="women"&&(Fe==="حريمى"||Fe!=null&&Fe.includes("حريم")||Fe!=null&&Fe.toLowerCase().includes("women"))||Le==="shoes_bags"&&(Fe==="احذيه وشنط"||Fe!=null&&Fe.includes("حذاء")||Fe!=null&&Fe.includes("شنط")||Fe!=null&&Fe.includes("احذية")||Fe!=null&&Fe.toLowerCase().includes("shoe")||Fe!=null&&Fe.toLowerCase().includes("bag")))))return!1}if(u==="sales"){if((We.netIn>0?We.netSold/We.netIn*100:0)<Number(i||0))return!1}else if(u==="balance"&&We.balance>Number(x||0))return!1;return!0}),Q=we.reduce((We,Fe)=>We+(Fe.netSold||0),0),J=we.reduce((We,Fe)=>We+(Fe.inQty||0),0),ve=J>0?Math.round(Q/J*100):0;return{...Me,items:we,totalItems:we.length,soldQuantity:Q,totalQuantity:J,salesPercentage:ve}}).filter(Me=>Me.items.length>0)},[U,D,oe,u,i,x]),pe=()=>{M(!0),c(!1)},L=(ie,Me)=>{X(we=>we.map(Q=>Q.supplierId===ie?{...Q,items:Q.items.filter(J=>J.id!==Me)}:Q))},A=(ie,Me)=>{const we=(a||[]).find(Q=>Q.barcode===ie.barcode||Q.code===ie.model||Q.id===ie.id);re(we||{id:ie.id||`prod-${ie.barcode}`,code:ie.model||ie.barcode,barcode:ie.barcode,name:`${ie.brand||""} ${ie.desc||""}`.trim(),nameAr:`${ie.brand||""} ${ie.desc||""}`.trim(),nameEn:ie.desc||"",brand:ie.brand||"",department:ie.department||"",category:ie.department||"",itemCategory:ie.department||"",costPrice:ie.costPrice||0,sellPrice:ie.sellPrice||0,reorderPoint:ie.balance||5,balance:ie.balance||0,supplierName:(Me==null?void 0:Me.supplierName)||(r?"مورد عام":"General Supplier"),inQty:ie.inQty||0,netSold:ie.netSold||0,returnQty:ie.returnQty||0})},Ne=ie=>{E(ie),v(!0)},Ae=()=>{if(!S)return;const ie="PO-"+Math.floor(1e3+Math.random()*9e3),Me={id:"PO-"+Date.now(),code:ie,barcode:new Date().toISOString().split("T")[0],name:S.supplierName,costPrice:0,sellPrice:0,groupId:"not_supplied",components:S.items.map(Q=>({productId:Q.id,qty:Q.orderQty||1,barcode:Q.barcode,model:Q.model,desc:Q.desc,brand:Q.brand}))};o&&n&&o([Me,...n]);const we=S.items.map(Q=>({...r?{"رقم الأمر":ie,المورد:S.supplierName,الباركود:Q.barcode,الموديل:Q.model,القسم:Q.department||"عام","اسم الصنف":`${Q.brand||""} ${Q.desc||""}`.trim(),"الكمية المطلوبة":Q.orderQty||1,"الرصيد الحالي":Q.balance,"صافي المباع":Q.netSold}:{"Order No":ie,Supplier:S.supplierName,Barcode:Q.barcode,Model:Q.model,Division:Q.department||"General","Item Name":`${Q.brand||""} ${Q.desc||""}`.trim(),"Order Qty":Q.orderQty||1,"Current Balance":Q.balance,"Net Sold":Q.netSold}}));q(r?`أمر شراء - ${ie} - ${S.supplierName}`:`Purchase Order - ${ie} - ${S.supplierName}`),de(we),$(S.supplierPhone||""),P(S.supplierName||""),X(Q=>Q.filter(J=>J.supplierId!==S.supplierId)),v(!1),C(!0)},O=()=>{if(!S)return;const ie="PO-"+Math.floor(1e3+Math.random()*9e3),Me={id:"PO-"+Date.now(),code:ie,barcode:new Date().toISOString().split("T")[0],name:S.supplierName,costPrice:0,sellPrice:0,groupId:"not_supplied",components:S.items.map(we=>({productId:we.id,qty:we.orderQty||1,barcode:we.barcode,model:we.model,desc:we.desc,brand:we.brand}))};o&&n&&o([Me,...n]),X(we=>we.filter(Q=>Q.supplierId!==S.supplierId)),v(!1)};return jsxs("div",{className:"h-full flex flex-col space-y-4",dir:r?"rtl":"ltr",children:[jsx("div",{className:"bg-white shadow-sm border border-gray-300 rounded-[12px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px]",children:jsxs("div",{className:"flex items-center justify-between h-full gap-4",children:[jsxs("div",{className:"space-y-0.5 overflow-hidden",children:[jsxs("h2",{className:"text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate",children:[jsx(Bell,{className:"w-5 h-5 text-orange-500 shrink-0"}),jsx("span",{className:"truncate",children:r?"التنبيهات لشراء المنتجات":"Products Purchase Alerts"})]}),jsx("p",{className:"text-[10px] sm:text-xs text-slate-500 truncate",children:r?"تنبيهات لسرعة تكرار شراء الأصناف التي تحقق أعلى معدلات للمبيعات":"Alerts for fast re-purchasing of high-selling items"})]}),jsxs("button",{onClick:pe,disabled:!F,className:cn("h-[36px] pr-4 pl-2 font-black rounded-lg shadow-sm transition-colors text-xs flex items-center gap-2 w-[134px] justify-center cursor-pointer",F?"bg-orange-500 hover:bg-orange-600 text-white":"bg-slate-200 text-slate-400 cursor-not-allowed"),children:[jsx(Search,{size:16}),r?"إعادة التحميل":"Reload"]})]})}),jsx("div",{className:"bg-white p-4 rounded-xl border border-gray-200 shadow-sm mt-4 mb-4 -mx-[8px] text-[12px]",children:jsxs("div",{className:"grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-3.5",children:[jsxs("label",{className:cn("flex items-center gap-3 border rounded-lg p-2 bg-slate-50 text-[16px] h-[42px] transition-colors cursor-pointer",u==="sales"?"border-orange-500 bg-orange-50/20":"border-gray-300"),children:[jsx("input",{type:"checkbox",checked:u==="sales",onChange:()=>{y("sales"),c(!0)},className:"w-4 h-4 rounded text-orange-500 focus:ring-orange-500 accent-orange-500 cursor-pointer"}),jsx("span",{className:"font-bold text-[11px] text-slate-700 flex-1",children:r?"مبيعات تساوي أو أعلى من :":"Sales >= :"}),jsxs("div",{className:"flex items-center gap-2 bg-white border border-gray-300 rounded px-2",onClick:ie=>ie.stopPropagation(),children:[jsx("span",{className:"text-slate-500 font-bold text-[11px]",children:"%"}),jsx("input",{type:"number",value:i,onChange:ie=>{p(ie.target.value),c(!0)},disabled:u!=="sales",className:"w-16 h-8 outline-none text-left font-bold text-[14px] text-slate-700 disabled:bg-slate-100"})]})]}),jsxs("label",{className:cn("flex items-center gap-3 border rounded-lg p-2 bg-slate-50 h-[42px] transition-colors cursor-pointer",u==="balance"?"border-orange-500 bg-orange-50/20":"border-gray-300"),children:[jsx("input",{type:"checkbox",checked:u==="balance",onChange:()=>{y("balance"),c(!0)},className:"w-4 h-4 rounded text-orange-500 focus:ring-orange-500 accent-orange-500 cursor-pointer"}),jsx("span",{className:"font-bold text-[11px] text-slate-700 flex-1",children:r?"الرصيد الحالي يساوي أو أقل من :":"Current balance <= :"}),jsxs("div",{className:"flex items-center gap-2 bg-white border border-gray-300 rounded px-2",onClick:ie=>ie.stopPropagation(),children:[jsx("span",{className:"text-slate-500 font-bold text-[11px]",children:r?"قطعة":"Pcs"}),jsx("input",{type:"number",value:x,onChange:ie=>{j(ie.target.value),c(!0)},disabled:u!=="balance",className:"w-16 h-8 outline-none text-left font-bold text-[14px] text-slate-700 disabled:bg-slate-100"})]})]}),jsxs("div",{className:"relative border border-gray-300 rounded-lg bg-slate-50 h-[42px] flex items-center",children:[jsxs("button",{type:"button",onClick:()=>{te(!V),b(!1),Z(!1)},className:"w-full h-full px-3 flex items-center justify-between text-[13px] font-bold text-slate-700 outline-none cursor-pointer",children:[jsxs("div",{className:"flex items-center gap-2 truncate",children:[jsx(MapPin,{size:16,className:"text-orange-500 shrink-0"}),jsx("span",{className:"text-slate-400 font-normal text-[11px]",children:r?"اسم المورد:":"Supplier:"}),jsx("span",{className:"truncate text-slate-800 font-bold",children:be()})]}),jsx(ChevronDown,{size:16,className:cn("text-slate-500 transition-transform shrink-0",V?"rotate-180":"")})]}),jsx(AnimatePresence,{children:V&&jsxs(Fragment,{children:[jsx("div",{className:"fixed inset-0 z-40",onClick:()=>te(!1)}),jsxs(motion.div,{initial:{opacity:0,y:-5},animate:{opacity:1,y:0},exit:{opacity:0,y:-5},className:"absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl overflow-hidden z-50",children:[jsx("div",{className:"p-2 border-b border-gray-100",children:jsxs("div",{className:"relative",children:[jsx("input",{type:"text",value:ae,onChange:ie=>_(ie.target.value),placeholder:r?"بحث عن مورد...":"Search supplier...",className:"w-full text-[12px] p-2 pl-8 pr-2 rtl:pr-8 rtl:pl-2 bg-slate-50 border border-gray-200 rounded-md outline-none focus:border-orange-400 focus:bg-white transition-colors font-bold"}),jsx(Search,{size:14,className:"absolute left-2.5 rtl:right-2.5 rtl:left-auto top-1/2 -translate-y-1/2 text-slate-400"})]})}),jsx("div",{className:"max-h-52 overflow-y-auto p-1 divide-y divide-gray-50",children:K.filter(ie=>(ie.nameAr||ie.nameEn||ie.name||"").toLowerCase().includes(ae.toLowerCase())).map(ie=>jsxs("button",{type:"button",onClick:()=>{fe(ie.id),c(!0),te(!1),_("")},className:cn("w-full text-start px-3 py-2 text-[12px] rounded-md transition-colors flex items-center justify-between cursor-pointer",D===ie.id?"bg-orange-50 text-orange-600 font-bold":"text-slate-700 hover:bg-slate-50"),children:[jsx("span",{children:r?ie.nameAr||ie.nameEn:ie.nameEn||ie.nameAr}),D===ie.id&&jsx(Check,{size:14,className:"text-orange-600 shrink-0"})]},ie.id))})]})]})})]}),jsxs("div",{className:"relative border border-gray-300 rounded-lg bg-slate-50 h-[42px] flex items-center",children:[jsxs("button",{type:"button",onClick:()=>{b(!le),te(!1),Z(!1)},className:"w-full h-full px-3 flex items-center justify-between text-[13px] font-bold text-slate-700 outline-none cursor-pointer",children:[jsxs("div",{className:"flex items-center gap-2 truncate",children:[jsx(Tags,{size:16,className:"text-orange-500 shrink-0"}),jsx("span",{className:"text-slate-400 font-normal text-[11px]",children:r?"القسم:":"Division:"}),jsx("span",{className:"truncate text-slate-800 font-bold",children:Pe()})]}),jsx(ChevronDown,{size:16,className:cn("text-slate-500 transition-transform shrink-0",le?"rotate-180":"")})]}),jsx(AnimatePresence,{children:le&&jsxs(Fragment,{children:[jsx("div",{className:"fixed inset-0 z-40",onClick:()=>b(!1)}),jsxs(motion.div,{initial:{opacity:0,y:-5},animate:{opacity:1,y:0},exit:{opacity:0,y:-5},className:"absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-xl overflow-hidden z-50 p-1.5 space-y-1",children:[jsx("button",{type:"button",onClick:()=>G("all"),className:cn("w-full flex items-center justify-between px-3 py-2 text-[12px] rounded-md transition-colors cursor-pointer",oe.includes("all")||oe.length===ALERT_DIVISIONS.length?"bg-orange-50 text-orange-600 font-bold":"text-slate-700 hover:bg-slate-50"),children:jsxs("div",{className:"flex items-center gap-2",children:[jsx("input",{type:"checkbox",checked:oe.includes("all")||oe.length===ALERT_DIVISIONS.length,onChange:()=>{},className:"w-4 h-4 rounded text-orange-500 focus:ring-orange-500 accent-orange-500 pointer-events-none"}),jsx("span",{children:r?"كل الاقسام":"All Divisions"})]})}),jsx("div",{className:"border-t border-gray-100 my-1"}),ALERT_DIVISIONS.map(ie=>{const Me=oe.includes("all")||oe.includes(ie.id);return jsx("button",{type:"button",onClick:()=>G(ie.id),className:cn("w-full flex items-center justify-between px-3 py-2 text-[12px] rounded-md transition-colors cursor-pointer",Me?"bg-orange-50/50 text-slate-900 font-bold":"text-slate-700 hover:bg-slate-50"),children:jsxs("div",{className:"flex items-center gap-2",children:[jsx("input",{type:"checkbox",checked:Me,onChange:()=>{},className:"w-4 h-4 rounded text-orange-500 focus:ring-orange-500 accent-orange-500 pointer-events-none"}),jsx("span",{children:r?ie.nameAr:ie.nameEn})]})},ie.id)})]})]})})]}),jsxs("div",{className:"relative border border-gray-300 rounded-lg bg-slate-50 h-[42px] flex items-center",children:[jsxs("button",{type:"button",onClick:()=>{Z(!f),te(!1),b(!1)},className:"w-full h-full px-3 flex items-center justify-between text-[13px] font-bold text-slate-700 outline-none cursor-pointer",children:[jsxs("span",{children:[B==="current"&&(r?"الموسم الحالي":"Current Season"),B==="summer"&&(r?"صيفي":"Summer"),B==="winter"&&(r?"شتوي":"Winter"),B==="autumn"&&(r?"خريفي":"Autumn"),B==="spring"&&(r?"ربيعي":"Spring")]}),jsx(ChevronDown,{size:16,className:cn("text-slate-500 transition-transform",f?"rotate-180":"")})]}),jsx(AnimatePresence,{children:f&&jsxs(Fragment,{children:[jsx("div",{className:"fixed inset-0 z-40",onClick:()=>Z(!1)}),jsxs(motion.div,{initial:{opacity:0,y:-5},animate:{opacity:1,y:0},exit:{opacity:0,y:-5},className:"absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden z-50",children:[jsx("div",{className:"p-2 border-b border-gray-100",children:jsxs("div",{className:"relative",children:[jsx("input",{type:"text",value:T,onChange:ie=>se(ie.target.value),placeholder:r?"بحث عن موسم...":"Search season...",className:"w-full text-[12px] p-2 pl-8 pr-2 rtl:pr-8 rtl:pl-2 bg-slate-50 border border-gray-200 rounded-md outline-none focus:border-orange-400 focus:bg-white transition-colors"}),jsx(Search,{size:14,className:"absolute left-2.5 rtl:right-2.5 rtl:left-auto top-1/2 -translate-y-1/2 text-slate-400"})]})}),jsxs("div",{className:"max-h-48 overflow-y-auto",children:[[{value:"current",label:r?"الموسم الحالي":"Current Season"},{value:"summer",label:r?"صيفي":"Summer"},{value:"winter",label:r?"شتوي":"Winter"},{value:"autumn",label:r?"خريفي":"Autumn"},{value:"spring",label:r?"ربيعي":"Spring"}].filter(ie=>ie.label.toLowerCase().includes(T.toLowerCase())).map(ie=>jsx("button",{type:"button",onClick:()=>{W(ie.value),c(!0),Z(!1),se("")},className:cn("w-full text-start px-3 py-2 text-[12px] transition-colors cursor-pointer",B===ie.value?"bg-orange-50 text-orange-600 font-bold":"text-slate-700 hover:bg-slate-50"),children:ie.label},ie.value)),[{value:"current",label:r?"الموسم الحالي":"Current Season"},{value:"summer",label:r?"صيفي":"Summer"},{value:"winter",label:r?"شتوي":"Winter"},{value:"autumn",label:r?"خريفي":"Autumn"},{value:"spring",label:r?"ربيعي":"Spring"}].filter(ie=>ie.label.toLowerCase().includes(T.toLowerCase())).length===0&&jsx("div",{className:"px-3 py-4 text-center text-[12px] text-slate-500",children:r?"لا توجد نتائج":"No results found"})]})]})]})})]}),jsxs("label",{className:cn("flex items-center gap-2 border rounded-lg p-2 bg-slate-50 h-[42px] transition-colors cursor-pointer",g?"border-orange-500 bg-orange-50/20":"border-gray-300"),children:[jsx("input",{type:"checkbox",checked:g,onChange:ie=>{w(ie.target.checked),c(!0)},className:"w-4 h-4 rounded text-orange-500 focus:ring-orange-500 accent-orange-500 cursor-pointer"}),jsx("span",{className:"font-bold text-[11px] text-slate-700",children:r?"ترتيب حسب المورد":"Sort by Supplier"})]})]})}),jsxs("div",{className:"flex-1 overflow-y-auto space-y-6 pb-20",children:[k&&me.map(ie=>jsxs("div",{className:"bg-white rounded-xl border-2 border-orange-200 overflow-hidden shadow-sm mb-4",children:[jsxs("div",{className:"bg-slate-50 p-3 sm:px-4 sm:py-2.5 border-b border-orange-200 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 sm:gap-3 text-[11px]",children:[jsxs("div",{className:"flex items-center gap-2 min-w-0",children:[jsx(MapPin,{className:"w-4 h-4 text-orange-500 shrink-0"}),jsx("h3",{className:"text-sm sm:text-base font-black text-slate-800 truncate",children:ie.supplierName})]}),jsxs("div",{className:"flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] font-bold",children:[jsxs("div",{className:"bg-white px-3 py-1.5 border border-gray-300 rounded-lg text-slate-700 shadow-xs flex items-center gap-1.5 shrink-0",children:[jsx("span",{className:"text-slate-500",children:r?"عدد الأصناف:":"Items Count:"}),jsx("span",{className:"text-orange-600 font-black",children:ie.totalItems})]}),jsxs("div",{className:"bg-white px-3 py-1.5 border border-gray-300 rounded-lg text-slate-700 shadow-xs flex items-center gap-1.5 shrink-0",children:[jsx("span",{className:"text-slate-500",children:r?"مبيعاتهم:":"Sales:"}),jsx("span",{className:"text-orange-600 font-black",children:r?`عدد ${ie.soldQuantity} من أصل ${ie.totalQuantity}`:`${ie.soldQuantity} out of ${ie.totalQuantity}`})]}),jsxs("div",{className:"bg-white px-3 py-1.5 border border-gray-300 rounded-lg text-slate-700 shadow-xs flex items-center gap-1.5 shrink-0",children:[jsx("span",{className:"text-slate-500",children:r?"نسبة مبيعاتهم:":"Sales Ratio:"}),jsxs("span",{className:"text-orange-600 font-black",children:[ie.salesPercentage,"%"]})]}),jsxs("button",{onClick:()=>Ne(ie),className:"bg-orange-500 hover:bg-orange-600 text-white px-5 py-1.5 rounded-lg font-black transition-colors text-xs shrink-0 cursor-pointer shadow-sm active:scale-95 flex items-center gap-1.5",children:[jsx(ClipboardList,{size:14}),r?"اصنع أمر شراء":"Create Order"]})]})]}),jsxs("div",{className:"w-full",children:[jsx("div",{className:"hidden lg:block overflow-x-auto",children:jsxs("table",{className:"w-full text-left rtl:text-right border-collapse text-xs font-bold text-slate-700",children:[jsx("thead",{className:"sticky top-0 z-30 bg-orange-500 text-white select-none",children:jsxs("tr",{className:"bg-orange-500 text-white font-extrabold border-b border-white/30",children:[jsx("th",{className:"p-1.5 text-center w-auto whitespace-nowrap",children:r?"باركود":"Barcode"}),jsx("th",{className:"p-1.5 text-center w-auto whitespace-nowrap",children:r?"موديل":"Model"}),jsx("th",{className:"p-1.5 text-center w-auto whitespace-nowrap",children:r?"القسم":"Division"}),jsx("th",{className:"p-1.5 text-center w-auto min-w-[120px] whitespace-normal break-words",children:r?"اسم الصنف":"Item Name"}),jsx("th",{className:"p-1.5 text-center w-auto whitespace-nowrap",children:r?"وارد":"In"}),jsx("th",{className:"p-1.5 text-center w-auto whitespace-nowrap",children:r?"مرتد":"Return"}),jsx("th",{className:"p-1.5 text-center w-auto whitespace-nowrap",children:r?"صافي مباع":"Net Sold"}),jsx("th",{className:"p-1.5 text-center w-auto whitespace-nowrap",children:r?"رصيد بكل الفروع":"Total Balance"}),jsx("th",{className:"p-1.5 text-center w-auto whitespace-nowrap",children:r?"اوردر":"Order"}),jsx("th",{className:"p-1.5 text-center w-auto whitespace-nowrap",children:jsx(Columns3,{className:"w-4 h-4 mx-auto text-white"})})]})}),jsxs("tbody",{className:"divide-y divide-gray-300 text-[#040466]",children:[ie.items.map((Me,we)=>jsxs("tr",{className:cn("transition-colors hover:bg-orange-50/70 border-b border-gray-200",we%2===0?"bg-white":"bg-slate-50/50"),children:[jsx("td",{className:"p-1.5 whitespace-nowrap text-center font-black",children:jsx("button",{type:"button",onClick:()=>A(Me,ie),className:"text-blue-600 hover:text-blue-800 hover:underline cursor-pointer font-black inline-flex items-center justify-center transition-colors",title:r?"عرض بيانات الصنف":"View product specs",children:Me.barcode})}),jsx("td",{className:"p-1.5 whitespace-nowrap text-center",children:Me.model}),jsx("td",{className:"p-1.5 whitespace-nowrap text-center text-slate-600 font-bold",children:Me.department||(r?"عام":"General")}),jsxs("td",{className:"p-1.5 text-right text-[#040466] whitespace-normal break-words min-w-[120px]",children:[Me.brand," ",Me.desc]}),jsx("td",{className:"p-1.5 text-center whitespace-nowrap",children:Me.inQty}),jsx("td",{className:"p-1.5 text-center whitespace-nowrap",children:Me.returnQty>0?Me.returnQty:""}),jsx("td",{className:"p-1.5 text-center whitespace-nowrap font-black text-orange-600",children:Me.netSold}),jsx("td",{className:"p-1.5 text-center whitespace-nowrap font-black",children:Me.balance}),jsx("td",{className:"p-1.5 text-center whitespace-nowrap",children:jsx("input",{type:"number",value:Me.orderQty,onChange:Q=>{const J=parseInt(Q.target.value)||0;X(ve=>ve.map(We=>We.supplierId===ie.supplierId?{...We,items:We.items.map(Fe=>Fe.id===Me.id?{...Fe,orderQty:J}:Fe)}:We))},className:"w-full max-w-[64px] h-8 text-center border border-gray-300 rounded focus:border-orange-500 outline-none font-bold text-slate-700 bg-white"})}),jsx("td",{className:"p-1.5 text-center whitespace-nowrap",children:jsx("button",{onClick:()=>L(ie.supplierId,Me.id),className:"p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors mx-auto cursor-pointer",title:r?"إزالة من التنبيهات":"Remove from alerts",children:jsx(Trash2,{size:16})})})]},Me.id)),ie.items.length===0&&jsx("tr",{children:jsx("td",{colSpan:10,className:"p-6 text-slate-400 text-center font-bold",children:r?"لا توجد أصناف":"No items"})})]})]})}),jsxs("div",{className:"lg:hidden flex flex-col gap-3 p-3 bg-slate-50",children:[ie.items.map(Me=>jsxs("div",{className:"bg-white border border-gray-200 rounded-xl p-3 shadow-sm flex flex-col gap-3 relative",children:[jsx("button",{onClick:()=>L(ie.supplierId,Me.id),className:"absolute top-3 left-3 rtl:right-auto rtl:left-3 ltr:right-3 ltr:left-auto p-1.5 text-red-500 bg-red-50 hover:bg-red-100 rounded-lg transition-colors cursor-pointer",title:r?"إزالة من التنبيهات":"Remove from alerts",children:jsx(Trash2,{size:16})}),jsxs("div",{className:"flex flex-col pr-8 rtl:pr-0 rtl:pl-8",children:[jsxs("div",{className:"flex items-center gap-1.5 mb-1 flex-wrap",children:[jsx("button",{type:"button",onClick:()=>A(Me,ie),className:"text-xs text-blue-600 hover:text-blue-800 underline font-black cursor-pointer",title:r?"عرض بيانات الصنف":"View product specs",dir:"ltr",children:Me.barcode}),jsx("span",{className:"text-xs text-slate-400 font-bold",children:"•"}),jsx("span",{className:"text-xs text-slate-500 font-bold",dir:"ltr",children:Me.model}),Me.department&&jsx("span",{className:"text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-bold",children:Me.department})]}),jsxs("h4",{className:"text-[13px] font-bold text-slate-800 leading-tight",children:[Me.brand," ",Me.desc]})]}),jsxs("div",{className:"grid grid-cols-4 gap-2 text-center text-xs bg-slate-50 p-2 rounded-lg border border-gray-100",children:[jsxs("div",{className:"flex flex-col",children:[jsx("span",{className:"text-slate-500 mb-0.5",children:r?"وارد":"In"}),jsx("span",{className:"font-bold text-slate-700",children:Me.inQty})]}),jsxs("div",{className:"flex flex-col",children:[jsx("span",{className:"text-slate-500 mb-0.5",children:r?"مرتد":"Return"}),jsx("span",{className:"font-bold text-slate-700",children:Me.returnQty>0?Me.returnQty:"-"})]}),jsxs("div",{className:"flex flex-col",children:[jsx("span",{className:"text-slate-500 mb-0.5",children:r?"مباع":"Sold"}),jsx("span",{className:"font-black text-orange-600",children:Me.netSold})]}),jsxs("div",{className:"flex flex-col",children:[jsx("span",{className:"text-slate-500 mb-0.5",children:r?"رصيد":"Bal"}),jsx("span",{className:"font-black text-slate-700",children:Me.balance})]})]}),jsxs("div",{className:"flex items-center justify-between border-t border-gray-100 pt-3 mt-1",children:[jsx("span",{className:"font-bold text-slate-700 text-[13px]",children:r?"تكرار (اوردر)":"Order Qty"}),jsx("input",{type:"number",value:Me.orderQty,onChange:we=>{const Q=parseInt(we.target.value)||0;X(J=>J.map(ve=>ve.supplierId===ie.supplierId?{...ve,items:ve.items.map(We=>We.id===Me.id?{...We,orderQty:Q}:We)}:ve))},className:"w-20 h-9 text-center border border-gray-300 rounded focus:border-orange-500 outline-none font-bold text-slate-700 bg-white"})]})]},Me.id)),ie.items.length===0&&jsx("div",{className:"p-6 text-slate-400 text-center font-bold bg-white border border-gray-200 rounded-xl",children:r?"لا توجد أصناف":"No items"})]})]})]},ie.supplierId)),k&&me.length===0&&jsxs("div",{className:"text-center p-12 bg-white rounded-xl border border-gray-200",children:[jsx(ClipboardList,{size:48,className:"mx-auto text-slate-300 mb-4"}),jsx("p",{className:"text-lg font-bold text-slate-500",children:r?"لا توجد تنبيهات تطابق المعايير المحددة":"No alerts matching the selected criteria"})]})]}),jsx(AnimatePresence,{children:he&&S&&jsxs("div",{className:"fixed inset-0 z-50 flex items-center justify-center p-4",children:[jsx(motion.div,{initial:{opacity:0},animate:{opacity:1},exit:{opacity:0},className:"absolute inset-0 bg-slate-900/50 backdrop-blur-xs",onClick:()=>v(!1)}),jsxs(motion.div,{initial:{scale:.95,opacity:0,y:20},animate:{scale:1,opacity:1,y:0},exit:{scale:.95,opacity:0,y:20},className:"relative bg-white rounded-[8px] shadow-2xl w-full max-w-md overflow-hidden border border-gray-200 flex flex-col",children:[jsxs("div",{className:"bg-[#FF6900] h-[46px] px-4 flex items-center justify-between text-white rounded-t-[8px]",children:[jsxs("div",{className:"flex items-center gap-2",children:[jsx(ClipboardList,{className:"w-5 h-5 text-white shrink-0"}),jsx("h3",{className:"text-sm font-black text-white",children:r?"إنشاء أمر شراء":"Create Purchase Order"})]}),jsx("button",{onClick:()=>v(!1),className:"w-7 h-7 rounded-[6px] bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-colors cursor-pointer",title:r?"إغلاق":"Close",children:jsx(XIcon,{size:15})})]}),jsxs("div",{className:"p-5 space-y-4",children:[jsxs("div",{className:"text-center bg-slate-50 p-3.5 rounded-lg border border-gray-200",children:[jsx("p",{className:"text-slate-400 text-xs font-bold mb-1",children:r?"المورد":"Supplier"}),jsx("p",{className:"text-base font-black text-slate-800",children:S.supplierName})]}),jsx("div",{className:"bg-orange-50/50 p-3 rounded-lg border border-orange-200/60 text-center",children:jsx("p",{className:"font-bold text-slate-700 text-xs",children:r?`سيتم إنشاء أمر شراء لعدد ${S.items.length} صنف بإجمالي (${S.items.reduce((ie,Me)=>ie+(Me.orderQty||0),0)} قطعة)`:`Order will be created for ${S.items.length} items (${S.items.reduce((ie,Me)=>ie+(Me.orderQty||0),0)} pcs total)`})})]}),jsxs("div",{className:"bg-[#f3f4f6] px-4 py-2.5 border-t border-gray-200 flex items-center justify-between gap-2",children:[jsxs("button",{type:"button",onClick:()=>v(!1),className:"px-3 h-[34px] bg-white hover:bg-gray-100 text-slate-700 border border-gray-300 font-bold rounded-[6px] flex items-center gap-1.5 text-xs transition-colors cursor-pointer",children:[jsx(ChevronRight,{size:14,className:"rtl:rotate-0 ltr:rotate-180"}),r?"إلغاء ورجوع":"Cancel"]}),jsxs("div",{className:"flex items-center gap-2",children:[jsxs("button",{type:"button",onClick:O,className:"px-3 h-[34px] bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-[6px] flex items-center gap-1.5 text-xs transition-colors cursor-pointer shadow-sm active:scale-95",children:[jsx(Save,{size:14}),r?"حفظ فقط":"Save Only"]}),jsxs("button",{type:"button",onClick:Ae,className:"px-3.5 h-[34px] bg-[#FF6900] hover:bg-orange-600 text-white font-black rounded-[6px] flex items-center gap-1.5 text-xs transition-colors cursor-pointer shadow-sm active:scale-95",children:[jsx(Download,{size:14}),r?"الحفظ والتصدير":"Save & Export"]})]})]})]})]})}),I&&jsx(ProductViewModal,{product:I,onClose:re,lang:t,groups:l,setExportModalTitle:q,setExportModalData:de,setExportModalOpen:C}),jsx(ExportShareModal,{isOpen:xe,onClose:()=>C(!1),title:N,data:Y,lang:t,defaultCategory:"suppliers",defaultContactPhone:z,defaultContactName:H})]})}

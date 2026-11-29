@@ -247,3 +247,44 @@ class PurchaseQuickCreateProductView(APIView):
             .get(pk=created.pk)
         )
         return Response(ProductSerializer(product).data, status=status.HTTP_201_CREATED)
+
+class PurchaseReportBaseView(APIView):
+    permission_classes = [HasPageAction]
+    required_page = "purchase-invoices"
+    required_action = "view"
+
+    @guard_purchase_db
+    def get(self, request):
+        from erp.services import purchase_reports as reports
+
+        filters = reports.parse_report_filters(request.query_params)
+        data = self.build_report(**filters)
+        return Response(data)
+
+
+class ItemPriceMovementReportView(PurchaseReportBaseView):
+    def build_report(self, **filters):
+        from erp.services import purchase_reports as reports
+
+        return reports.item_price_movement_report(**filters)
+
+
+class PurchaseMovementReportView(PurchaseReportBaseView):
+    def build_report(self, **filters):
+        from erp.services import purchase_reports as reports
+
+        return reports.purchase_movement_report(**filters)
+
+
+class PurchaseReturnsMovementReportView(PurchaseReportBaseView):
+    def build_report(self, **filters):
+        from erp.services import purchase_reports as reports
+
+        return reports.purchase_returns_movement_report(**filters)
+
+
+class TopPurchasedItemsReportView(PurchaseReportBaseView):
+    def build_report(self, **filters):
+        from erp.services import purchase_reports as reports
+
+        return reports.top_purchased_items_report(**filters)

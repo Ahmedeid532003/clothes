@@ -1,0 +1,169 @@
+﻿pace-y-1 sm:col-span-2",children:[
+e.jsx("label",{className:"block text-xs font-black text-slate-800 px-0.5",children:a?"المحفظة أو الانستا":"Wallet or Insta"}),
+
+e.jsx(Li,{value:re,onChange:xe,isAr:a,placeholder:a?"اختر المحفظة":"Select Wallet"})]}),
+
+e.jsx("div",{className:"space-y-1 sm:col-span-2",children:[
+e.jsx("label",{className:"block text-xs font-black text-slate-800 px-0.5",children:a?"ملاحظات":"Notes"}),
+
+e.jsx("textarea",{value:$,onChange:A=>H(A.target.value),className:"w-full h-20 border border-gray-300 rounded-[5px] p-3 text-xs font-bold focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-2xs resize-none"})]})]})}),
+
+e.jsx("div",{className:"px-5 sm:px-6 bg-[#f3f4f6] border-t border-gray-200 flex justify-end items-center gap-2.5 h-[46px] shrink-0",children:[
+e.jsx("button",{onClick:pe,className:"flex items-center gap-1.5 px-4 h-[32px] border border-gray-300 text-slate-700 bg-white hover:bg-slate-50 rounded-[8px] text-xs font-bold transition-all active:scale-95 shadow-xs cursor-pointer",children:[a?
+e.jsx(Yt,{size:14}):
+e.jsx(Gt,{size:14}),
+
+e.jsx("span",{children:a?"إلغاء ورجوع":"Cancel & Return"})]}),
+
+e.jsx("button",{onClick:L,className:"px-6 h-[32px] rounded-[8px] text-white bg-[#FF6900] font-black hover:bg-orange-600 transition-all shadow-xs active:scale-95 flex items-center gap-2 text-xs cursor-pointer",children:[
+e.jsx(ya,{className:"w-3.5 h-3.5"}),
+a?"حفظ":"Save"]})]})]})]})}),
+
+e.jsx(ut,{children:i&&x&&
+e.jsx("div",{className:"fixed inset-0 z-[100] flex items-center justify-center p-4",children:[
+e.jsx(rt.div,{initial:{opacity:0},animate:{opacity:1},exit:{opacity:0},onClick:()=>p(!1),className:"absolute inset-0 bg-slate-900/60 backdrop-blur-sm"}),
+
+e.jsx(rt.div,{initial:{opacity:0,scale:.95,y:20},animate:{opacity:1,scale:1,y:0},exit:{opacity:0,scale:.95,y:20},className:"relative w-full max-w-2xl bg-white rounded-[12px] shadow-2xl overflow-hidden border border-gray-300 flex flex-col font-[Cairo]",dir:a?"rtl":"ltr",children:[
+e.jsx("div",{className:"h-[46px] border-b border-orange-600 flex items-center justify-between bg-[#FF6900] text-white rounded-t-[12px] px-5 shrink-0",children:[
+e.jsx("div",{className:"flex items-center gap-2.5",children:[
+e.jsx(Ar,{className:"w-4 h-4"}),
+
+e.jsx("h3",{className:"text-xs sm:text-sm font-black text-white",children:a?"عرض تفاصيل إذن السحب":"Withdrawal Details"})]}),
+
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx("button",{className:"p-1.5 hover:bg-white/20 rounded-lg text-white transition-all",children:
+e.jsx(ns,{size:15})}),
+
+e.jsx("button",{className:"p-1.5 hover:bg-white/20 rounded-lg text-white transition-all",children:
+e.jsx(Ts,{size:15})}),
+
+e.jsx("button",{onClick:()=>p(!1),className:"w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-all cursor-pointer",children:
+e.jsx(je,{size:16})})]})]}),
+
+e.jsx("div",{className:"p-6 space-y-6 overflow-y-auto max-h-[72vh]",children:[
+e.jsx("div",{className:"grid grid-cols-2 gap-6",children:[
+e.jsx("div",{className:"p-4 bg-slate-50 rounded-xl border border-gray-100",children:[
+e.jsx("span",{className:"text-[10px] text-slate-400 font-bold uppercase block mb-1",children:a?"اسم المالك":"Owner"}),
+
+e.jsx("span",{className:"text-sm font-black text-slate-800",children:x.ownerName})]}),
+
+e.jsx("div",{className:"p-4 bg-slate-50 rounded-xl border border-gray-100",children:[
+e.jsx("span",{className:"text-[10px] text-slate-400 font-bold uppercase block mb-1",children:a?"تاريخ العملية":"Date"}),
+
+e.jsx("span",{className:"text-sm font-black text-slate-800 font-mono",children:x.date})]}),
+
+e.jsx("div",{className:"p-4 bg-emerald-50 rounded-xl border border-emerald-100",children:[
+e.jsx("span",{className:"text-[10px] text-emerald-400 font-bold uppercase block mb-1",children:a?"قيمة السحب":"Amount"}),
+
+e.jsx("span",{className:"text-lg font-black text-emerald-700 font-mono",children:[x.amount.toLocaleString()," ",a?"ج.م":"EGP"]})]}),
+
+e.jsx("div",{className:"p-4 bg-orange-50 rounded-xl border border-orange-100",children:[
+e.jsx("span",{className:"text-[10px] text-orange-400 font-bold uppercase block mb-1",children:a?"تم السحب من":"Source"}),
+
+e.jsx("span",{className:"text-sm font-black text-orange-700",children:x.withdrawnFrom})]})]}),
+
+e.jsx("div",{className:"p-4 bg-slate-50 rounded-xl border border-gray-100 min-h-[100px]",children:[
+e.jsx("span",{className:"text-[10px] text-slate-400 font-bold uppercase block mb-2",children:a?"ملاحظات":"Notes"}),
+
+e.jsx("p",{className:"text-xs text-slate-600 leading-relaxed font-bold",children:x.notes||(a?"لا توجد ملاحظات":"No notes")})]})]}),
+
+e.jsx("div",{className:"px-5 sm:px-6 bg-[#f3f4f6] border-t border-gray-200 flex justify-end items-center h-[46px] shrink-0",children:
+e.jsx("button",{onClick:()=>p(!1),className:"px-5 h-[32px] bg-white border border-gray-300 text-slate-700 rounded-[8px] text-xs font-bold hover:bg-slate-50 transition-all active:scale-95 shadow-xs cursor-pointer",children:a?"إغلاق":"Close"})})]})]})}),
+g&&
+e.jsx("div",{className:"fixed bottom-6 left-1/2 -translate-x-1/2 z-[200] bg-slate-800 text-white px-6 py-3 rounded-xl shadow-xl font-bold text-sm animate-in fade-in slide-in-from-bottom-4",children:g})]})}function nb({item:t}){const[a,n]=s.useState(!1);return 
+e.jsx("div",{className:"relative",children:[
+e.jsx("button",{onClick:()=>n(!a),className:"w-7 h-7 flex items-center justify-center rounded-[4px] hover:bg-slate-100 text-slate-500 transition-colors",children:
+e.jsx(ls,{size:16})}),
+a&&
+e.jsx(e.Fragment,{children:[
+e.jsx("div",{className:"fixed inset-0 z-20",onClick:()=>n(!1)}),
+
+e.jsx("div",{className:"absolute left-0 rtl:right-0 top-full mt-1 w-32 bg-white border border-gray-200 rounded-[8px] shadow-lg z-30 overflow-hidden animate-in fade-in zoom-in-95 duration-100 origin-top",children:[
+e.jsx("button",{className:"w-full px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2 border-b border-gray-100",children:[
+e.jsx(as,{size:12,className:"text-blue-500"}),
+
+e.jsx("span",{children:"عرض"})]}),
+
+e.jsx("button",{className:"w-full px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2 border-b border-gray-100",children:[
+e.jsx(Yn,{size:12,className:"text-amber-500"}),
+
+e.jsx("span",{children:"تعديل"})]}),
+
+e.jsx("button",{className:"w-full px-3 py-2 text-[11px] font-bold text-rose-600 hover:bg-rose-50 flex items-center gap-2",children:[
+e.jsx(vt,{size:12}),
+
+e.jsx("span",{children:"حذف"})]})]})]})]})}const lb=[{id:"emp-1",name:"هاني حلمي - مدير المبيعات",phone:"01011111111",category:"employees"},{id:"emp-2",name:"أحمد علي - كاشير رئيسي",phone:"01022222222",category:"employees"},{id:"emp-3",name:"محمود إبراهيم - محاسب أول",phone:"01055555555",category:"employees"},{id:"emp-4",name:"سارة محمد - شؤون العاملين",phone:"01099887766",category:"employees"},{id:"emp-5",name:"تامر حسن - مسؤول المخازن",phone:"01223344556",category:"employees"},{id:"emp-6",name:"خالد مصطفى - مسؤول مشتريات",phone:"01112233445",category:"employees"},{id:"emp-7",name:"منى عادل - خدمة العملاء",phone:"01012345678",category:"employees"},{id:"sup-al-rawan",name:"مكتب الروان للملابس",phone:"01012344321",category:"suppliers"},{id:"sup-al-noor",name:"مصنع النور",phone:"01144556677",category:"suppliers"},{id:"sup-sarah",name:"مكتب سارة للأزياء",phone:"01233445566",category:"suppliers"},{id:"sup-nile",name:"شركة النيل للمصنوعات الجلدية",phone:"01566778899",category:"suppliers"},{id:"sup-1",name:"الشركة العربية للمنسوجات",phone:"01066778899",category:"suppliers"},{id:"sup-2",name:"المصرية للتجارة والاستيراد",phone:"01033445566",category:"suppliers"},{id:"sup-3",name:"مصنع النور للأقمشة والمستلزمات",phone:"01144556677",category:"suppliers"},{id:"sup-4",name:"شركة الأمل للصناعة والتوزيع",phone:"01277889900",category:"suppliers"},{id:"sup-5",name:"العالمية لمهمات المكاتب والطباعة",phone:"01555667788",category:"suppliers"},{id:"cust-1",name:"محمد محمود - عميل مميز",phone:"01033333333",category:"customers"},{id:"cust-2",name:"سيد عبد الرحمن - محلات السلام",phone:"01044444444",category:"customers"},{id:"cust-3",name:"شركة الفتح للتوكيلات التجارية",phone:"01088776655",category:"customers"},{id:"cust-4",name:"محلات القدس للتجزئة",phone:"01199887711",category:"customers"},{id:"cust-5",name:"عميل نقدي دائم",phone:"01099955592",category:"customers"},{id:"own-1",name:"المدير العام والمالك",phone:"01000001122",category:"owner"},{id:"own-2",name:"الشريك المؤسس والمالك التنفيذي",phone:"01200009988",category:"owner"}],Fh=[{id:"employees",labelAr:"موظفين",labelEn:"Employees"},{id:"suppliers",labelAr:"موردين",labelEn:"Suppliers"},{id:"customers",labelAr:"عملاء",labelEn:"Customers"},{id:"owner",labelAr:"مالك",labelEn:"Owner"}],Er=({isOpen:t,onClose:a,title:n,data:o=[],lang:l="ar",defaultCategory:r,defaultContactPhone:i,defaultContactName:p})=>{var S,E;const x=l==="ar",[j,u]=s.useState(null),[y,g]=s.useState(null),w=r==="suppliers"||n&&(n.includes("أمر شراء")||n.includes("Purchase Order")),k=s.useMemo(()=>{let I=p||"",re=i||"";if(!I&&n){const xe=n.split(" - ");xe.length>=3&&(I=xe[xe.length-1].trim())}if(!re&&I){const xe=lb.find(C=>C.category==="suppliers"&&(C.name.trim().toLowerCase().includes(I.trim().toLowerCase())||I.trim().toLowerCase().includes(C.name.trim().toLowerCase())));xe&&(re=xe.phone,I||(I=xe.name))}return{name:I,phone:re}},[p,i,n]),[M,F]=s.useState(k.phone||i||""),[c,T]=s.useState(k.name||p||""),[se,B]=s.useState(w?"suppliers":r||"employees"),[W,f]=s.useState(!1),Z=s.useRef(null);s.useEffect(()=>{t&&(w||r==="suppliers"?(B("suppliers"),k.phone&&F(k.phone),k.name&&T(k.name)):(r&&B(r),i&&F(i),p&&T(p)))},[t,r,i,p,w,k]);const D=s.useMemo(()=>{const I=[...lb];return p&&i&&(I.some(xe=>xe.name===p||xe.phone===i)||I.unshift({id:"custom-default-contact",name:p,phone:i,category:r||"suppliers"})),I},[p,i,r]);s.useEffect(()=>{const I=re=>{Z.current&&!Z.current.contains(re.target)&&f(!1)};return document.addEventListener("mousedown",I),()=>document.removeEventListener("mousedown",I)},[]);const fe=s.useMemo(()=>{const I=M.trim().toLowerCase();return I?D.filter(re=>re.category!==se?!1:re.phone.toLowerCase().includes(I)||re.name.toLowerCase().includes(I)):[]},[D,se,M]);if(!t)return null;const V=I=>{u(I),setTimeout(()=>{u(null)},2500)},te=()=>!o||o.length===0?[]:o,ae=(I="export")=>{const re=te();if(re.length===0){V(x?"لا توجد بيانات للتصدير":"No data to export");return}const xe=Object.keys(re[0]),C="\uFEFF"+[xe.join(","),...re.map(de=>xe.map(z=>`"${String(de[z]??"").replace(/"/g,'""')}"`).join(","))].join(`
+`),N=new Blob([C],{type:"text/csv;charset=utf-8;"}),
+q=URL.createObjectURL(N),Y=document.createElement("a");Y.href=q,Y.setAttribute("download",`${n.replace(/\s+/g,"_")}_${I}.csv`),document.body.appendChild(Y),Y.click(),document.body.removeChild(Y),URL.revokeObjectURL(q),V(x?"تم تحميل ملف التصدير بنجاح!":"File downloaded successfully!")},_=()=>{const I=te(),re=window.open("","_blank");if(!re){V(x?"يرجى السماح بالنوافذ المنبثقة للطباعة":"Please allow popups to print");return}const xe=I.length>0?Object.keys(I[0]):[],C=`
+      <!DOCTYPE html>
+      <html dir="${x?"rtl":"ltr"}" lang="${l}">
+        <head>
+          <meta charset="utf-8">
+          <title>${n}</title>
+          <style>
+            body { font-family: system-ui, -apple-system, sans-serif; padding: 20px; color: #1e293b; }
+            h2 { color: #FF6900; margin-bottom: 5px; }
+            .meta { color: #64748b; font-size: 13px; margin-bottom: 20px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+            th, td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: ${x?"right":"left"}; }
+            th { background-color: #f3f4f6; color: #1e293b; font-weight: bold; }
+            tr:nth-child(even) { background-color: #f8fafc; }
+          </style>
+        </head>
+        <body>
+          <h2>${n}</h2>
+          <div class="meta">${x?"تاريخ التقرير:":"Report Date:"} ${new Date().toLocaleDateString(x?"ar-EG":"en-US")}</div>
+          <table>
+            <thead>
+              <tr>${xe.map(N=>`<th>${N}</th>`).join("")}</tr>
+            </thead>
+            <tbody>
+              ${I.map(N=>`<tr>${xe.map(q=>`<td>${N[q]??""}</td>`).join("")}</tr>`).join("")}
+            </tbody>
+          </table>
+          <script>
+            window.onload = function() { window.print(); window.close(); };
+          <\/script>
+        </body>
+      </html>
+    `;re.document.write(C),re.document.close()},oe=()=>{V(x?"جاري تحضير ملف PDF...":"Preparing PDF file..."),setTimeout(()=>{_()},500)},ne=()=>{const I=te();if(I.length===0){V(x?"لا توجد بيانات للنسخ":"No data to copy");return}const re=Object.keys(I[0]),xe=[re.join("	"),...I.map(C=>re.map(N=>String(C[N]??"")).join("	"))].join(`
+`);navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(xe).then(()=>{V(x?"تم نسخ البيانات إلى الحافظة بنجاح":"Data copied to clipboard successfully!")}).catch(()=>{V(x?"تم نسخ البيانات إلى الحافظة":"Data copied to clipboard")}):V(x?"تم نسخ البيانات إلى الحافظة":"Data copied to clipboard")},le=()=>{const I=M.trim();if(!I){V(x?"يرجى إدخال أو اختيار رقم الهاتف":"Please enter or select phone number");return}V(x?`تم إرسال التقرير بنجاح عبر API (${y==="telegram"?"تليجرام":y==="whatsapp"?"واتساب":"SMS"}) إلى الرقم ${I}`:`Successfully sent via ${y==="telegram"?"Telegram":y==="whatsapp"?"WhatsApp":"SMS"} API to ${I}`),setTimeout(()=>{g(null),F(""),T(""),f(!1)},1200)},b=[{id:"pdf",labelAr:"تصدير PDF",labelEn:"Export PDF",descAr:"تصدير التقرير كملف PDF",descEn:"Export report as PDF file",icon:
+e.jsx(jg,{size:18}),
+iconColor:"text-red-600",action:oe},{id:"print",labelAr:"طباعة",labelEn:"Print",descAr:"طباعة التقرير مباشرة",descEn:"Print document directly",icon:
+e.jsx(ns,{size:18}),
+iconColor:"text-purple-600",action:_},{id:"telegram",labelAr:"مشاركة تليجرام",labelEn:"Telegram Share",descAr:"مشاركه عبر تليجرام",descEn:"Share via Telegram",icon:
+e.jsx(Fl,{size:18}),
+iconColor:"text-sky-500",action:()=>{g("telegram"),w||r==="suppliers"?(B("suppliers"),k.phone&&F(k.phone),k.name&&T(k.name)):(r&&B(r),F(i||""),T(p||"")),f(!1)}},{id:"sms",labelAr:"مشاركة رابط بـ SMS",labelEn:"Share Link via SMS",descAr:"ارسال الرابط فى SMS",descEn:"Send link via SMS",icon:
+e.jsx(j0,{size:18}),
+iconColor:"text-indigo-600",action:()=>{g("sms"),w||r==="suppliers"?(B("suppliers"),k.phone&&F(k.phone),k.name&&T(k.name)):(r&&B(r),F(i||""),T(p||"")),f(!1)}},{id:"excel",labelAr:"تصدير اكسيل",labelEn:"Export Excel",descAr:"تحميل ملف Excel بصيغة جدولية دعم كامل للعربية",descEn:"Download Excel spreadsheet format",icon:
+e.jsx(wn,{size:18}),
+iconColor:"text-emerald-600",action:()=>ae("excel")},{id:"whatsapp",labelAr:"ارسال واتساب",labelEn:"WhatsApp Share",descAr:"مشاركة ملخص التقرير عبر واتساب",descEn:"Share report summary via WhatsApp",icon:
+e.jsx(Pl,{size:18}),
+iconColor:"text-green-600",action:()=>{g("whatsapp"),w||r==="suppliers"?(B("suppliers"),k.phone&&F(k.phone),k.name&&T(k.name)):(r&&B(r),F(i||""),T(p||"")),f(!1)}},{id:"copy",labelAr:"نسخ بيانات",labelEn:"Copy Data",descAr:"نسخ البيانات الى الحافظه",descEn:"Copy data to clipboard",icon:
+e.jsx(S0,{size:18}),
+iconColor:"text-orange-500",action:ne},{id:"csv",labelAr:"تصدير CSV",labelEn:"Export CSV",descAr:"تصدير ملف بيانات CSV مفصول بفواصل",descEn:"Export comma-separated CSV file",icon:
+e.jsx(us,{size:18}),
+iconColor:"text-blue-600",action:()=>ae("csv")}],v=(()=>{switch(y){case"telegram":return{titleAr:"إرسال التقرير عبر تليجرام",titleEn:"Send Report via Telegram",descAr:"أدخل أو اختر رقم الهاتف لإرسال التقرير مباشرة عبر الخادم.",descEn:"Enter or select phone number to send report directly via server API.",btnAr:"إرسال تليجرام",btnEn:"Send Telegram",iconBg:"bg-sky-500",smallIcon:
+e.jsx(Fl,{size:15,className:"text-white"}),
+btnIcon:
+e.jsx(Fl,{size:14,className:"transition-colors group-hover:text-[#FF6900]"})};case"whatsapp":return{titleAr:"إرسال التقرير عبر واتساب",titleEn:"Send Report via WhatsApp",descAr:"أدخل أو اختر رقم الهاتف لإرسال التقرير مباشرة عبر الخادم.",descEn:"Enter or select phone number to send report directly via server API.",btnAr:"إرسال واتساب",btnEn:"Send WhatsApp",iconBg:"bg-green-500",smallIcon:
+e.jsx(Pl,{size:15,className:"text-white"}),
+btnIcon:
+e.jsx(Pl,{size:14,className:"transition-colors group-hover:text-[#FF6900]"})};case"sms":default:return{titleAr:"إرسال رابط التقرير عبر SMS",titleEn:"Send Report Link via SMS",descAr:"أدخل أو اختر رقم الهاتف لإرسال الرابط مباشرة عبر الخادم.",descEn:"Enter or select mobile number to send direct link via server API.",btnAr:"إرسال SMS",btnEn:"Send SMS",iconBg:"bg-indigo-600",smallIcon:
+e.jsx(j0,{size:15,className:"text-white"}),
+btnIcon:
+e.jsx(j0,{size:14,className:"transition-colors group-hover:text-[#FF6900]"})}}})();return 
+e.jsx(ut,{children:
+e.jsx("div",{className:"fixed inset-0 z-[350] flex items-center justify-center p-3 sm:p-4",dir:x?"rtl":"ltr",children:[
+e.jsx(rt.div,{initial:{opacity:0},animate:{opacity:1},exit:{opacity:0},onClick:a,className:"absolute inset-0 bg-slate-900/50 backdrop-blur-xs"}),
+
+e.jsx(rt.div,{initial:{opacity:0,scale:.95,y:10},animate:{opacity:1,scale:1,y:0},exit:{opacity:0,scale:.95,y:10},transition:{duration:.2,ease:"easeOut"},className:m("relative w-full max-w-lg md:max-w-xl bg-white rounded-[8px] shadow-2xl border border-gray-200 flex flex-col",y?"overflow-visible":"overflow-hidden max-h-[85vh] sm:max-h-[90vh]"),onClick:I=>I.stopPropagation(),children:[
+e.jsx("div",{className:"bg-[#FF6900] px-4 flex justify-between items-center shrink-0 h-[56px] rounded-t-[8px]",children:[
+e.jsx("div",{className:"flex items-center gap-3 overflow-hidden",children:[
+e.jsx("div",{className:"w-8 h-8 md:w-9 md:h-9 rounded-lg bg-white/20 flex items-center justify-center shrink-0",children:
+e.jsx(Ts,{size:18,className:"text-white"})}),
+
+e.jsx("div",{className:"flex items-center gap-2 overflow-hidden",children:[
+e.jsx("h2",{className:"text-sm md:text-base font-black text-white truncate",children:x?"شاشة تصدير البيانات":"Export Data"}),
+n&&
+e.jsx("span",{className:"text-[11px] text-white/90 font-bold truncate hidden xs:inline-block",

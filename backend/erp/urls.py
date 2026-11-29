@@ -163,13 +163,17 @@ from erp.views_sales import (
     TaxInvoiceListView,
 )
 from erp.views_purchases import (
+    ItemPriceMovementReportView,
     PurchaseInvoiceCancelView,
     PurchaseInvoiceDetailView,
     PurchaseInvoiceListCreateView,
     PurchaseInvoiceReceiveView,
+    PurchaseMovementReportView,
     PurchaseProductsLookupView,
     PurchaseQuickCreateProductView,
     PurchaseReturnListCreateView,
+    PurchaseReturnsMovementReportView,
+    TopPurchasedItemsReportView,
 )
 from erp.views_purchase_orders import (
     CreateOrdersFromReorderView,
@@ -238,6 +242,13 @@ from erp.views_accounting import (
     ExpenseTypeListCreateView,
     ExpenseTypeNextCodeView,
     GlAccountListView,
+)
+from erp.views_cash_vouchers import (
+    CashVoucherDetailView,
+    CashVoucherListCreateView,
+    CashVoucherMetaView,
+    EstablishmentCollectionView,
+    IndividualCollectionView,
 )
 from erp.views_accounting_vouchers import (
     CashShiftActionView,
@@ -843,6 +854,26 @@ urlpatterns = [
     path("hr/advances/", EmployeeAdvanceListCreateView.as_view(), name="hr-advances"),
     path("purchases/invoices/", PurchaseInvoiceListCreateView.as_view(), name="purchase-invoices"),
     path("purchases/returns/", PurchaseReturnListCreateView.as_view(), name="purchase-returns"),
+    path(
+        "purchases/reports/price-movement/",
+        ItemPriceMovementReportView.as_view(),
+        name="purchase-report-price-movement",
+    ),
+    path(
+        "purchases/reports/purchase-movement/",
+        PurchaseMovementReportView.as_view(),
+        name="purchase-report-purchase-movement",
+    ),
+    path(
+        "purchases/reports/purchase-returns-movement/",
+        PurchaseReturnsMovementReportView.as_view(),
+        name="purchase-report-returns-movement",
+    ),
+    path(
+        "purchases/reports/top-purchased-items/",
+        TopPurchasedItemsReportView.as_view(),
+        name="purchase-report-top-items",
+    ),
     path("purchases/invoices/<uuid:pk>/", PurchaseInvoiceDetailView.as_view(), name="purchase-invoice-detail"),
     path(
         "purchases/invoices/<uuid:pk>/receive/",
@@ -924,6 +955,27 @@ urlpatterns = [
     path("accounting/gl-accounts/", GlAccountListView.as_view(), name="gl-accounts"),
     path("accounting/cost-centers/", CostCenterListView.as_view(), name="cost-centers"),
     path("accounting/treasuries/", TreasuryListView.as_view(), name="treasuries"),
+    path("accounting/cash-vouchers/meta/", CashVoucherMetaView.as_view(), name="cash-voucher-meta"),
+    path(
+        "accounting/cash-vouchers/<str:kind>/",
+        CashVoucherListCreateView.as_view(),
+        name="cash-vouchers",
+    ),
+    path(
+        "accounting/cash-vouchers/<str:kind>/<uuid:pk>/",
+        CashVoucherDetailView.as_view(),
+        name="cash-voucher-detail",
+    ),
+    path(
+        "accounting/customer-collection/individual/",
+        IndividualCollectionView.as_view(),
+        name="customer-collection-individual",
+    ),
+    path(
+        "accounting/customer-collection/establishment/",
+        EstablishmentCollectionView.as_view(),
+        name="customer-collection-establishment",
+    ),
     path("banking/banks/", BankListCreateView.as_view(), name="banks"),
     path("banking/banks/<uuid:pk>/", BankDetailView.as_view(), name="bank-detail"),
     path("banking/accounts/", BankAccountListCreateView.as_view(), name="bank-accounts"),

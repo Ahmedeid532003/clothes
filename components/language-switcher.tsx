@@ -41,11 +41,12 @@ export function LanguageSwitcher({
     <button
       type="button"
       onClick={toggle}
-      className={cn('app-language-pill', className)}
-      aria-label={t('language.label')}
+      className={cn('app-topbar-chip app-language-pill', className)}
+      title={locale === 'ar' ? 'تغيير اللغة' : 'Change language'}
+      aria-label={targetCode}
     >
+      <Globe size={12} className="app-language-pill-icon" aria-hidden />
       <span className="app-language-pill-code">{targetCode}</span>
-      <Globe size={17} className="app-language-pill-icon" aria-hidden />
     </button>
   );
 }

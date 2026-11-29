@@ -51,20 +51,41 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
   const [barcode, setBarcode] = useState("");
   const [sellPrice, setSellPrice] = useState<number | "">("");
   const [costPrice, setCostPrice] = useState<number>(0);
+  const [profitMargin, setProfitMargin] = useState<number | "">("");
   const [groupId, setGroupId] = useState("");
   const [image, setImage] = useState<string | null>(null);
   const [components, setComponents] = useState<BundledComponent[]>([]);
   
-  // Auto-calculate cost price
+  // Auto-calculate average cost + sync sell/margin (Studio exact)
   useEffect(() => {
     const total = components.reduce((sum, comp) => {
       const product = products.find(p => p.id === comp.productId);
       const price = product?.costPrice || 0;
       return sum + price; // Quantity is always 1 for bundled items
     }, 0);
-    const average = components.length > 0 ? total / components.length : 0;
-    setCostPrice(Number(average.toFixed(2)));
+    const average = components.length > 0 ? Number((total / components.length).toFixed(2)) : 0;
+    setCostPrice(average);
+    if (profitMargin !== "" && profitMargin !== undefined && typeof profitMargin === "number") {
+      setSellPrice(Number((average * (1 + profitMargin / 100)).toFixed(2)));
+    } else if (sellPrice !== "" && sellPrice !== undefined && typeof sellPrice === "number" && average > 0) {
+      setProfitMargin(Number((((sellPrice - average) / average) * 100).toFixed(2)));
+    }
   }, [components, products]);
+
+  const handleMarginChange = (raw: string) => {
+    if (raw === "") { setProfitMargin(""); return; }
+    const m = Number(raw);
+    setProfitMargin(m);
+    if (costPrice >= 0) setSellPrice(Number((costPrice * (1 + m / 100)).toFixed(2)));
+  };
+
+  const handleSellPriceChange = (raw: string) => {
+    if (raw === "") { setSellPrice(""); setProfitMargin(""); return; }
+    const s = Number(raw);
+    setSellPrice(s);
+    if (costPrice > 0) setProfitMargin(Number((((s - costPrice) / costPrice) * 100).toFixed(2)));
+    else if (costPrice === 0 && s > 0) setProfitMargin(100);
+  };
   
   // Component Selection State
   const [selectedProductId, setSelectedProductId] = useState("");
@@ -159,12 +180,29 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
       const groupName = groupObj 
         ? (isAr ? groupObj.nameAr : groupObj.nameEn) 
         : (isAr ? "غير محدد" : "Unassigned");
+
+      let stockQty = 25;
+      if (item.components?.length) {
+        const ratios = item.components.map((comp) => {
+          const prod = products.find((p) => p.id === comp.productId);
+          const avail = prod
+            ? (prod.allBranchesStock !== undefined ? prod.allBranchesStock : prod.qty || 40)
+            : 0;
+          return Math.floor(avail / Math.max(1, comp.qty || 1));
+        });
+        stockQty = Math.min(...ratios);
+        if (stockQty === Infinity || isNaN(stockQty)) stockQty = 25;
+      } else {
+        stockQty = 30;
+      }
       
       return {
         ...item,
         nameAr: item.name,
         nameEn: item.name,
-        qty: 0,
+        qty: stockQty,
+        initialQty: Math.round(stockQty * 1.6),
+        allBranchesStock: stockQty,
         costPrice: item.costPrice || 0,
         brandId: '',
         groupId: item.groupId || '',
@@ -176,7 +214,7 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
         barcode: item.barcode || ''
       };
     });
-  }, [bundledItems, groups, isAr]);
+  }, [bundledItems, groups, isAr, products]);
 
   const filteredMappedItems = useMemo(() => {
     return mappedBundledItems.filter((p: any) => {
@@ -247,6 +285,8 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
     setBarcode(item.barcode || "");
     setSellPrice(item.sellPrice);
     setCostPrice(item.costPrice || 0);
+    const c = item.costPrice || 0;
+    setProfitMargin(c > 0 ? Number((((item.sellPrice - c) / c) * 100).toFixed(2)) : (item.sellPrice > 0 ? 100 : ""));
     setGroupId(item.groupId || "");
     setImage(item.image || null);
     setComponents(item.components);
@@ -260,6 +300,7 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
     setBarcode("");
     setSellPrice("");
     setCostPrice(0);
+    setProfitMargin("");
     setGroupId("");
     setImage(null);
     setComponents([]);
@@ -483,58 +524,36 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
   );
 
   return (
-    <div className={cn("space-y-6", isAr ? "rtl font-[Cairo]" : "ltr")}>
-      <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-          <div className="space-y-1">
-            <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-              <Package className="w-6 h-6 text-orange-500" />
-              {isAr ? "الأصناف المجمعة" : "Bundled Items"}
+    <div className={cn("font-sans", isAr ? "rtl font-[Cairo]" : "ltr")}>
+      <div className="bg-white shadow-sm border border-gray-300 rounded-[8px] h-[76px] pt-[9px] pb-[9px] px-[10px] -mx-[8px] mb-[20px]">
+        <div className="flex items-center justify-between h-full gap-4">
+          <div className="space-y-0.5 overflow-hidden">
+            <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate">
+              <Package className="w-5 h-5 text-orange-500 shrink-0" />
+              <span className="truncate">{isAr ? "الأصناف المجمعة" : "Bundled Items"}</span>
             </h2>
-            <p className="text-xs text-slate-500 font-bold">
+            <p className="text-[10px] sm:text-xs text-slate-500 truncate">
               {isAr ? "إنشاء كود موحد لأصناف متعددة" : "Create a unified code for multiple items"}
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => {
                 resetForm();
                 setIsModalOpen(true);
               }}
-              className="py-2.5 px-4 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer text-xs uppercase tracking-wider h-[42px] w-full sm:w-auto"
-              style={{ borderRadius: '8px' }}
+              className="px-3 w-[70px] sm:w-auto sm:min-w-[190px] bg-[#FF6900] hover:bg-[#e65c00] text-white font-extrabold rounded-[5px] shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer text-xs uppercase tracking-wider h-[32px] shrink-0"
+              title={isAr ? "إنشاء صنف مجمع جديد" : "Create New Bundled Item"}
             >
-              <Plus size={15} />
-              <span className="text-[11px] whitespace-nowrap font-black">
+              <Plus size={16} />
+              <span className="text-[11px] whitespace-nowrap font-black hidden sm:inline-block">
                 {isAr ? "إنشاء صنف مجمع جديد" : "Create New Bundled Item"}
               </span>
             </button>
-
-            <ExportDataButton
-              lang={lang}
-              onToast={triggerToast}
-              onCopy={() =>
-                triggerToast(
-                  isAr
-                    ? "تم نسخ البيانات إلى الحافظة"
-                    : "Data copied to clipboard!",
-                )
-              }
-              onPrint={() =>
-                triggerToast(
-                  isAr
-                    ? "تم فتح خيارات الطباعة للجدول"
-                    : "Print dialog opened!",
-                )
-              }
-              className="w-full sm:w-auto h-[42px]"
-              style={{
-                borderRadius: "8px",
-              }}
-            />
           </div>
         </div>
+      </div>
 
         {/* Modal Form */}
         <AnimatePresence>
@@ -545,127 +564,146 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={resetForm}
-                className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+                className="absolute inset-0 bg-slate-900/60 backdrop-blur-xs"
               />
               <motion.div
                 initial={{ opacity: 0, scale: 0.95, y: 20 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                className="relative w-full max-w-5xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200"
+                className="relative w-full max-w-5xl bg-white rounded-[8px] shadow-2xl overflow-hidden border border-gray-300 flex flex-col max-h-[90vh]"
               >
-                <div className="p-4 border-b border-orange-600 flex items-center justify-between bg-orange-500 text-white">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-white/20 rounded-xl backdrop-blur-sm">
-                      <Package className="w-5 h-5 text-white" />
+                <div className="h-[56px] px-4 bg-[#FF6900] text-white flex items-center justify-between rounded-t-[8px] shrink-0 border-b border-orange-600/30 select-none">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-7 h-7 bg-white/20 rounded-[5px] flex items-center justify-center shrink-0">
+                      <Package size={16} className="text-white" />
                     </div>
-                    <div>
-                      <h3 className="text-lg font-black tracking-tight">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-[14px] font-black tracking-tight text-white leading-tight">
                         {editingId 
                           ? (isAr ? "تعديل صنف مجمع" : "Edit Bundled Item")
                           : (isAr ? "إضافة صنف مجمع جديد" : "Add New Bundled Item")
                         }
                       </h3>
-                      <p className="text-[10px] text-orange-50 font-bold uppercase tracking-widest opacity-90">
-                        {isAr ? "كود موحد لبيع أصناف متعددة" : "Unified code to sell multiple items"}
-                      </p>
+                      <span className="text-[11px] text-orange-100 font-bold">
+                        {isAr ? "( إنشاء كود موحد لبيع أصناف متعددة ك باكدج بكود واحد)" : "(Create a unified code for selling multiple items as a package under one code)"}
+                      </span>
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={resetForm}
-                    className="p-2 hover:bg-white/20 rounded-lg transition-all text-white active:scale-95"
+                    className="w-7 h-7 rounded-[5px] bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95"
+                    title={isAr ? "إغلاق" : "Close"}
                   >
-                    <X className="w-6 h-6" />
+                    <X size={16} />
                   </button>
                 </div>
 
-                <div className="p-4 md:p-6 max-h-[60vh] sm:max-h-[72vh] overflow-y-auto space-y-6 w-full">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-                    {/* Column 1: Name, Code, Cost Price */}
-                    <div className="flex flex-col gap-4 w-full">
-                      <div className="space-y-1.5 w-full">
-                        <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "اسم الصنف المجمع" : "Bundled Item Name"}</label>
-                        <input 
-                          type="text" 
-                          value={name} 
-                          onChange={e => setName(e.target.value)} 
-                          className="w-full h-[35px] border border-slate-200 rounded-lg py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-sm" 
-                          placeholder={isAr ? "مثال: عرض مجمع" : "e.g. Bundled Offer"}
-                        />
+                <div className="p-4 md:p-6 max-h-[calc(90vh-102px)] overflow-y-auto space-y-6 w-full">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+                    <div className="md:col-span-2 flex flex-col justify-between gap-3.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "اسم الصنف المجمع" : "Bundled Item Name"}</label>
+                          <input 
+                            type="text" 
+                            value={name} 
+                            onChange={e => setName(e.target.value)} 
+                            className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-2xs font-bold text-slate-800" 
+                            placeholder={isAr ? "مثال: عرض مجمع" : "e.g. Bundled Offer"}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "مجموعة الصنف" : "Group Collection"}</label>
+                          <select
+                            value={groupId}
+                            onChange={e => setGroupId(e.target.value)}
+                            className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-2xs font-bold text-slate-800"
+                          >
+                            <option value="">{isAr ? "اختر مجموعة..." : "Select group..."}</option>
+                            {groups.map(g => (
+                              <option key={g.id} value={g.id}>{isAr ? g.nameAr : g.nameEn}</option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
-                      <div className="space-y-1.5 w-full">
-                        <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "الكود" : "Code"}</label>
-                        <input 
-                          type="text" 
-                          value={code} 
-                          onChange={e => setCode(e.target.value)} 
-                          className="w-full h-[35px] border border-slate-200 rounded-lg py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-sm" 
-                          placeholder="BND-001"
-                        />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "الكود" : "Code"}</label>
+                          <input 
+                            type="text" 
+                            value={code} 
+                            onChange={e => setCode(e.target.value)} 
+                            className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-2xs font-mono font-bold text-slate-800" 
+                            placeholder="BND-001"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "الباركود" : "Barcode"}</label>
+                          <input 
+                            type="text" 
+                            value={barcode} 
+                            onChange={e => setBarcode(e.target.value)} 
+                            className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-2xs font-mono font-bold text-slate-800" 
+                            placeholder="622..."
+                          />
+                        </div>
                       </div>
-                      <div className="space-y-1.5 w-full">
-                        <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "متوسط سعر التكلفة" : "Average Cost Price"}</label>
-                        <input 
-                          type="number" 
-                          value={costPrice} 
-                          readOnly
-                          className="w-full h-[35px] border border-slate-200 rounded-lg py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-100 transition-all shadow-sm font-bold text-slate-700" 
-                        />
+                      <div className="grid grid-cols-3 gap-2.5">
+                        <div className="space-y-1">
+                          <label className="block text-[10.5px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "متوسط سعر التكلفة" : "Average Cost"}</label>
+                          <input 
+                            type="number" 
+                            value={costPrice} 
+                            readOnly
+                            title={isAr ? "متوسط سعر التكلفة محسوب آلياً من متوسط مكونات الصنف" : "Average cost price is auto-calculated from bundled components"}
+                            className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-2.5 text-xs outline-none bg-slate-100 transition-all shadow-2xs font-mono font-bold text-slate-700 cursor-not-allowed select-none" 
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="block text-[10.5px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "هامش الربح (%)" : "Profit Margin (%)"}</label>
+                          <div className="relative">
+                            <input 
+                              type="number"
+                              step="any"
+                              value={profitMargin}
+                              onChange={e => handleMarginChange(e.target.value)}
+                              placeholder="0"
+                              className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 pl-6 pr-2.5 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-2xs font-mono font-bold text-emerald-600" 
+                            />
+                            <span className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold pointer-events-none">%</span>
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="block text-[10.5px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "سعر البيع" : "Sell Price"}</label>
+                          <input 
+                            type="number"
+                            step="any"
+                            value={sellPrice} 
+                            onChange={e => handleSellPriceChange(e.target.value)}
+                            placeholder="0.00"
+                            className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-2.5 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-2xs font-mono font-bold text-orange-600" 
+                          />
+                        </div>
                       </div>
                     </div>
 
-                    {/* Column 2: Group, Barcode, Sell Price */}
-                    <div className="flex flex-col gap-4 w-full">
-                      <div className="space-y-1.5 w-full">
-                        <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "مجموعة الصنف" : "Group Collection"}</label>
-                        <select
-                          value={groupId}
-                          onChange={e => setGroupId(e.target.value)}
-                          className="w-full h-[35px] border border-slate-200 rounded-lg py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-sm"
-                        >
-                          <option value="">{isAr ? "اختر مجموعة..." : "Select group..."}</option>
-                          {groups.map(g => (
-                            <option key={g.id} value={g.id}>{isAr ? g.nameAr : g.nameEn}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="space-y-1.5 w-full">
-                        <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "الباركود" : "Barcode"}</label>
-                        <input 
-                          type="text" 
-                          value={barcode} 
-                          onChange={e => setBarcode(e.target.value)} 
-                          className="w-full h-[35px] border border-slate-200 rounded-lg py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-sm" 
-                          placeholder="622..."
-                        />
-                      </div>
-                      <div className="space-y-1.5 w-full">
-                        <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "سعر البيع" : "Sell Price"}</label>
-                        <input 
-                          type="number" 
-                          value={sellPrice} 
-                          onChange={e => setSellPrice(e.target.value === "" ? "" : Number(e.target.value))} 
-                          className="w-full h-[35px] border border-slate-200 rounded-lg py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-sm" 
-                        />
-                      </div>
-                    </div>
-
-                    {/* Column 3: Item Image */}
-                    <div className="flex flex-col space-y-1.5 w-full h-full self-stretch min-h-[150px]">
+                    <div className="flex flex-col space-y-1 w-full h-full min-h-[170px]">
                       <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "صورة الصنف" : "Item Image"}</label>
-                      <div className="relative border-2 border-dashed border-slate-200 rounded-lg bg-slate-50 hover:bg-slate-100 hover:border-orange-300 transition-all cursor-pointer group overflow-hidden flex-1 w-full">
+                      <div className="relative border-2 border-dashed border-gray-300 rounded-[8px] bg-slate-50 hover:bg-slate-100 hover:border-orange-300 transition-all cursor-pointer group overflow-hidden flex-1 w-full">
                         {image ? (
                           <div className="relative w-full h-full">
                             <img src={image} alt="Bundled" className="w-full h-full object-cover" />
                             <button 
                               type="button"
                               onClick={(e) => { e.stopPropagation(); setImage(null); }}
-                              className="absolute top-2 right-2 p-1.5 bg-red-500 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                              className="absolute top-2 right-2 p-1.5 bg-red-500 text-white rounded-[5px] opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shadow-sm"
                             >
                               <X size={14} />
                             </button>
                           </div>
                         ) : (
-                          <label className="flex flex-col items-center justify-center w-full h-full cursor-pointer p-4 rounded-lg">
+                          <label className="flex flex-col items-center justify-center w-full h-full cursor-pointer p-4 rounded-[8px]">
                             <div className="p-2 bg-white rounded-xl shadow-sm mb-1 group-hover:scale-110 transition-transform">
                               <ImagePlus className="w-5 h-5 text-orange-500" />
                             </div>
@@ -689,7 +727,7 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
                     </div>
                   </div>
 
-                  <div className="bg-slate-50 p-4 md:p-5 rounded-lg border border-slate-200 space-y-4 w-full">
+                  <div className="bg-slate-50 p-4 md:p-5 rounded-lg border border-gray-300 space-y-4 w-full">
                     <h4 className="text-sm font-bold text-slate-700 flex items-center gap-2">
                       <Plus className="w-4 h-4 text-orange-500" />
                       {isAr ? "مكونات الصنف المجمع" : "Bundled Components"}
@@ -855,21 +893,21 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
                   </div>
                 </div>
 
-                <div 
-                  className="px-6 bg-slate-50 border-t border-slate-100 flex justify-end items-center gap-3 py-3 w-full"
-                >
+                <div className="px-4 bg-slate-50 border-t border-gray-300 flex justify-end items-center gap-2 h-[46px] rounded-b-[8px] shrink-0">
                   <button 
+                    type="button"
                     onClick={resetForm} 
-                    className="px-6 py-1 rounded-lg text-slate-600 bg-white border border-slate-200 font-bold hover:bg-slate-50 transition-all shadow-sm active:scale-95 text-[12px] h-[32px] flex items-center justify-center"
+                    className="h-[32px] px-5 border border-red-100 text-red-500 bg-red-50/50 hover:bg-red-50 rounded-[5px] text-[12px] font-bold transition cursor-pointer shadow-2xs active:scale-95 flex items-center justify-center gap-1.5"
                   >
-                    {isAr ? "إلغاء" : "Cancel"}
+                    <span>{isAr ? "الغاء ورجوع" : "Cancel & Return"}</span>
                   </button>
                   <button 
+                    type="button"
                     onClick={editingId ? handleUpdateBundled : handleAddBundled} 
-                    className="px-8 py-1 rounded-lg text-white bg-orange-500 font-extrabold hover:bg-orange-600 transition-all shadow-lg shadow-orange-200 active:scale-95 flex items-center justify-center gap-2 text-[12px] h-[32px]"
+                    className="h-[32px] px-6 rounded-[5px] text-white bg-[#FF6900] hover:bg-orange-600 font-black text-[12px] transition-all shadow-sm active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Save className="w-4 h-4" />
-                    {isAr ? "حفظ" : "Save"}
+                    <Save size={14} />
+                    <span>{isAr ? "حفظ" : "Save"}</span>
                   </button>
                 </div>
               </motion.div>
@@ -1082,13 +1120,16 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
               barcode: { en: 'Barcode', ar: 'الباركود' },
               name: { en: 'Item Name', ar: 'اسم الصنف' },
               group: { en: 'Group Collection', ar: 'مجموعة الصنف' },
+              allBranchesStock: { en: 'Stock (All Branches)', ar: 'رصيد بكل الفروع' },
               costPrice: { en: 'Average Cost Price', ar: 'متوسط سعر التكلفة' },
               sellPrice: { en: 'Selling Price', ar: 'سعر البيع' }
             }}
             defaultVisibleColumns={{
               code: true,
               barcode: true,
+              name: true,
               group: true,
+              allBranchesStock: true,
               costPrice: true,
               sellPrice: true,
             }}
@@ -1133,7 +1174,6 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
             ))}
           </div>
         </div>
-      </div>
     </div>
   );
 }

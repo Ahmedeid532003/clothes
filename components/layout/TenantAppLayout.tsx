@@ -23,13 +23,22 @@ type Props = {
 export function TenantAppLayout({ header, subscription, children, pageKey, moduleContext }: Props) {
   const { tenant, branches, activeBranchId } = useAuth();
   const activeBranch = branches.find((branch) => branch.id === activeBranchId);
-  const organizationName = tenant?.name ?? 'Ma7aly ERP';
+  const organizationName = tenant?.name ?? 'Kipu';
   const branchName = activeBranch
     ? activeBranch.name_ar || activeBranch.name_en || activeBranch.code
     : 'All Branches';
 
+  const isStudioHome = pageKey === 'home';
+  const isStudioDashboard = pageKey === 'dashboard';
+  const isStudioParity = isStudioHome || isStudioDashboard;
+
   return (
-    <div className="app-tenant-shell flex min-h-0 min-w-0 flex-1 flex-col" data-module={moduleContext?.key ?? 'dashboard'}>
+    <div
+      className="app-tenant-shell flex min-h-0 min-w-0 flex-1 flex-col"
+      data-module={moduleContext?.key ?? 'dashboard'}
+      data-studio-home={isStudioHome ? 'true' : undefined}
+      data-studio-dashboard={isStudioDashboard ? 'true' : undefined}
+    >
       <a href="#main-content" className="skip-to-content">
         Skip to main content
       </a>
@@ -41,12 +50,32 @@ export function TenantAppLayout({ header, subscription, children, pageKey, modul
         id="main-content"
         tabIndex={-1}
         aria-label={moduleContext?.activePageLabel}
-        className="app-content-scroll min-h-0 flex-1 overflow-visible"
+        className={
+          isStudioParity
+            ? isStudioHome
+              ? 'app-content-scroll studio-home-scroll min-h-0 flex-1 overflow-y-auto'
+              : 'app-content-scroll studio-dashboard-scroll min-h-0 flex-1 overflow-y-auto'
+            : 'app-content-scroll min-h-0 flex-1 overflow-visible'
+        }
       >
-        <div className="app-content-container">
+        <div
+          className={
+            isStudioHome
+              ? 'studio-home-container p-6 space-y-6 max-w-full w-full mx-auto'
+              : isStudioDashboard
+                ? 'studio-dashboard-container p-6 space-y-5 max-w-full w-full mx-auto'
+                : 'app-content-container'
+          }
+        >
           <section
             key={pageKey ?? moduleContext?.activePageLabel}
-            className="app-content-card app-page-transition"
+            className={
+              isStudioHome
+                ? 'studio-home-surface app-page-transition'
+                : isStudioDashboard
+                  ? 'studio-dashboard-surface app-page-transition'
+                  : 'app-content-card app-page-transition'
+            }
             data-page={pageKey}
             data-module={moduleContext?.key}
             aria-label={moduleContext?.activePageLabel}
@@ -60,7 +89,7 @@ export function TenantAppLayout({ header, subscription, children, pageKey, modul
           <span>{organizationName}</span>
           <strong>{branchName}</strong>
         </div>
-        <p>Ma7aly ERP · Enterprise workspace</p>
+        <p>Kipu · Retail ERP · Business OS</p>
       </footer>
     </div>
   );

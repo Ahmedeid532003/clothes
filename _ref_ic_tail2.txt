@@ -1,0 +1,214 @@
+﻿ngth>0?Me.map(Se=>
+e.jsx("tr",{className:"hover:bg-orange-50 cursor-pointer transition-colors",onClick:()=>{me(Se),Pe("")},children:[
+e.jsx("td",{className:"p-2 border-b border-[#e1e6e8] font-bold",children:Se.code}),
+
+e.jsx("td",{className:"p-2 border-b border-[#e1e6e8] font-bold",children:p?Se.nameAr:Se.nameEn}),
+
+e.jsx("td",{className:"p-2 border-b border-[#e1e6e8] font-bold",children:Se.idNumber||"-"}),
+
+e.jsx("td",{className:"p-2 border-b border-[#e1e6e8] text-emerald-600 font-bold",children:Se.currentBalance||0}),
+
+e.jsx("td",{className:"p-2 border-b border-[#e1e6e8] font-bold",children:Se.phone||"-"})]},Se.id)):
+e.jsx("tr",{children:
+e.jsx("td",{colSpan:5,className:"p-4 text-slate-500 font-bold",children:p?"لا توجد نتائج":"No results found"})})})]})})]}),
+
+e.jsx("div",{className:"flex items-center gap-1.5 shrink-0",children:[
+e.jsx("label",{className:"text-[10px] font-bold text-slate-700 whitespace-nowrap",children:p?"خصم":"Discount"}),
+
+e.jsx("input",{type:"number",value:P,onChange:Se=>U(Se.target.value),disabled:!be,className:`w-[60px] sm:w-[75px] h-[32px] sm:h-[34px] px-2 border rounded-[6px] outline-none text-[11px] font-bold text-center transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${be?"border-[#f06424] focus:border-[#f06424] bg-white":"border-slate-300 bg-slate-50 opacity-50 cursor-not-allowed"}`})]})]}),
+
+e.jsx("div",{className:"flex flex-col gap-[6px] bg-slate-50 p-2 sm:p-2.5 border border-slate-200 rounded-lg w-full max-w-full overflow-hidden",children:[
+e.jsx("div",{className:"flex flex-col sm:flex-row gap-1.5 sm:gap-2 w-full",children:[
+e.jsx("div",{className:"flex-1 flex gap-1.5 items-center min-w-0",children:[
+e.jsx("span",{className:"text-[10px] font-black text-black whitespace-nowrap shrink-0",children:p?"اسم العميل":"Name"}),
+
+e.jsx("input",{type:"text",readOnly:!0,value:p?(be==null?void 0:be.nameAr)||(be==null?void 0:be.name)||"":(be==null?void 0:be.nameEn)||(be==null?void 0:be.name)||"",className:"flex-1 min-w-0 h-[28px] sm:h-[28px] px-2 border border-[#f06424] rounded-[4px] bg-white text-[12px] sm:text-[13px] font-bold outline-none",style:{fontFamily:"Cairo"},title:p?"اسم العميل":"Name"})]}),
+
+e.jsx("div",{className:"flex gap-1.5 items-center justify-between sm:justify-start min-w-0 shrink-0",children:[
+e.jsx("span",{className:"text-[10px] font-black text-black whitespace-nowrap shrink-0",children:p?"الرصيد الحالى":"Balance"}),
+
+e.jsx("input",{type:"text",readOnly:!0,value:(be==null?void 0:be.currentBalance)??(be==null?void 0:be.balance)??"",className:"w-[120px] sm:w-[110px] h-[28px] sm:h-[28px] px-2 border border-[#f06424] rounded-[4px] bg-white text-[15px] sm:text-[18px] font-black outline-none text-center text-emerald-600",title:p?"الرصيد الحالي":"Balance"})]})]}),
+
+e.jsx("div",{className:"grid grid-cols-2 sm:grid-cols-4 gap-1.5 w-full",children:[
+e.jsx("div",{className:"flex flex-col gap-0.5 min-w-0",children:[
+e.jsx("span",{className:"text-[9px] font-black text-black leading-none",children:p?"كود العميل":"Code"}),
+
+e.jsx("input",{type:"text",readOnly:!0,value:(be==null?void 0:be.code)||"",className:"w-full h-[26px] px-1 border border-[#dedcd6] rounded-[4px] bg-white text-[10px] font-bold outline-none text-center"})]}),
+
+e.jsx("div",{className:"flex flex-col gap-0.5 min-w-0",children:[
+e.jsx("span",{className:"text-[9px] font-black text-black leading-none",children:p?"رقم الهويه":"ID"}),
+
+e.jsx("input",{type:"text",readOnly:!0,value:(be==null?void 0:be.idNumber)||"",className:"w-full h-[26px] px-1 border border-[#dedcd6] rounded-[4px] bg-white text-[10px] font-bold outline-none text-center"})]}),
+
+e.jsx("div",{className:"flex flex-col gap-0.5 min-w-0",children:[
+e.jsx("span",{className:"text-[9px] font-black text-black leading-none",children:p?"الهاتف":"Phone"}),
+
+e.jsx("input",{type:"text",readOnly:!0,value:(be==null?void 0:be.phone)||"",className:"w-full h-[26px] px-1 border border-[#dedcd6] rounded-[4px] bg-white text-[10px] font-bold outline-none text-center"})]}),
+
+e.jsx("div",{className:"flex flex-col gap-0.5 min-w-0",children:[
+e.jsx("span",{className:"text-[9px] font-black text-black leading-none",children:p?"المجموعه":"Group"}),
+
+e.jsx("input",{type:"text",readOnly:!0,value:(be==null?void 0:be.group)||"",className:"w-full h-[26px] px-1 border border-[#dedcd6] rounded-[4px] bg-white text-[10px] font-bold outline-none text-center"})]})]}),
+
+e.jsx("div",{className:"flex gap-1.5 items-center w-full min-w-0",children:[
+e.jsx("span",{className:"text-[9px] font-black text-black whitespace-nowrap shrink-0",children:p?"الملاحظات":"Notes"}),
+
+e.jsx("input",{type:"text",readOnly:!0,value:(be==null?void 0:be.notes)||"",className:"flex-1 min-w-0 w-full h-[26px] px-2 border border-[#f06424] rounded-[4px] bg-white text-[10px] font-bold outline-none",title:p?"ملاحظات":"Notes"})]})]}),
+
+e.jsx("div",{className:"mt-[3px] mb-[3px] flex items-center justify-start w-full",children:
+e.jsx("button",{onClick:()=>H(!$),className:`flex items-center gap-1.5 px-2.5 h-[28px] border rounded-[6px] transition-colors cursor-pointer active:scale-95 ${$?"border-[#e18f1c] bg-orange-50 text-orange-700":"border-slate-300 hover:border-slate-400 bg-white text-slate-700"}`,children:[$?
+e.jsx(C0,{size:14,className:"text-[#f06424]"}):
+e.jsx(qh,{size:14,className:"text-slate-400"}),
+
+e.jsx("span",{className:"text-[10px] sm:text-[11px] font-bold",children:p?"إظهار الأقساط المتبقية فقط":"Show remaining only"})]})}),
+
+e.jsx("div",{className:"hidden md:block w-full overflow-hidden",children:
+e.jsx("table",{className:"w-full border-collapse border border-slate-300 text-[10px] lg:text-[11px] bg-white shadow-2xs rounded-md overflow-hidden table-fixed",children:[
+e.jsx("colgroup",{children:[
+e.jsx("col",{style:{width:"15%"}}),
+
+e.jsx("col",{style:{width:"12%"}}),
+
+e.jsx("col",{style:{width:"11%"}}),
+
+e.jsx("col",{style:{width:"13%"}}),
+
+e.jsx("col",{style:{width:"11%"}}),
+
+e.jsx("col",{style:{width:"11%"}}),
+
+e.jsx("col",{style:{width:"14%"}}),
+
+e.jsx("col",{style:{width:"13%"}})]}),
+
+e.jsx("thead",{className:"bg-slate-100",children:
+e.jsx("tr",{children:[
+e.jsx("th",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[10px] lg:text-[11px] whitespace-nowrap overflow-hidden",children:p?"تاريخ استحقاق القسط":"Due Date"}),
+
+e.jsx("th",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[10px] lg:text-[11px] whitespace-nowrap overflow-hidden",children:p?"قيمة القسط":"Installment"}),
+
+e.jsx("th",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[10px] lg:text-[11px] whitespace-nowrap overflow-hidden",children:p?"غرامة تأخير":"Late Fee"}),
+
+e.jsx("th",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[10px] lg:text-[11px] whitespace-nowrap overflow-hidden",children:p?"إجمالي القسط":"Total"}),
+
+e.jsx("th",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[10px] lg:text-[11px] whitespace-nowrap overflow-hidden",children:p?"المدفوع":"Paid"}),
+
+e.jsx("th",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[10px] lg:text-[11px] whitespace-nowrap overflow-hidden",children:p?"المتبقي":"Remaining"}),
+
+e.jsx("th",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[10px] lg:text-[11px] whitespace-nowrap overflow-hidden",children:p?"ملاحظات":"Notes"}),
+
+e.jsx("th",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[10px] lg:text-[11px] whitespace-nowrap overflow-hidden",children:p?"تاريخ الدفع":"Payment Date"})]})}),
+
+e.jsx("tbody",{children:($?m0.filter(Se=>Se.remaining>0):m0).map((Se,Le)=>
+e.jsx("tr",{className:"hover:bg-slate-50",children:[
+e.jsx("td",{className:"border border-slate-300 py-[5px] px-[3px] text-center font-bold text-[10px] lg:text-[11px] whitespace-nowrap overflow-hidden",children:be?Se.dueDate:""}),
+
+e.jsx("td",{className:"border border-slate-300 py-[5px] px-[3px] text-center font-bold text-[11px] lg:text-[12px] whitespace-nowrap overflow-hidden",children:be?Se.installmentValue:""}),
+
+e.jsx("td",{className:"border border-slate-300 py-[5px] px-[3px] text-center font-bold text-[11px] lg:text-[12px] text-red-600 whitespace-nowrap overflow-hidden",children:be&&Se.lateFee||""}),
+
+e.jsx("td",{className:"border border-slate-300 py-[5px] px-[3px] text-center font-bold text-[11px] lg:text-[12px] whitespace-nowrap overflow-hidden",children:be?Se.totalInstallment:""}),
+
+e.jsx("td",{className:"border border-slate-300 py-[5px] px-[3px] text-center font-bold text-[11px] lg:text-[12px] text-emerald-600 whitespace-nowrap overflow-hidden",children:be&&Se.paid||""}),
+
+e.jsx("td",{className:"border border-slate-300 py-[5px] px-[3px] text-center font-bold text-[11px] lg:text-[12px] whitespace-nowrap overflow-hidden",children:be?Se.remaining:""}),
+
+e.jsx("td",{className:"border border-slate-300 py-[5px] px-[3px] text-center",children:
+e.jsx("input",{type:"text",className:"w-full bg-transparent outline-none font-bold text-center text-[10px] px-1"})}),
+
+e.jsx("td",{className:"border border-slate-300 py-[5px] px-[3px] text-center",children:
+e.jsx("input",{type:"text",className:"w-full bg-transparent outline-none font-bold text-center text-[10px] px-1"})})]},Se.id))})]})}),
+
+e.jsx("div",{className:"w-full mt-1 hidden md:block",children:
+e.jsx("table",{className:"w-full border-collapse border border-slate-300 text-[10px] lg:text-[11px] bg-slate-50 table-fixed",children:[
+e.jsx("colgroup",{children:[
+e.jsx("col",{style:{width:"15%"}}),
+
+e.jsx("col",{style:{width:"12%"}}),
+
+e.jsx("col",{style:{width:"11%"}}),
+
+e.jsx("col",{style:{width:"13%"}}),
+
+e.jsx("col",{style:{width:"11%"}}),
+
+e.jsx("col",{style:{width:"11%"}}),
+
+e.jsx("col",{style:{width:"27%"}})]}),
+
+e.jsx("tbody",{children:
+e.jsx("tr",{children:[
+e.jsx("td",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold bg-slate-200 text-[10px]",children:p?"إجماليات":"Totals"}),
+
+e.jsx("td",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[11px] lg:text-[12px] text-black",children:be?"3500":""}),
+
+e.jsx("td",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[11px] lg:text-[12px] text-red-600",children:be?"20":""}),
+
+e.jsx("td",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[11px] lg:text-[12px] text-black",children:be?"3520":""}),
+
+e.jsx("td",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[11px] lg:text-[12px] text-emerald-600",children:be?"0":""}),
+
+e.jsx("td",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[11px] lg:text-[12px] text-black",children:be?"3520":""}),
+
+e.jsx("td",{className:"border border-slate-300 py-1.5 px-[3px] text-center font-bold text-[9px] text-slate-400",children:"-"})]})})]})}),
+
+e.jsx("div",{className:"md:hidden space-y-2.5 py-2.5 w-full",children:be?($?m0.filter(Se=>Se.remaining>0):m0).map((Se,Le)=>
+e.jsx("div",{className:"bg-white border border-gray-200 rounded-xl p-3 shadow-xs flex flex-col gap-2 relative overflow-hidden",children:[
+e.jsx("div",{className:"absolute top-0 right-0 left-0 h-1 bg-orange-500/20"}),
+
+e.jsx("div",{className:"flex items-center justify-between pt-0.5",children:[
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx("span",{className:"w-6 h-6 rounded-full bg-orange-100 text-orange-600 font-black text-[11px] flex items-center justify-center shrink-0",children:Le+1}),
+
+e.jsx("div",{children:[
+e.jsx("span",{className:"text-[10px] text-slate-400 font-bold block leading-none",children:p?"تاريخ الاستحقاق":"Due Date"}),
+
+e.jsx("span",{className:"text-xs font-black text-slate-800",children:Se.dueDate})]})]}),
+
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx("div",{className:"text-end",children:[
+e.jsx("span",{className:"text-[10px] text-slate-400 font-bold block leading-none",children:p?"المتبقي":"Remaining"}),
+
+e.jsx("span",{className:"text-xs font-black text-rose-600 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md inline-block mt-0.5",children:Se.remaining.toLocaleString()})]}),
+
+e.jsx("button",{type:"button",className:"p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors",title:p?"خيارات الإجراءات":"Action options",children:
+e.jsx(ls,{size:16})})]})]}),
+
+e.jsx("div",{className:"grid grid-cols-4 gap-1.5 text-center pt-1 border-t border-slate-100",children:[
+e.jsx("div",{className:"bg-slate-50 p-1.5 rounded-lg border border-slate-100",children:[
+e.jsx("span",{className:"text-[9px] text-slate-400 font-bold block",children:p?"القسط":"Value"}),
+
+e.jsx("span",{className:"text-xs font-black text-slate-800",children:Se.installmentValue})]}),
+
+e.jsx("div",{className:"bg-slate-50 p-1.5 rounded-lg border border-slate-100",children:[
+e.jsx("span",{className:"text-[9px] text-slate-400 font-bold block",children:p?"غرامة":"Late Fee"}),
+
+e.jsx("span",{className:"text-xs font-black text-red-600",children:Se.lateFee||0})]}),
+
+e.jsx("div",{className:"bg-slate-50 p-1.5 rounded-lg border border-slate-100",children:[
+e.jsx("span",{className:"text-[9px] text-slate-400 font-bold block",children:p?"الإجمالي":"Total"}),
+
+e.jsx("span",{className:"text-xs font-black text-slate-900",children:Se.totalInstallment})]}),
+
+e.jsx("div",{className:"bg-slate-50 p-1.5 rounded-lg border border-slate-100",children:[
+e.jsx("span",{className:"text-[9px] text-slate-400 font-bold block",children:p?"المدفوع":"Paid"}),
+
+e.jsx("span",{className:"text-xs font-black text-emerald-600",children:Se.paid||0})]})]}),
+
+e.jsx("div",{className:"grid grid-cols-2 gap-2 pt-1 border-t border-slate-100",children:[
+e.jsx("div",{className:"flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded-lg border border-slate-100",children:[
+e.jsx("span",{className:"text-[9px] text-slate-400 font-bold shrink-0",children:p?"ملاحظة:":"Note:"}),
+
+e.jsx("input",{type:"text",placeholder:p?"أدخل ملاحظة...":"Note...",className:"w-full bg-transparent outline-none font-bold text-[10px] text-slate-700"})]}),
+
+e.jsx("div",{className:"flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded-lg border border-slate-100",children:[
+e.jsx("span",{className:"text-[9px] text-slate-400 font-bold shrink-0",children:p?"تاريخ:":"Date:"}),
+
+e.jsx("input",{type:"text",placeholder:p?"تاريخ الدفع...":"Date...",className:"w-full bg-transparent outline-none font-bold text-[10px] text-slate-700"})]})]})]},Se.id)):
+e.jsx("div",{className:"bg-white border border-gray-200 rounded-xl p-6 text-center text-slate-400 text-xs font-bold",children:p?"يرجى اختيار عميل لعرض الأقساط":"Please select a customer to view installments"})})]})]})}),
+
+e.jsx("div",{className:"bg-white px-4 border-t border-slate-300 shrink-0 flex items-center justify-between h-[52px]",children:[
+e.jsx("div",{className:"text-xs font-bold text-slate-500 truncate max-w-[50%]",children:be?p?`العميل: ${(be==null?void 0:be.nameAr)||(be==null?void 0:be.name)}`:`Selected: ${(be==null?void 0:be.nameEn)||(be==null?void 0:be.name)}`:""}),
+
+e.jsx("div",{className:"flex gap-2 items-center",children:[
+e.jsx(hs,{lang:t,title:p?`أق

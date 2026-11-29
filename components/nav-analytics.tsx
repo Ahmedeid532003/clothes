@@ -31,14 +31,12 @@ export function NavAnalytics({
               onClick={() => onItemClick?.(item.tab)}
               isActive={item.isActive}
               tooltip={state === 'collapsed' ? item.name : undefined}
-              className={`sidebar-analytics-button sidebar-analytics-button-${item.id}${
-                item.id === 'dashboard'
-                  ? ' !h-auto !overflow-visible [&>span:last-child]:!whitespace-normal [&>span:last-child]:!overflow-visible [&>span:last-child]:!text-clip'
-                  : ''
-              }`}
+              className={`sidebar-analytics-button sidebar-analytics-button-${item.id}`}
             >
-              {item.icon}
-              <span>{item.name}</span>
+              <div className="flex min-w-0 items-center gap-3">
+                {item.icon}
+                <span className="app-sidebar-item-label">{item.name}</span>
+              </div>
             </SidebarMenuButton>
             {state === 'collapsed' && (
               <div className="sidebar-collapsed-flyout sidebar-collapsed-flyout-single">

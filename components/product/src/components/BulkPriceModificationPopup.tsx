@@ -1,287 +1,56 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { X, Search, Check, ChevronDown, ArrowLeft, ArrowRight } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// @ts-nocheck
+/**
+ * Ported from AI Studio product management — exact parity.
+ */
+import React from 'react';
+import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
+import {
+  Plus,
+  Search,
+  Settings,
+  X as XIcon,
+  Check,
+  Eye,
+  Trash2,
+  Pen,
+  Printer,
+  Download,
+  DollarSign,
+  Tag,
+  User,
+  Hash,
+  Minus,
+  ArrowUpDown,
+  LayoutGrid,
+  List,
+  Filter,
+  Grid3x3,
+  Package,
+  Barcode,
+  FileText,
+  Calendar,
+  Layers,
+  ChevronDown,
+  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  ArrowLeft,
+  ArrowRight,
+  EllipsisVertical,
+  SlidersHorizontal,
+  GripVertical,
+} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { cn } from '../lib/utils';
+import {
+  ColumnCustomizerModal,
+  ExportDataButton,
+  StudioFilterMultiSelect,
+  StudioCheckMultiSelect,
+  StudioOfferMultiSelect,
+} from './productStudioShared';
 
-interface MultiSelectProps {
-  label: string;
-  options: string[];
-  selected: string[];
-  onChange: (selected: string[]) => void;
-  isAr: boolean;
-}
+export default function BulkPriceModificationPopup({lang:t,products:a,onClose:n,onReview:o}){const l=t==="ar",[r,i]=React.useState("increase"),[p,x]=React.useState("value"),[j,u]=React.useState(""),[y,g]=React.useState([]),[w,k]=React.useState([]),[M,F]=React.useState([]),[c,T]=React.useState([]),[se,B]=React.useState([]),[W,f]=React.useState([]),[Z,D]=React.useState([]),fe=he=>Array.from(new Set(a.map(v=>v[he]).filter(Boolean))),V=fe("supplier"),te=fe("department"),ae=fe("season"),_=fe("brand"),oe=fe("category"),ne=fe("subcategory"),le=fe("location"),b=()=>{o({modType:r,calcMethod:p,modValue:Number(j)||0,filters:{suppliers:y,departments:w,seasons:M,brands:c,categories:se,subcategories:W,locations:Z}})};return jsx("div",{className:"fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm",dir:l?"rtl":"ltr",children:jsxs(motion.div,{initial:{opacity:0,scale:.95,y:10},animate:{opacity:1,scale:1,y:0},className:"bg-white rounded-[8px] shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]",children:[jsxs("div",{className:"flex items-center justify-between px-4 bg-[#FF6900] text-white h-[46px] min-h-[46px] max-h-[46px] rounded-t-[8px] shrink-0 select-none",children:[jsx("div",{className:"flex items-center gap-2",children:jsx("h2",{className:"text-[14px] font-black text-white tracking-wide",children:l?"إنشاء تعديل أسعار مجمع":"Create Bulk Price Modification"})}),jsx("button",{type:"button",onClick:n,className:"w-7 h-7 flex items-center justify-center rounded-full bg-white/20 hover:bg-white/30 text-white transition-colors cursor-pointer",children:jsx(XIcon,{size:16})})]}),jsxs("div",{className:"p-4 sm:p-5 overflow-y-auto flex-1 space-y-4",children:[jsxs("div",{className:"flex flex-col sm:flex-row items-stretch sm:items-end gap-3 w-full bg-slate-50 p-3 rounded-lg border border-gray-200",children:[jsxs("div",{className:"w-full sm:w-[175px] shrink-0",children:[jsx("label",{className:"block text-[11px] font-bold text-slate-700 mb-1",children:l?"نوع التعديل":"Modification Type"}),jsxs("select",{value:r,onChange:he=>i(he.target.value),className:"w-full bg-white border border-gray-300 rounded-[5px] h-[34px] px-2 text-xs font-bold text-slate-800 outline-none focus:border-[#FF6900] cursor-pointer",children:[jsx("option",{value:"increase",children:l?"زياده قيمه الاسعار":"Increase Price"}),jsx("option",{value:"decrease",children:l?"خفض قيمه الاسعار":"Decrease Price"})]})]}),jsxs("div",{className:"w-full sm:w-[165px] shrink-0",children:[jsx("label",{className:"block text-[11px] font-bold text-slate-700 mb-1",children:l?"طريقه احتساب التعديل":"Calculation Method"}),jsxs("select",{value:p,onChange:he=>x(he.target.value),className:"w-full bg-white border border-gray-300 rounded-[5px] h-[34px] px-2 text-xs font-bold text-slate-800 outline-none focus:border-[#FF6900] cursor-pointer",children:[jsx("option",{value:"value",children:l?"قيمة نقدية ثابتة":"Fixed Cash Value"}),jsx("option",{value:"percentage",children:l?"نسبة مئوية (%)":"Percentage (%)"})]})]}),jsxs("div",{className:"w-full sm:w-[110px] shrink-0",children:[jsx("label",{className:"block text-[11px] font-bold text-slate-700 mb-1",children:l?"قيمه التعديل":"Adjustment Value"}),jsx("div",{className:"relative",children:jsx("input",{type:"number",value:j??"",onChange:he=>u(he.target.value),placeholder:"0.00",className:"w-full bg-white border border-gray-300 rounded-[5px] h-[34px] px-2 text-xs font-black text-slate-800 outline-none focus:border-[#FF6900] text-center"})})]})]}),jsxs("div",{className:"space-y-2",children:[jsx("div",{className:"text-xs font-black text-slate-800 border-b border-gray-200 pb-1 flex items-center justify-between",children:jsx("span",{children:l?"معاملات الاختيار والفلترة:":"Selection & Filter Parameters:"})}),jsxs("div",{className:"grid grid-cols-1 md:grid-cols-2 gap-3 pt-1",children:[jsx(StudioFilterMultiSelect,{label:l?"اختر المورد":"Select Supplier",options:V,selected:y,onChange:g,isAr:l}),jsx(StudioFilterMultiSelect,{label:l?"اختر القسم":"Select Department",options:te,selected:w,onChange:k,isAr:l}),jsx(StudioFilterMultiSelect,{label:l?"اختر الموسم":"Select Season",options:ae,selected:M,onChange:F,isAr:l}),jsx(StudioFilterMultiSelect,{label:l?"اختر البراند":"Select Brand",options:_,selected:c,onChange:T,isAr:l}),jsx(StudioFilterMultiSelect,{label:l?"اختر مجموعة الصنف":"Select Category",options:oe,selected:se,onChange:B,isAr:l}),jsx(StudioFilterMultiSelect,{label:l?"اختر بند الصنف":"Select Subcategory",options:ne,selected:W,onChange:f,isAr:l}),jsx(StudioFilterMultiSelect,{label:l?"اختر مكان الصنف":"Select Location",options:le,selected:Z,onChange:D,isAr:l})]}),jsx("p",{className:"text-xs text-slate-500 mt-4 text-center",children:l?"سيتم جلب جميع الأصناف التي تتطابق مع الفلاتر المحددة. إذا لم تقم بتحديد خيارات في فلتر معين، سيتم تجاهله.":"All items matching the selected filters will be fetched. If no options are selected in a filter, it will be ignored."})]})]}),jsxs("div",{className:"px-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between h-[46px] rounded-b-[8px] shrink-0",children:[jsxs("button",{type:"button",onClick:n,className:"flex items-center justify-center gap-1.5 px-5 h-[32px] border border-gray-300 text-slate-700 bg-white hover:bg-slate-100 rounded-[5px] text-[12px] font-bold transition cursor-pointer shadow-xs active:scale-95",children:[l?jsx(ArrowRight,{size:14}):jsx(ArrowLeft,{size:14}),jsx("span",{children:l?"إلغاء ورجوع":"Cancel"})]}),jsx("button",{type:"button",onClick:b,disabled:!j||Number(j)<=0,className:"px-8 h-[32px] bg-[#FF6900] hover:bg-[#e05d00] text-white font-black rounded-[5px] text-[12px] shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center cursor-pointer active:scale-95",children:l?"استعراض":"Review"})]})]})})}
 
-export function MultiSelect({ label, options, selected, onChange, isAr }: MultiSelectProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const filteredOptions = useMemo(() => {
-    if (!search) return options;
-    return options.filter(opt => opt.toLowerCase().includes(search.toLowerCase()));
-  }, [options, search]);
-
-  const handleToggle = (opt: string) => {
-    if (selected.includes(opt)) {
-      onChange(selected.filter(item => item !== opt));
-    } else {
-      onChange([...selected, opt]);
-    }
-  };
-
-  const handleSelectAll = () => {
-    if (selected.length === options.length) {
-      onChange([]);
-    } else {
-      onChange([...options]);
-    }
-  };
-
-  return (
-    <div className="relative w-full" ref={dropdownRef}>
-      <div 
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full bg-slate-50 border border-slate-200 text-slate-700 text-xs rounded-lg p-2.5 flex justify-between items-center cursor-pointer hover:border-orange-300 transition"
-      >
-        <span className="truncate flex-1 text-right rtl:text-right font-bold">
-          {selected.length === 0 ? label : `${label} (${selected.length})`}
-        </span>
-        <ChevronDown size={14} className={cn("text-slate-400 transition-transform", isOpen && "rotate-180")} />
-      </div>
-      
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -5 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -5 }}
-            transition={{ duration: 0.15 }}
-            className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden flex flex-col max-h-64"
-          >
-            <div className="p-2 border-b border-slate-100 bg-slate-50/50">
-              <div className="relative">
-                <input 
-                  type="text" 
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={isAr ? 'بحث...' : 'Search...'}
-                  className="w-full bg-white border border-slate-200 rounded-md py-1.5 px-8 text-xs outline-none focus:border-orange-400 focus:ring-1 focus:ring-orange-400"
-                />
-                <Search size={13} className="absolute top-1/2 -translate-y-1/2 left-2.5 text-slate-400" />
-              </div>
-            </div>
-            
-            <div className="overflow-y-auto p-1 flex-1">
-              {options.length > 0 && (
-                <div 
-                  onClick={handleSelectAll}
-                  className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded-lg cursor-pointer text-xs font-bold text-slate-700"
-                >
-                  <div className={cn("w-4 h-4 rounded border flex items-center justify-center transition-colors", selected.length === options.length ? "bg-orange-500 border-orange-500" : "border-slate-300 bg-white")}>
-                    {selected.length === options.length && <Check size={10} className="text-white" />}
-                  </div>
-                  <span>{isAr ? 'تحديد الكل' : 'Select All'}</span>
-                </div>
-              )}
-              
-              {filteredOptions.length > 0 ? filteredOptions.map(opt => (
-                <div 
-                  key={opt}
-                  onClick={() => handleToggle(opt)}
-                  className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded-lg cursor-pointer text-xs font-bold text-slate-700"
-                >
-                  <div className={cn("w-4 h-4 rounded border flex items-center justify-center transition-colors", selected.includes(opt) ? "bg-orange-500 border-orange-500" : "border-slate-300 bg-white")}>
-                    {selected.includes(opt) && <Check size={10} className="text-white" />}
-                  </div>
-                  <span>{opt}</span>
-                </div>
-              )) : (
-                <div className="p-4 text-center text-xs text-slate-400">
-                  {isAr ? 'لا توجد نتائج' : 'No results'}
-                </div>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-interface BulkPriceModificationPopupProps {
-  lang: 'en' | 'ar';
-  products: any[];
-  onClose: () => void;
-  onReview: (settings: any) => void;
-}
-
-export default function BulkPriceModificationPopup({ lang, products, onClose, onReview }: BulkPriceModificationPopupProps) {
-  const isAr = lang === 'ar';
-  
-  const [modType, setModType] = useState<'increase' | 'decrease'>('increase');
-  const [calcMethod, setCalcMethod] = useState<'value' | 'percentage'>('value');
-  const [modValue, setModValue] = useState("");
-  
-  const [selectedSuppliers, setSelectedSuppliers] = useState<string[]>([]);
-  const [selectedDepartments, setSelectedDepartments] = useState<string[]>([]);
-  const [selectedSeasons, setSelectedSeasons] = useState<string[]>([]);
-  const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
-  const [selectedSubcategories, setSelectedSubcategories] = useState<string[]>([]);
-  const [selectedLocations, setSelectedLocations] = useState<string[]>([]);
-
-  // Extract unique values from products
-  const uniqueVals = (key: string) => Array.from(new Set(products.map(p => p[key]).filter(Boolean)));
-  
-  const suppliers = uniqueVals('supplier');
-  const departments = uniqueVals('department');
-  const seasons = uniqueVals('season');
-  const brands = uniqueVals('brand');
-  const categories = uniqueVals('category');
-  const subcategories = uniqueVals('subcategory');
-  const locations = uniqueVals('location');
-
-  const handleReview = () => {
-    onReview({
-      modType,
-      calcMethod,
-      modValue: Number(modValue) || 0,
-      filters: {
-        suppliers: selectedSuppliers,
-        departments: selectedDepartments,
-        seasons: selectedSeasons,
-        brands: selectedBrands,
-        categories: selectedCategories,
-        subcategories: selectedSubcategories,
-        locations: selectedLocations
-      }
-    });
-  };
-
-  return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm" dir={isAr ? 'rtl' : 'ltr'}>
-      <motion.div 
-        initial={{ opacity: 0, scale: 0.95, y: 10 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]"
-      >
-        <div className="flex items-center justify-between p-4 border-b border-orange-600 bg-orange-500">
-          <h2 className="text-lg font-black text-white">
-            {isAr ? 'إنشاء تعديل أسعار مجمع' : 'Create Bulk Price Modification'}
-          </h2>
-          <button 
-            onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/20 border border-white/30 text-white hover:bg-white/30 transition-colors"
-          >
-            <X size={16} />
-          </button>
-        </div>
-        
-        <div className="p-6 overflow-y-auto flex-1 space-y-6">
-          
-          {/* Header Controls (Mod Type, Calc Method, Value) */}
-          <div className="flex flex-col md:flex-row items-stretch md:items-start gap-4 flex-1 w-full mt-4">
-            <div className="flex flex-col border border-[#e5ebf2] rounded-lg p-2 bg-white relative pt-3.5 w-full md:w-auto flex-none md:-me-2 md:pe-2" style={{ height: 92, minWidth: isAr ? 161 : 140 }}>
-              <span className="absolute -top-2.5 rtl:right-2 rtl:left-auto ltr:left-2 bg-white px-1.5 text-[13px] font-bold text-slate-700 whitespace-nowrap">{isAr ? "نوع التعديل" : "Modification Type"}</span>
-              <div className="flex flex-col gap-1.5 mt-1">
-                <label onClick={() => setModType('increase')} className={cn("flex items-center justify-between gap-2 py-1 px-2 border rounded cursor-pointer transition w-full", modType === 'increase' ? "border-orange-500 bg-orange-50/50" : "border-slate-200 bg-white hover:border-slate-300")} style={{ minWidth: isAr ? 143 : 122 }}>
-                  <span className={cn("text-[12px] leading-4 font-bold", modType === 'increase' ? "text-slate-800" : "text-slate-600")}>{isAr ? "زياده قيمه الاسعار" : "Increase Price"}</span>
-                  <div className={cn("w-3.5 h-3.5 rounded-sm flex items-center justify-center border transition-colors shrink-0", modType === 'increase' ? "bg-orange-500 border-orange-500 text-white" : "border-slate-300 bg-white")}>
-                    {modType === 'increase' && <Check size={10} strokeWidth={4} />}
-                  </div>
-                </label>
-                <label onClick={() => setModType('decrease')} className={cn("flex items-center justify-between gap-2 py-1 px-2 border rounded cursor-pointer transition w-full", modType === 'decrease' ? "border-orange-500 bg-orange-50/50" : "border-slate-200 bg-white hover:border-slate-300")} style={{ minWidth: isAr ? 143 : 122 }}>
-                  <span className={cn("text-[12px] leading-4 font-bold", modType === 'decrease' ? "text-slate-800" : "text-slate-600")}>{isAr ? "خفض قيمه الاسعار" : "Decrease Price"}</span>
-                  <div className={cn("w-3.5 h-3.5 rounded-sm flex items-center justify-center border transition-colors shrink-0", modType === 'decrease' ? "bg-orange-500 border-orange-500 text-white" : "border-slate-300 bg-white")}>
-                    {modType === 'decrease' && <Check size={10} strokeWidth={4} />}
-                  </div>
-                </label>
-              </div>
-            </div>
-            
-            <div className="flex flex-col border border-[#e5ebf2] rounded-lg p-2 bg-white relative pt-3.5 w-full md:w-auto flex-none" style={{ height: 92, minWidth: isAr ? 146 : 137 }}>
-              <span className="absolute -top-2.5 rtl:right-2 rtl:left-auto ltr:left-2 bg-white px-1.5 text-[13px] font-bold text-slate-700 whitespace-nowrap">{isAr ? "طريقه حساب التعديل" : "Calculation Method"}</span>
-              <div className="flex flex-col gap-1.5 mt-1">
-                <label onClick={() => setCalcMethod('value')} className={cn("flex items-center justify-between gap-2 py-1 px-2 border rounded cursor-pointer transition w-full", calcMethod === 'value' ? "border-orange-500 bg-orange-50/50" : "border-slate-200 bg-white hover:border-slate-300")} style={{ minWidth: isAr ? 124 : 111 }}>
-                  <span className={cn("text-[12px] leading-4 font-bold", calcMethod === 'value' ? "text-slate-800" : "text-slate-600")}>{isAr ? "قيمه $" : "Value $"}</span>
-                  <div className={cn("w-3.5 h-3.5 rounded-sm flex items-center justify-center border transition-colors shrink-0", calcMethod === 'value' ? "bg-orange-500 border-orange-500 text-white" : "border-slate-300 bg-white")}>
-                    {calcMethod === 'value' && <Check size={10} strokeWidth={4} />}
-                  </div>
-                </label>
-                <label onClick={() => setCalcMethod('percentage')} className={cn("flex items-center justify-between gap-2 py-1 px-2 border rounded cursor-pointer transition w-full", calcMethod === 'percentage' ? "border-orange-500 bg-orange-50/50" : "border-slate-200 bg-white hover:border-slate-300")} style={{ minWidth: isAr ? 124 : 114 }}>
-                  <span className={cn("text-[12px] leading-4 font-bold", calcMethod === 'percentage' ? "text-slate-800" : "text-slate-600")}>{isAr ? "نسبه %" : "Percentage %"}</span>
-                  <div className={cn("w-3.5 h-3.5 rounded-sm flex items-center justify-center border transition-colors shrink-0", calcMethod === 'percentage' ? "bg-orange-500 border-orange-500 text-white" : "border-slate-300 bg-white")}>
-                    {calcMethod === 'percentage' && <Check size={10} strokeWidth={4} />}
-                  </div>
-                </label>
-              </div>
-            </div>
-
-            <div className="relative flex flex-col gap-1 w-full md:flex-1 md:max-w-xl md:mt-[37px]">
-              <label className="text-[12px] font-bold text-[#141415]">{isAr ? "قيمة التعديل" : "Adjustment Value"}</label>
-              <div className="relative text-[#111212]">
-                <input 
-                  type="number" 
-                  value={modValue}
-                  onChange={(e) => setModValue(e.target.value)}
-                  placeholder="0.00"
-                  className="w-full md:w-[237px] bg-white border border-slate-200 text-slate-800 text-sm font-black rounded-lg focus:ring-orange-500 focus:border-orange-500 block h-[36px] px-3 outline-none"
-                />
-                <div className="absolute inset-y-0 right-0 rtl:right-auto rtl:left-0 flex items-center pr-3 rtl:pr-0 rtl:pl-3 pointer-events-none md:w-[237px] justify-end">
-                  <span className="text-slate-400 font-bold text-xs">{calcMethod === 'percentage' ? '%' : (isAr ? 'ر.س' : 'SAR')}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <hr className="border-slate-100" />
-          
-          {/* Filters */}
-          <div>
-            <h3 className="text-sm font-black text-slate-800 mb-4">{isAr ? 'فلاتر المنتجات' : 'Product Filters'}</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <MultiSelect label={isAr ? 'اختر المورد' : 'Select Supplier'} options={suppliers} selected={selectedSuppliers} onChange={setSelectedSuppliers} isAr={isAr} />
-              <MultiSelect label={isAr ? 'اختر القسم' : 'Select Department'} options={departments} selected={selectedDepartments} onChange={setSelectedDepartments} isAr={isAr} />
-              <MultiSelect label={isAr ? 'اختر الموسم' : 'Select Season'} options={seasons} selected={selectedSeasons} onChange={setSelectedSeasons} isAr={isAr} />
-              <MultiSelect label={isAr ? 'اختر البراند' : 'Select Brand'} options={brands} selected={selectedBrands} onChange={setSelectedBrands} isAr={isAr} />
-              <MultiSelect label={isAr ? 'اختر مجموعة الصنف' : 'Select Category'} options={categories} selected={selectedCategories} onChange={setSelectedCategories} isAr={isAr} />
-              <MultiSelect label={isAr ? 'اختر بند الصنف' : 'Select Subcategory'} options={subcategories} selected={selectedSubcategories} onChange={setSelectedSubcategories} isAr={isAr} />
-              <MultiSelect label={isAr ? 'اختر مكان الصنف' : 'Select Location'} options={locations} selected={selectedLocations} onChange={setSelectedLocations} isAr={isAr} />
-            </div>
-            <p className="text-xs text-slate-500 mt-4 text-center">
-              {isAr ? 'سيتم جلب جميع الأصناف التي تتطابق مع الفلاتر المحددة. إذا لم تقم بتحديد خيارات في فلتر معين، سيتم تجاهله.' : 'All items matching the selected filters will be fetched. If no options are selected in a filter, it will be ignored.'}
-            </p>
-          </div>
-
-        </div>
-
-        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
-          <button 
-            onClick={onClose}
-            className="flex items-center gap-1.5 px-6 py-2 border border-red-100 text-red-500 bg-red-50/50 hover:bg-red-50 rounded-lg text-[12px] font-bold transition cursor-pointer shadow-sm"
-          >
-            <span>{isAr ? "الغاء ورجوع" : "Cancel & Return"}</span>
-            {isAr ? <ArrowLeft size={14} className="opacity-70" /> : <ArrowRight size={14} className="opacity-70" />}
-          </button>
-          <button 
-            onClick={handleReview}
-            disabled={!modValue || Number(modValue) <= 0}
-            className="px-8 py-2 bg-orange-500 hover:bg-orange-600 text-white font-black rounded-lg text-[13px] shadow-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isAr ? 'استعراض' : 'Review'}
-          </button>
-        </div>
-      </motion.div>
-    </div>
-  );
-}
+export { StudioFilterMultiSelect as MultiSelect } from './productStudioShared';

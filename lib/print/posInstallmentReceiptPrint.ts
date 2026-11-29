@@ -106,7 +106,7 @@ export function printPosInstallmentReceipt(receipt: InstallmentReceipt, userName
     <tr><td class="lbl">إجمالي عدد الأقساط</td><td class="val">${receipt.total_installments_count}</td></tr>
     <tr><td class="lbl">إجمالي قيمة الأقساط المتبقية</td><td class="val">${fmtPriceEn(receipt.remaining_installments_total)}</td></tr>
   </table>
-  <div class="foot">Ma7alyErp — نقطة البيع</div>
+  <div class="foot"><img src="/kipu-logo-640.png" alt="Kipu" style="height:22px;width:auto;display:inline-block;vertical-align:middle;margin-inline-end:6px" /> Kipu — نقطة البيع</div>
   <script>window.onload=function(){window.print();setTimeout(function(){window.close()},400)}<\/script>
 </body>
 </html>`;

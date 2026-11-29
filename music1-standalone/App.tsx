@@ -16,6 +16,7 @@ const VALID_TABS = new Set([
   'item-addition',
   'item-destruction',
   'price-modification',
+  'product-offers',
   'inventory-check',
   'barcode-printing',
   'product-reports-shortcut',

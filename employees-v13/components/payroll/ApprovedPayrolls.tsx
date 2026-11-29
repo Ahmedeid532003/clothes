@@ -448,39 +448,48 @@ export const ApprovedPayrolls: React.FC<ApprovedPayrollsProps> = ({
   }, [filteredPayrolls, lang]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       
-      {/* HEADER — title RIGHT; Create + Print stacked on the LEFT */}
-      <div
-        className="border-b border-gray-300 pb-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4"
-        dir={lang === 'ar' ? 'rtl' : 'ltr'}
-      >
-        <h2 className="text-xl font-bold text-[#0a1945] flex items-center gap-2 no-underline text-start">
-          <Layers className="text-orange-500 shrink-0" size={22} />
-          <span className="no-underline">{lang === 'ar' ? 'كشوف الرواتب المعتمدة' : 'Approved Certified Payroll Registry'}</span>
-        </h2>
-
-        {screen === 'list' && (
-          <div className="flex flex-col gap-2 w-full sm:w-[200px] shrink-0">
+      {/* Studio header bar */}
+      {screen === 'list' && (
+        <div className="bg-white shadow-sm border border-gray-300 rounded-[8px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px] mb-5 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-[10px] bg-orange-50 border border-orange-200 text-[#FF6900] flex items-center justify-center font-bold shrink-0">
+              <Layers size={22} className="text-[#FF6900] stroke-[2.5]" />
+            </div>
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-slate-800 flex items-center gap-1.5">
+                {lang === 'ar' ? 'كشوف الرواتب المعتمدة' : 'Approved Certified Payroll Registry'}
+              </h3>
+              <p className="text-[11px] font-medium text-slate-500 hidden sm:block">
+                {lang === 'ar'
+                  ? 'إصدار واعتماد مسيرات الرواتب الشهرية والطباعة وأرشيف الكشوف السابقة'
+                  : 'Certify monthly payroll sheets, individual wage slips, and manage payroll archives'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col justify-center gap-1 shrink-0">
             <button
               type="button"
               onClick={handleOpenCreator}
-              className="w-full py-2.5 px-5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg shadow-md shadow-orange-500/15 hover:shadow-orange-200 transition-all flex items-center justify-center gap-2 cursor-pointer text-xs"
+              className="w-[70px] sm:w-[155px] h-[26px] sm:h-[28px] px-2 text-[10px] sm:text-[11px] font-black text-white bg-[#FF6900] hover:bg-[#e65c00] rounded-[5px] shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-all outline-none active:scale-95"
+              title={lang === 'ar' ? 'إنشاء كشف جديد' : 'New Payroll Sheet'}
             >
-              <Plus size={16} />
-              <span>{lang === 'ar' ? 'إنشاء كشف جديد' : 'New Payroll Sheet'}</span>
+              <Plus size={13} className="shrink-0 stroke-[3]" />
+              <span className="hidden sm:inline whitespace-nowrap">{lang === 'ar' ? 'إنشاء كشف جديد' : 'New Payroll Sheet'}</span>
             </button>
             <button
               type="button"
               onClick={handleOpenEmpSlipModal}
-              className="w-full py-2.5 px-5 bg-[#0a1945] hover:bg-[#15275a] text-white font-extrabold rounded-lg shadow-md hover:shadow-indigo-200 transition-all flex items-center justify-center gap-2 cursor-pointer text-xs"
+              className="w-[70px] sm:w-[155px] h-[26px] sm:h-[28px] px-2 text-[10px] sm:text-[11px] font-black text-white bg-[#0a1945] hover:bg-[#15275a] rounded-[5px] shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-all outline-none active:scale-95"
+              title={lang === 'ar' ? 'طباعة مفردات الرواتب' : 'Print Salary Slips'}
             >
-              <Printer size={16} />
-              <span>{lang === 'ar' ? 'طباعة راتب موظف' : 'Print Employee Slip'}</span>
+              <Printer size={13} className="shrink-0 stroke-[2.5]" />
+              <span className="hidden sm:inline whitespace-nowrap">{lang === 'ar' ? 'طباعة مفردات الرواتب' : 'Print Salary Slips'}</span>
             </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       <AnimatePresence mode="wait">
         

@@ -9,7 +9,6 @@ import {
   Lock,
   MessageCircle,
   Phone,
-  Shirt,
   User,
   UserCheck,
   X,
@@ -225,11 +224,16 @@ export function LoginPage() {
     <div className="login-mahaly" dir={dir}>
       <header className="login-mahaly-topbar">
         <div className="login-mahaly-topbar-brand">
-          <span className="login-mahaly-topbar-logo" aria-hidden>
-            <Shirt className="h-5 w-5" strokeWidth={2.25} />
-          </span>
+          <img
+            className="login-mahaly-topbar-logo login-mahaly-topbar-logo--img"
+            src="/kipu-mark.png"
+            alt=""
+            width={38}
+            height={38}
+            decoding="async"
+          />
           <div>
-            <strong>{isRtl ? 'نظام محلي' : 'Mahali System'}</strong>
+            <strong>Kipu</strong>
             <span className="login-mahaly-status">
               <i className="login-mahaly-status-dot" aria-hidden />
               {isRtl ? 'حالة النظام: متصل وآمن' : 'System status: connected & secure'}
@@ -281,14 +285,20 @@ export function LoginPage() {
 
           <section className="login-mahaly-form-side">
             <div className="login-mahaly-form-brand">
-              <span className="login-mahaly-form-logo" aria-hidden>
-                <Shirt className="h-6 w-6" strokeWidth={2.25} />
-              </span>
-              <h1>{isRtl ? 'نظام محلي' : 'Mahali System'}</h1>
+              <img
+                className="login-mahaly-form-logo login-mahaly-form-logo--img"
+                src="/kipu-logo-transparent.png"
+                alt="Kipu Retail ERP · Business OS"
+                width={260}
+                height={58}
+                decoding="async"
+                draggable={false}
+              />
+              <h1 className="sr-only">Kipu</h1>
               <p>
                 {isRtl
-                  ? 'نظام إدارة متكامل لمحلات الملابس وتجارة التجزئة'
-                  : 'Integrated management for clothing stores and retail trade'}
+                  ? 'نظام إدارة متكامل لمحلات الملابس'
+                  : 'Integrated clothing retail management'}
               </p>
             </div>
 

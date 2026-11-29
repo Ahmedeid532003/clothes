@@ -1,0 +1,233 @@
+﻿Ae=>
+e.jsx("option",{value:Ae.name,children:Ae.name},Ae.id))]})]}),
+b==="vault"&&E&&
+e.jsx("div",{className:"space-y-1 sm:col-span-2",children:[
+e.jsx("label",{className:"block text-xs font-black text-slate-800 px-0.5",children:a?"المحفظة أو الانستا":"Wallet or Insta"}),
+
+e.jsx(Li,{value:re,onChange:xe,isAr:a,placeholder:a?"اختر المحفظة":"Select Wallet"})]}),
+
+e.jsx("div",{className:"space-y-1 sm:col-span-2",children:[
+e.jsx("label",{className:"block text-xs font-black text-slate-800 px-0.5",children:a?"ملاحظات":"Notes"}),
+
+e.jsx("textarea",{value:$,onChange:Ae=>H(Ae.target.value),className:"w-full h-20 border border-gray-300 rounded-[5px] p-3 text-xs font-bold focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-2xs resize-none"})]})]})}),
+
+e.jsx("div",{className:"px-5 sm:px-6 bg-[#f3f4f6] border-t border-gray-200 flex justify-end items-center gap-2.5 h-[46px] shrink-0",children:[
+e.jsx("button",{onClick:pe,className:"flex items-center gap-1.5 px-4 h-[32px] border border-gray-300 text-slate-700 bg-white hover:bg-slate-50 rounded-[8px] text-xs font-bold transition-all active:scale-95 shadow-xs cursor-pointer",children:[a?
+e.jsx(Yt,{size:14}):
+e.jsx(Gt,{size:14}),
+
+e.jsx("span",{children:a?"إلغاء ورجوع":"Cancel & Return"})]}),
+
+e.jsx("button",{onClick:L,className:"px-6 h-[32px] rounded-[8px] text-white bg-[#FF6900] font-black hover:bg-orange-600 transition-all shadow-xs active:scale-95 flex items-center gap-2 text-xs cursor-pointer",children:[
+e.jsx(ya,{className:"w-3.5 h-3.5"}),
+a?"حفظ":"Save"]})]})]})]})}),
+
+e.jsx(ut,{children:i&&x&&
+e.jsx("div",{className:"fixed inset-0 z-[100] flex items-center justify-center p-4",children:[
+e.jsx(rt.div,{initial:{opacity:0},animate:{opacity:1},exit:{opacity:0},onClick:()=>p(!1),className:"absolute inset-0 bg-slate-900/60 backdrop-blur-sm"}),
+
+e.jsx(rt.div,{initial:{opacity:0,scale:.95,y:20},animate:{opacity:1,scale:1,y:0},exit:{opacity:0,scale:.95,y:20},className:"relative w-full max-w-2xl bg-white rounded-[12px] shadow-2xl overflow-hidden border border-gray-300 flex flex-col font-[Cairo]",dir:a?"rtl":"ltr",children:[
+e.jsx("div",{className:"h-[46px] border-b border-orange-600 flex items-center justify-between bg-[#FF6900] text-white rounded-t-[12px] px-5 shrink-0",children:[
+e.jsx("div",{className:"flex items-center gap-2.5",children:[
+e.jsx(cl,{className:"w-4 h-4"}),
+
+e.jsx("h3",{className:"text-xs sm:text-sm font-black text-white",children:a?"عرض تفاصيل إذن الإيداع":"Deposit Details"})]}),
+
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx("button",{className:"p-1.5 hover:bg-white/20 rounded-lg text-white transition-all",children:
+e.jsx(ns,{size:15})}),
+
+e.jsx("button",{className:"p-1.5 hover:bg-white/20 rounded-lg text-white transition-all",children:
+e.jsx(Ts,{size:15})}),
+
+e.jsx("button",{onClick:()=>p(!1),className:"w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-all cursor-pointer",children:
+e.jsx(je,{size:16})})]})]}),
+
+e.jsx("div",{className:"p-6 space-y-6 overflow-y-auto max-h-[72vh]",children:[
+e.jsx("div",{className:"grid grid-cols-2 gap-6",children:[
+e.jsx("div",{className:"p-4 bg-slate-50 rounded-xl border border-gray-100",children:[
+e.jsx("span",{className:"text-[10px] text-slate-400 font-bold uppercase block mb-1",children:a?"اسم المالك":"Owner"}),
+
+e.jsx("span",{className:"text-sm font-black text-slate-800",children:x.ownerName})]}),
+
+e.jsx("div",{className:"p-4 bg-slate-50 rounded-xl border border-gray-100",children:[
+e.jsx("span",{className:"text-[10px] text-slate-400 font-bold uppercase block mb-1",children:a?"تاريخ العملية":"Date"}),
+
+e.jsx("span",{className:"text-sm font-black text-slate-800 font-mono",children:x.date})]}),
+
+e.jsx("div",{className:"p-4 bg-emerald-50 rounded-xl border border-emerald-100",children:[
+e.jsx("span",{className:"text-[10px] text-emerald-400 font-bold uppercase block mb-1",children:a?"قيمة الايداع":"Amount"}),
+
+e.jsx("span",{className:"text-lg font-black text-emerald-700 font-mono",children:[x.amount.toLocaleString()," ",a?"ج.م":"EGP"]})]}),
+
+e.jsx("div",{className:"p-4 bg-orange-50 rounded-xl border border-orange-100",children:[
+e.jsx("span",{className:"text-[10px] text-orange-400 font-bold uppercase block mb-1",children:a?"تم الايداع في":"Destination"}),
+
+e.jsx("span",{className:"text-sm font-black text-orange-700",children:x.depositedTo})]})]}),
+
+e.jsx("div",{className:"p-4 bg-slate-50 rounded-xl border border-gray-100 min-h-[100px]",children:[
+e.jsx("span",{className:"text-[10px] text-slate-400 font-bold uppercase block mb-2",children:a?"ملاحظات":"Notes"}),
+
+e.jsx("p",{className:"text-xs text-slate-600 leading-relaxed font-bold",children:x.notes||(a?"لا توجد ملاحظات":"No notes")})]})]}),
+
+e.jsx("div",{className:"px-5 sm:px-6 bg-[#f3f4f6] border-t border-gray-200 flex justify-end items-center h-[46px] shrink-0",children:
+e.jsx("button",{onClick:()=>p(!1),className:"px-5 h-[32px] bg-white border border-gray-300 text-slate-700 rounded-[8px] text-xs font-bold hover:bg-slate-50 transition-all active:scale-95 shadow-xs cursor-pointer",children:a?"إغلاق":"Close"})})]})]})}),
+
+e.jsx(Er,{isOpen:F,onClose:()=>c(!1),lang:t,title:a?"تصدير ايداعات المالك":"Export Owner Deposits"}),
+g&&
+e.jsx("div",{className:"fixed bottom-6 left-1/2 -translate-x-1/2 z-[200] bg-slate-800 text-white px-6 py-3 rounded-xl shadow-xl font-bold text-sm animate-in fade-in slide-in-from-bottom-4",children:g})]})}function ob({item:t,onEdit:a,onDelete:n,onView:o}){const[l,r]=s.useState(!1);return 
+e.jsx("div",{className:"relative",children:[
+e.jsx("button",{onClick:()=>r(!l),className:"w-7 h-7 flex items-center justify-center rounded-[4px] hover:bg-slate-100 text-slate-500 transition-colors",children:
+e.jsx(ls,{size:16})}),
+l&&
+e.jsx(e.Fragment,{children:[
+e.jsx("div",{className:"fixed inset-0 z-20",onClick:()=>r(!1)}),
+
+e.jsx("div",{className:"absolute left-0 rtl:right-0 top-full mt-1 w-32 bg-white border border-gray-200 rounded-[8px] shadow-lg z-30 overflow-hidden animate-in fade-in zoom-in-95 duration-100 origin-top",children:[
+e.jsx("button",{onClick:()=>{o(t),r(!1)},className:"w-full px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2 border-b border-gray-100",children:[
+e.jsx(as,{size:12,className:"text-blue-500"}),
+
+e.jsx("span",{children:"عرض"})]}),
+
+e.jsx("button",{onClick:()=>{a(t),r(!1)},className:"w-full px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2 border-b border-gray-100",children:[
+e.jsx(Yn,{size:12,className:"text-amber-500"}),
+
+e.jsx("span",{children:"تعديل"})]}),
+
+e.jsx("button",{onClick:()=>{n(t.id),r(!1)},className:"w-full px-3 py-2 text-[11px] font-bold text-rose-600 hover:bg-rose-50 flex items-center gap-2",children:[
+e.jsx(vt,{size:12}),
+
+e.jsx("span",{children:"حذف"})]})]})]})]})}function aj({lang:t}){const a=t==="ar",[n,o]=s.useState(""),[l,r]=s.useState(!1),[i,p]=s.useState(!1),[x,j]=s.useState(null),[u,y]=s.useState(null),[g,w]=s.useState(null),[k,M]=s.useState(!1),[F,c]=s.useState(!1),[T,se]=s.useState(""),[B,W]=s.useState(""),[f,Z]=s.useState(""),[D,fe]=s.useState(""),[V,te]=s.useState(""),ae=()=>{se(""),W(""),Z(""),fe(""),te("")},[_,oe]=s.useState(new Date().toISOString().split("T")[0]),[ne,le]=s.useState(""),[b,he]=s.useState(""),[v,S]=s.useState(!1),[E,I]=s.useState(""),re=H=>{w(H),setTimeout(()=>w(null),3e3)},[xe,C]=s.useState([{id:"BD-123456",documentNo:"BD123456",date:"2026-10-15",bankName:"البنك الأهلي المصري",amount:4500,isInsta:!0,notes:"إيداع دوري من الخزينة"},{id:"BD-123457",documentNo:"BD123457",date:"2026-10-16",bankName:"بنك مصر",amount:12e3,isInsta:!1,notes:"توريد مبيعات الأسبوع"}]),N=[{id:"b1",name:a?"البنك الأهلي المصري":"National Bank of Egypt"},{id:"b2",name:a?"بنك مصر":"Banque Misr"},{id:"b3",name:a?"بنك CIB":"CIB Bank"}],q=s.useMemo(()=>xe.filter(H=>{const P=H.bankName.toLowerCase().includes(n.toLowerCase())||H.documentNo.toLowerCase().includes(n.toLowerCase());if(!k)return P;const U=H.documentNo.toLowerCase().includes(T.toLowerCase()),X=H.date.includes(B),K=H.bankName.toLowerCase().includes(f.toLowerCase()),G=H.amount.toString().includes(D),be=(H.isInsta?a?"انستا":"Insta":a?"نقدي":"Cash").toLowerCase().includes(V.toLowerCase());return P&&U&&X&&K&&G&&be}),
+[xe,n,k,T,B,f,D,V]),Y=()=>{y(null),le(""),oe(new Date().toISOString().split("T")[0]),he(""),S(!1),I(""),r(!1)},de=()=>{if(!ne||!b){alert(a?"يرجى إكمال البيانات":"Please complete data");return}const H={id:u||`BD-${Date.now()}`,documentNo:u?xe.find(P=>P.id===u).documentNo:`BD${456789+xe.length}`,date:_,bankName:ne,amount:Number(b),isInsta:v,notes:E};u?(C(xe.map(P=>P.id===u?H:P)),re(a?"تم تحديث إذن الإيداع":"Deposit updated")):(C([H,...xe]),re(a?"تم حفظ إذن الإيداع":"Deposit saved")),Y()},z=H=>{y(H.id),le(H.bankName),oe(H.date),he(String(H.amount)),S(!!H.isInsta),I(H.notes||""),r(!0)},$=H=>{confirm(a?"هل أنت متأكد؟":"Are you sure?")&&(C(xe.filter(P=>P.id!==H)),re(a?"تم الحذف":"Deleted"))};return 
+e.jsx("div",{className:m("space-y-6",a?"rtl font-[Cairo]":"ltr"),children:[
+e.jsx("div",{className:"bg-white shadow-sm border border-gray-300 rounded-[12px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px]",children:
+e.jsx("div",{className:"flex items-center justify-between h-full gap-4",children:[
+e.jsx("div",{className:"space-y-0.5 overflow-hidden",children:[
+e.jsx("h2",{className:"text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate",children:[
+e.jsx(cl,{className:"w-5 h-5 text-orange-500 shrink-0"}),
+
+e.jsx("span",{className:"truncate",children:a?"ايداع بنكى":"Bank Deposit"})]}),
+
+e.jsx("p",{className:"text-[10px] sm:text-xs text-slate-500 truncate",children:a?"إيداع أموال من خزينة المستخدم إلى الحسابات البنكية":"Deposit funds from user vault to bank accounts"})]}),
+
+e.jsx("div",{className:"flex items-center gap-2 shrink-0",children:
+e.jsx("button",{onClick:()=>{Y(),r(!0)},className:"px-3 w-[70px] sm:w-auto sm:min-w-[190px] bg-[#FF6900] hover:bg-[#e65c00] text-white font-extrabold rounded-[8px] shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer text-xs uppercase tracking-wider h-[36px]",children:[
+e.jsx(Dt,{size:15}),
+
+e.jsx("span",{className:"text-[11px] whitespace-nowrap font-black hidden sm:inline-block",children:a?"إضافة إذن إيداع بنكى":"Add Bank Deposit"})]})})]})}),
+
+e.jsx("div",{className:"flex sm:hidden items-center gap-2 px-1",children:[
+e.jsx("button",{onClick:()=>c(!0),className:"w-9 h-9 flex items-center justify-center bg-white border border-gray-300 rounded-[8px] text-slate-600",children:
+e.jsx(Ts,{size:18})}),
+
+e.jsx("div",{className:"relative flex-1 min-w-0",children:[
+e.jsx(Ee,{className:m("absolute top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400",a?"right-2.5":"left-2.5")}),
+
+e.jsx("input",{type:"text",placeholder:a?"بحث...":"Search...",value:n,onChange:H=>o(H.target.value),className:m("w-full h-9 bg-white border border-gray-300 rounded-[8px] text-xs outline-none focus:border-[#FF6900]",a?"pr-8 pl-3":"pl-8 pr-3")})]}),
+
+e.jsx("button",{className:"w-9 h-9 flex items-center justify-center bg-white border border-gray-300 rounded-[8px] text-slate-600",children:
+e.jsx(ds,{size:18})})]}),
+
+e.jsx("div",{className:"flex items-center justify-between px-1",children:[
+e.jsx("div",{className:"flex items-center gap-2",children:
+e.jsx("div",{className:"bg-orange-50 border border-orange-100 px-3 py-1.5 rounded-lg flex items-center gap-2",children:[
+e.jsx("span",{className:"text-[10px] font-black text-orange-600 uppercase tracking-tight",children:a?"عدد العمليات":"Total Count"}),
+
+e.jsx("span",{className:"text-xs font-black text-orange-700",children:q.length})]})}),
+
+e.jsx("div",{className:"flex items-center gap-2",children:
+e.jsx("button",{onClick:()=>M(!k),className:m("h-9 px-3 flex items-center gap-2 rounded-[8px] text-[11px] font-black transition-all border",k?"bg-orange-50 border-orange-200 text-[#FF6900]":"bg-white border-gray-300 text-slate-600 hover:bg-slate-50"),children:[
+e.jsx(Ee,{size:14}),
+
+e.jsx("span",{children:a?"بحث متقدم":"Advanced Search"})]})})]}),
+
+e.jsx("div",{className:"bg-white border border-gray-200 rounded-[12px] overflow-hidden shadow-sm",children:[
+e.jsx("div",{className:"hidden sm:block overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)]",children:
+e.jsx("table",{className:"w-full text-xs text-right rtl:text-right",children:[
+e.jsx("thead",{className:"sticky top-0 bg-slate-50 text-slate-600 font-bold border-b border-gray-200 z-10",children:[
+e.jsx("tr",{className:"h-10",children:[
+e.jsx("th",{className:"px-4",children:a?"رقم اذن":"Doc No"}),
+
+e.jsx("th",{className:"px-4",children:a?"تاريخ الايداع":"Date"}),
+
+e.jsx("th",{className:"px-4",children:a?"البنك":"Bank"}),
+
+e.jsx("th",{className:"px-4",children:a?"قيمه الايداع":"Amount"}),
+
+e.jsx("th",{className:"px-4",children:a?"نوع الايداع":"Type"}),
+
+e.jsx("th",{className:"px-4 w-[50px] text-center relative",children:k&&
+e.jsx("button",{onClick:ae,className:"absolute inset-0 flex items-center justify-center text-red-500 hover:text-red-700 transition-colors",title:a?"إعادة ضبط البحث":"Reset search",children:
+e.jsx(je,{size:16,strokeWidth:2.5})})})]}),
+
+e.jsx(ut,{children:k&&
+e.jsx(rt.tr,{initial:{opacity:0,height:0},animate:{opacity:1,height:"auto"},exit:{opacity:0,height:0},className:"h-[40px] bg-white border-b border-gray-100 overflow-hidden",children:[
+e.jsx("td",{className:"px-1 py-[1.5px]",children:
+e.jsx("div",{className:"relative h-[34px]",children:[
+e.jsx(Ee,{className:m("absolute top-1/2 -translate-y-1/2 text-slate-400",a?"right-2.5":"left-2.5"),size:13}),
+
+e.jsx("input",{type:"text",value:T,onChange:H=>se(H.target.value),placeholder:a?"بحث...":"Search...",className:m("w-full h-full text-[11px] font-bold bg-transparent border border-transparent rounded-[3px] focus:bg-white focus:border-[#FF6900] outline-none transition-all",a?"pr-8 pl-2":"pl-8 pr-2")})]})}),
+
+e.jsx("td",{className:"px-1 py-[1.5px]",children:
+e.jsx("input",{type:"date",value:B,onChange:H=>W(H.target.value),className:"w-full h-[34px] px-2 text-[11px] font-bold bg-transparent border border-transparent rounded-[3px] focus:bg-white focus:border-[#FF6900] outline-none transition-all"})}),
+
+e.jsx("td",{className:"px-1 py-[1.5px]",children:
+e.jsx("div",{className:"relative h-[34px]",children:[
+e.jsx(Ee,{className:m("absolute top-1/2 -translate-y-1/2 text-slate-400",a?"right-2.5":"left-2.5"),size:13}),
+
+e.jsx("input",{type:"text",value:f,onChange:H=>Z(H.target.value),placeholder:a?"بحث...":"Search...",className:m("w-full h-full text-[11px] font-bold bg-transparent border border-transparent rounded-[3px] focus:bg-white focus:border-[#FF6900] outline-none transition-all",a?"pr-8 pl-2":"pl-8 pr-2")})]})}),
+
+e.jsx("td",{className:"px-1 py-[1.5px]",children:
+e.jsx("div",{className:"relative h-[34px]",children:[
+e.jsx(Ee,{className:m("absolute top-1/2 -translate-y-1/2 text-slate-400",a?"right-2.5":"left-2.5"),size:13}),
+
+e.jsx("input",{type:"text",value:D,onChange:H=>fe(H.target.value),placeholder:a?"بحث...":"Search...",className:m("w-full h-full text-[11px] font-bold bg-transparent border border-transparent rounded-[3px] focus:bg-white focus:border-[#FF6900] outline-none transition-all",a?"pr-8 pl-2":"pl-8 pr-2")})]})}),
+
+e.jsx("td",{className:"px-1 py-[1.5px]",children:
+e.jsx("div",{className:"relative h-[34px]",children:[
+e.jsx(Ee,{className:m("absolute top-1/2 -translate-y-1/2 text-slate-400",a?"right-2.5":"left-2.5"),size:13}),
+
+e.jsx("input",{type:"text",value:V,onChange:H=>te(H.target.value),placeholder:a?"بحث...":"Search...",className:m("w-full h-full text-[11px] font-bold bg-transparent border border-transparent rounded-[3px] focus:bg-white focus:border-[#FF6900] outline-none transition-all",a?"pr-8 pl-2":"pl-8 pr-2")})]})}),
+
+e.jsx("td",{className:"px-1 py-[1.5px]"})]})})]}),
+
+e.jsx("tbody",{className:"divide-y divide-gray-100",children:q.map(H=>
+e.jsx("tr",{className:"h-10 hover:bg-slate-50 transition-colors group",children:[
+e.jsx("td",{className:"px-4 font-bold",children:H.documentNo}),
+
+e.jsx("td",{className:"px-4",children:H.date}),
+
+e.jsx("td",{className:"px-4 font-black",children:H.bankName}),
+
+e.jsx("td",{className:"px-4 font-black text-emerald-600",children:H.amount.toLocaleString()}),
+
+e.jsx("td",{className:"px-4",children:
+e.jsx("span",{className:m("px-2 py-0.5 rounded text-[10px] font-bold",H.isInsta?"bg-blue-50 text-blue-600 border border-blue-100":"bg-orange-50 text-orange-600 border border-orange-100"),children:H.isInsta?a?"انستا باي":"InstaPay":a?"نقدي":"Cash"})}),
+
+e.jsx("td",{className:"px-4",children:
+e.jsx("div",{className:"flex items-center justify-center relative",children:
+e.jsx(ib,{item:H,onEdit:z,onDelete:$,onView:P=>{j(P),p(!0)}})})})]},H.id))})]})}),
+
+e.jsx("div",{className:"sm:hidden grid grid-cols-1 gap-3 p-3 bg-slate-50/50",children:q.map(H=>
+e.jsx("div",{className:"bg-white border border-gray-200 rounded-[12px] p-4 shadow-2xs space-y-3 relative",children:[
+e.jsx("div",{className:"flex items-center justify-between",children:[
+e.jsx("div",{className:"flex flex-col",children:[
+e.jsx("span",{className:"text-[10px] font-black text-slate-400 uppercase tracking-tight",children:["#",H.documentNo]}),
+
+e.jsx("h3",{className:"text-xs font-black text-slate-900",children:H.bankName})]}),
+
+e.jsx(ib,{item:H,onEdit:z,onDelete:$,onView:P=>{j(P),p(!0)}})]}),
+
+e.jsx("div",{className:"grid grid-cols-2 gap-2 pt-1",children:[
+e.jsx("div",{className:"bg-slate-50 p-2 rounded-lg border border-slate-100 flex flex-col",children:[
+e.jsx("span",{className:"text-[9px] font-bold text-slate-400 uppercase",children:a?"التاريخ":"Date"}),
+
+e.jsx("span",{className:"text-[10px] font-black text-slate-700",children:H.date})]}),
+
+e.jsx("div",{className:"bg-emerald-50 p-2 rounded-lg border border-emerald-100 flex flex-col",children:[
+e.jsx("span",{className:"text-[9px] font-bold text-emerald-600 uppercase",children:a?"القيمة":"Amount"}),
+
+e.jsx("span",{className:"text-[10.5px] font-black text-emerald-700 font-mono",children:H.amount.toLocaleString()})]})]}),
+
+e.jsx("div",{className:"flex items-center gap-2 pt-1",children:
+e.jsx("div",{className:"flex-1 bg-blue-50/50 p-2 rounded-lg border border-blue

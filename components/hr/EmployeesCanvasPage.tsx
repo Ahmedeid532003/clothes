@@ -14,7 +14,7 @@ type Props = {
 };
 
 /** Bump on every employees-canvas UI deploy to bypass stale iframe cache. */
-const EMPLOYEES_CANVAS_CACHE_BUST = 'v13-mobile-canvas-height-20260808c';
+const EMPLOYEES_CANVAS_CACHE_BUST = 'v13-studio-hr-screens-20261127a';
 
 /**
  * Employees canvas host — same pattern as Music1ProductCanvas.

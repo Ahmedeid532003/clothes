@@ -106,23 +106,24 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
   
   // Pagination states
   const [prodCurrentPage, setProdCurrentPage] = useState(1);
-  const [prodPageSize, setProdPageSize] = useState(5);
+  const [prodPageSize, setProdPageSize] = useState(10);
 
   // Column visibility states
   const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>(defaultVisibleColumns || {
     code: true,
     barcode: true,
     name: true,
-    brand: false,
-    group: false,
-    color: false,
-    size: false,
+    brand: true,
+    group: true,
+    allBranchesStock: true,
+    color: true,
+    size: true,
     division: true,
-    item: false,
+    item: true,
     costPrice: true,
     profitMargin: true,
     sellPrice: true,
-    promoPrice: false,
+    promoPrice: true,
     supplierName: true,
     reorderPoint: true
   });
@@ -151,17 +152,17 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
   }, [filteredProducts, prodStartIndex, prodPageSize]);
 
   return (
-    <div className="space-y-6 h-[582px]">
+    <div className="bg-white rounded-[8px] shadow-sm border border-gray-300 overflow-hidden -mx-[8px] flex flex-col justify-between">
       {/* VIEW 1: DESKTOP CONTAINER (Visible on md and larger) */}
-      <div className="hidden md:block bg-white border border-slate-200 rounded-[10px] overflow-visible shadow-sm relative pt-[13px] mt-[0px] mb-[0px] h-[427px] -mx-[8px]">
+      <div className="hidden md:block relative">
         {/* Toolbar bar */}
-        <div className="p-[5px] mt-[-13px] h-[43px] border-b border-[#eaeff2] bg-slate-50/50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3.5 w-full rounded-t-[10px]">
+        <div className="hidden sm:flex h-[50px] px-3 border-b border-gray-200 items-center justify-between gap-3 bg-white shrink-0">
           
           {/* Right Actions (Visually on the Right in RTL, so First in DOM) */}
           <div className="flex items-center gap-2">
             <div className="relative">
-              <button onClick={() => { setTempVisibleColumns({ ...visibleColumns }); setColumnSettingsOpen(!columnSettingsOpen); }} className="w-[32px] h-[32px] flex items-center justify-center text-[#f06424] bg-white border border-slate-200 hover:border-orange-400 rounded-[8px] hover:shadow-xs transition cursor-pointer" title={lang === 'ar' ? 'تخصيص الأعمدة' : 'Columns'}>
-                <Settings size={15} className="!text-[#f06424] shrink-0" stroke="currentColor" />
+              <button onClick={() => { setTempVisibleColumns({ ...visibleColumns }); setColumnSettingsOpen(!columnSettingsOpen); }} className="w-[32px] h-[32px] flex items-center justify-center text-orange-500 bg-white border border-gray-300 hover:border-orange-400 hover:bg-orange-50 rounded-[6px] shadow-none transition-all cursor-pointer active:scale-95 shrink-0" title={lang === 'ar' ? 'تخصيص الأعمدة' : 'Columns'}>
+                <Settings size={15} className="!text-orange-500 shrink-0" stroke="currentColor" />
               </button>
               {columnSettingsOpen && (
                 <div className="absolute right-0 rtl:right-0 rtl:left-auto mt-2 w-64 bg-white rounded-2xl border border-slate-200 shadow-2xl z-50 p-3.5 text-xs text-left rtl:text-right">
@@ -178,6 +179,7 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                       name: { en: 'Item Description', ar: 'اسم ووصف الصنف' },
                       brand: { en: 'Brand Label', ar: 'البراند / العلامة' },
                       group: { en: 'Group Collection', ar: 'مجموعة الصنف' },
+                      allBranchesStock: { en: 'Stock (All Branches)', ar: 'رصيد بكل الفروع' },
                       color: { en: 'Color Hue', ar: 'اللون والدرجة' },
                       size: { en: 'Size Class', ar: 'المقاس الحالي' },
                       division: { en: 'Division Dept', ar: 'القسم الرئيسي' },
@@ -272,27 +274,43 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
         {dirViewMode === 'table' ? (
           <div className="overflow-x-auto max-h-[520px] overflow-y-auto relative bg-white">
             <table className="w-full text-left rtl:text-right border-collapse text-xs font-bold text-slate-700">
-              <thead className="sticky top-0 z-30 bg-orange-500 text-white select-none">
-                <tr className="bg-[#f06424] text-white font-extrabold border-b border-orange-600">
-                  {visibleColumns.code && <th className="p-3.5 text-center">{lang === 'ar' ? 'الكود' : 'SKU Code'}</th>}
-                  {visibleColumns.barcode && <th className="p-3.5 text-center">{lang === 'ar' ? 'الباركود' : 'Barcode'}</th>}
-                  {visibleColumns.name && <th className="p-3.5 min-w-[185px]">{lang === 'ar' ? 'اسم ووصف الصنف' : 'Item Description'}</th>}
-                  {visibleColumns.brand && <th className="p-3.5 text-center">{lang === 'ar' ? 'البراند' : 'Brand'}</th>}
-                  {visibleColumns.group && <th className="p-3.5 text-center">{lang === 'ar' ? 'المجموعة' : 'Group'}</th>}
-                  {visibleColumns.color && <th className="p-3.5 text-center">{lang === 'ar' ? 'اللون' : 'Color'}</th>}
-                  {visibleColumns.size && <th className="p-3.5 text-center">{lang === 'ar' ? 'المقاس' : 'Size'}</th>}
-                  {visibleColumns.division && <th className="p-3.5 text-center">{lang === 'ar' ? 'القسم' : 'Division'}</th>}
-                  {visibleColumns.item && <th className="p-3.5 text-center">{lang === 'ar' ? 'البند' : 'Item'}</th>}
-                  {visibleColumns.costPrice && <th className="p-3.5 text-center">{lang === 'ar' ? 'سعر الشراء' : 'Purchase Cost'}</th>}
-                  {visibleColumns.profitMargin && <th className="p-3.5 text-center">{lang === 'ar' ? 'نسبة الأرباح %' : 'Profit Margin'}</th>}
-                  {visibleColumns.sellPrice && <th className="p-3.5 text-center">{lang === 'ar' ? 'سعر البيع' : 'Sell Price'}</th>}
-                  {visibleColumns.promoPrice && <th className="p-3.5 text-center">{lang === 'ar' ? 'الأوكازيون' : 'Promo Sale'}</th>}
-                  {visibleColumns.supplierName && <th className="p-3.5">{lang === 'ar' ? 'المورد' : 'Supplier'}</th>}
-                  {visibleColumns.reorderPoint && <th className="p-3.5 text-center">{lang === 'ar' ? 'حد الطلب' : 'Min Alert'}</th>}
-                  <th className="p-3.5 text-center min-w-[120px]">{lang === 'ar' ? 'الإجراءات' : 'Actions'}</th>
+              <thead className="sticky top-0 z-30 text-xs uppercase bg-[#FF6900] text-white select-none">
+                <tr className="bg-[#FF6900] text-white font-extrabold">
+                  <th className="w-[36px] min-w-[36px] max-w-[36px] px-1 py-2 text-center font-bold border-e border-orange-400/50" />
+                  {visibleColumns.code && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.code?.[lang]) || (lang === 'ar' ? 'الكود' : 'SKU Code')}</th>}
+                  {visibleColumns.barcode && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.barcode?.[lang]) || (lang === 'ar' ? 'الباركود' : 'Barcode')}</th>}
+                  {visibleColumns.name && <th className="px-2 py-1.5 min-w-[185px] border-e border-orange-400/50">{(customColumnLabels?.name?.[lang]) || (lang === 'ar' ? 'اسم ووصف الصنف' : 'Item Description')}</th>}
+                  {visibleColumns.brand && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.brand?.[lang]) || (lang === 'ar' ? 'البراند' : 'Brand')}</th>}
+                  {visibleColumns.group && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.group?.[lang]) || (lang === 'ar' ? 'المجموعة' : 'Group')}</th>}
+                  {visibleColumns.allBranchesStock && (
+                    <th className="px-2 py-1.5 text-center border-e border-orange-400/50 min-w-[110px]">
+                      {(customColumnLabels?.allBranchesStock?.[lang]) || (lang === 'ar' ? (
+                        <div className="leading-tight text-center">
+                          <span className="block whitespace-nowrap">رصيد بكل</span>
+                          <span className="block whitespace-nowrap">الفروع</span>
+                        </div>
+                      ) : (
+                        <div className="leading-tight text-center">
+                          <span className="block whitespace-nowrap">Stock (All</span>
+                          <span className="block whitespace-nowrap">Branches)</span>
+                        </div>
+                      ))}
+                    </th>
+                  )}
+                  {visibleColumns.color && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.color?.[lang]) || (lang === 'ar' ? 'اللون' : 'Color')}</th>}
+                  {visibleColumns.size && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.size?.[lang]) || (lang === 'ar' ? 'المقاس' : 'Size')}</th>}
+                  {visibleColumns.division && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.division?.[lang]) || (lang === 'ar' ? 'القسم' : 'Division')}</th>}
+                  {visibleColumns.item && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.item?.[lang]) || (lang === 'ar' ? 'البند' : 'Item')}</th>}
+                  {visibleColumns.costPrice && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.costPrice?.[lang]) || (lang === 'ar' ? 'سعر الشراء' : 'Purchase Cost')}</th>}
+                  {visibleColumns.profitMargin && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.profitMargin?.[lang]) || (lang === 'ar' ? 'نسبة الأرباح %' : 'Profit Margin')}</th>}
+                  {visibleColumns.sellPrice && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.sellPrice?.[lang]) || (lang === 'ar' ? 'سعر البيع' : 'Sell Price')}</th>}
+                  {visibleColumns.promoPrice && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.promoPrice?.[lang]) || (lang === 'ar' ? 'الأوكازيون' : 'Promo Sale')}</th>}
+                  {visibleColumns.supplierName && <th className="px-2 py-1.5 border-e border-orange-400/50">{(customColumnLabels?.supplierName?.[lang]) || (lang === 'ar' ? 'المورد' : 'Supplier')}</th>}
+                  {visibleColumns.reorderPoint && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.reorderPoint?.[lang]) || (lang === 'ar' ? 'حد الطلب' : 'Min Alert')}</th>}
                 </tr>
                 {isColumnFiltersOpen && (
-                  <tr className="bg-slate-100 border-b border-slate-200 text-slate-700">
+                  <tr className="bg-slate-100 border-b border-gray-200 text-slate-700">
+                    <td className="p-[1.5px] border-e border-gray-200 h-[34px]" />
                     {visibleColumns.code && (
                       <td className="py-2 px-3">
                         <div className="relative">
@@ -363,6 +381,9 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                           ))}
                         </select>
                       </td>
+                    )}
+                    {visibleColumns.allBranchesStock && (
+                      <td className="p-[1.5px] border-e border-gray-200 h-[34px] min-w-[110px]" />
                     )}
                     {visibleColumns.color && (
                       <td className="py-2 px-3">
@@ -489,7 +510,27 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                     const isBelowReorder = p.qty <= p.reorderPoint || hasReachedSalePercent;
 
                     return (
-                      <tr key={p.id} className={cn("hover:bg-slate-50 transition-colors border-b border-slate-100", isBelowReorder && "bg-red-50/20 hover:bg-red-50/30")}>
+                      <tr key={p.id} className={cn("hover:bg-slate-50 transition-colors border-b border-gray-200", isBelowReorder && "bg-red-50/20 hover:bg-red-50/30")}>
+                        <td className="p-1 text-center border-e border-gray-200 w-[36px]">
+                          <div className="relative inline-block">
+                            <details className="group">
+                              <summary className="list-none cursor-pointer px-1.5 py-1 rounded-[5px] hover:bg-slate-100 text-slate-600 font-bold text-[10px] select-none">
+                                {lang === 'ar' ? 'خيارات' : 'Opts'}
+                              </summary>
+                              <div className="absolute z-40 mt-1 w-32 bg-white border border-gray-300 rounded-[6px] shadow-xl overflow-hidden text-right rtl:right-0 ltr:left-0">
+                                <button type="button" onClick={() => setViewingProduct(p)} className="w-full px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5">
+                                  <Eye size={12} /> {lang === 'ar' ? 'عرض' : 'View'}
+                                </button>
+                                <button type="button" onClick={() => openEditProductModal(p)} className="w-full px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5">
+                                  <Edit2 size={12} /> {lang === 'ar' ? 'تعديل' : 'Edit'}
+                                </button>
+                                <button type="button" onClick={() => handleDeleteProduct(p.id)} className="w-full px-3 py-2 text-[11px] font-bold text-rose-600 hover:bg-rose-50 flex items-center gap-1.5">
+                                  <Trash2 size={12} /> {lang === 'ar' ? 'حذف' : 'Delete'}
+                                </button>
+                              </div>
+                            </details>
+                          </div>
+                        </td>
                         {visibleColumns.code && (
                           <td className="p-3 text-center">
                             <span className="font-mono bg-slate-100 text-[#0a1945] px-2 py-0.5 rounded border border-slate-200 font-bold text-[10.5px]">
@@ -516,7 +557,7 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                                 p.qty > 0 ? "bg-amber-50 text-amber-600 border border-amber-100" :
                                 "bg-rose-50 text-rose-600 border border-rose-100"
                               )}>
-                                {lang === 'ar' ? `مخزون: ${p.qty} قطة` : `Qty: ${p.qty} pcs`}
+                                {lang === 'ar' ? `مخزون: ${p.qty} قطعة` : `Qty: ${p.qty} pcs`}
                               </span>
                               {isBelowReorder && (
                                 <span className="bg-rose-100 text-rose-700 text-[9px] px-1.5 py-0.2 rounded font-black border border-rose-200 animate-pulse">
@@ -543,6 +584,27 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                                 {lang === 'ar' ? group.nameAr : group.nameEn}
                               </span>
                             ) : '—'}
+                          </td>
+                        )}
+                        {visibleColumns.allBranchesStock && (
+                          <td className="p-2 text-center border-e border-gray-200 min-w-[110px]">
+                            {(() => {
+                              const inbound = p.initialQty !== undefined ? p.initialQty : (p.allBranchesStock !== undefined ? p.allBranchesStock : p.qty);
+                              const current = p.allBranchesStock !== undefined ? p.allBranchesStock : p.qty;
+                              const overLimit = isBelowReorder;
+                              return (
+                                <div
+                                  className="inline-flex items-center justify-center gap-1.5 px-2 py-0.5 rounded-[4px] bg-slate-50 border border-slate-200 font-mono select-none"
+                                  title={lang === 'ar'
+                                    ? `إجمالي الوارد: ${inbound} | الرصيد الحالي: ${current} (${overLimit ? 'تجاوز حد الطلب - مباع أكثر من 60%' : 'رصيد كافٍ'})`
+                                    : `Inbound: ${inbound} | Current Stock: ${current} (${overLimit ? 'Reorder Limit' : 'Safe Stock'})`}
+                                >
+                                  <span className="font-bold text-slate-700 text-[12px] min-w-[20px] text-center" title={lang === 'ar' ? 'إجمالي الوارد' : 'Total Inbound'}>{inbound}</span>
+                                  <span className={cn("w-[2px] h-[14px] rounded-full inline-block shrink-0", overLimit ? "bg-red-500 shadow-xs" : "bg-emerald-500 shadow-xs")} />
+                                  <span className={cn("font-black text-[12.5px] min-w-[20px] text-center", overLimit ? "text-red-600" : "text-emerald-700")} title={lang === 'ar' ? 'الرصيد الحالي' : 'Current Stock'}>{current}</span>
+                                </div>
+                              );
+                            })()}
                           </td>
                         )}
                         {visibleColumns.color && (
@@ -611,32 +673,6 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                             </span>
                           </td>
                         )}
-                        <td className="p-3 text-center">
-                          <div className="flex items-center gap-1 justify-center bg-white border border-slate-100 rounded-lg p-0.5 shadow-xs w-fit mx-auto">
-                            <button 
-                              onClick={() => setViewingProduct(p)}
-                              className="p-1.5 hover:bg-slate-50 text-slate-650 rounded-lg transition cursor-pointer"
-                            >
-                              <Eye size={13} strokeWidth={2.5} />
-                            </button>
-                            <button 
-                              onClick={() => openEditProductModal(p)}
-                              className="p-1.5 hover:bg-slate-50 text-blue-650 rounded-lg transition cursor-pointer"
-                            >
-                              <Edit2 size={13} strokeWidth={2.5} />
-                            </button>
-                            <button 
-                              onClick={() => {
-                                if (confirm(lang === 'ar' ? 'هل أنت متأكد من حذف هذا الصنف؟' : 'Are you sure you want to delete this?')) {
-                                  handleDeleteProduct(p.id);
-                                }
-                              }}
-                              className="p-1.5 hover:bg-slate-50 text-red-650 rounded-lg transition cursor-pointer"
-                            >
-                              <Trash2 size={13} strokeWidth={2.5} />
-                            </button>
-                          </div>
-                        </td>
                       </tr>
                     );
                   })

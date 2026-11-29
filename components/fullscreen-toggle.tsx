@@ -36,7 +36,7 @@ export function FullscreenToggle({ className }: FullscreenToggleProps) {
       type="button"
       onClick={toggle}
       className={cn(
-        'flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-sm transition-all hover:border-blue-300 hover:text-blue-600',
+        'app-topbar-icon-btn flex h-8 w-8 items-center justify-center rounded-[5px] border border-slate-200 bg-white text-slate-700 transition-all hover:border-[#FF6900] hover:text-[#FF6900]',
         className,
       )}
       aria-label={label}

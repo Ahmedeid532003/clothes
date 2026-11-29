@@ -1,0 +1,112 @@
+﻿اذون صرف الرواتب"},{id:"reports",labelEn:"Staff Reports",labelAr:"تقارير الموظفين"}]},{id:"inventory",label:Je.inventory,icon:Es,count:a.length,submenus:[{id:"product-categories",labelEn:"Product Classifications",labelAr:"تصنيفات المنتجات"},{id:"products-list",labelEn:"Products Registry",labelAr:"المنتجات"},{id:"composite-items",labelEn:"Composite Items",labelAr:"أصناف مركبة"},{id:"bundled-items",labelEn:"Bundled Items",labelAr:"صنف مجمع"},{id:"item-transfer",labelEn:"Item Transfer Orders",labelAr:"اذون تحويل اصناف"},{id:"item-issue",labelEn:"Item Issue Vouchers",labelAr:"اذون صرف"},{id:"item-addition",labelEn:"Item Addition Vouchers",labelAr:"اذون اضافه"},{id:"item-destruction",labelEn:"Destruction Vouchers",labelAr:"اذون اهلاك"},{id:"price-modification",labelEn:"Modify Selling Prices",labelAr:"تعديل اسعار البيع"},{id:"product-offers",labelEn:"Product Offers",labelAr:"عروض على المنتجات"},{id:"inventory-check",labelEn:"Inventory Check",labelAr:"جرد اصناف"},{id:"barcode-printing",labelEn:"Print Barcode",labelAr:"طباعه الباركود"},{id:"product-reports-shortcut",labelEn:"Product Reports",labelAr:"تقارير المنتجات"}]},{id:"suppliers",label:Je.suppliers,icon:Ar,count:null,submenus:[{id:"supplier-categories",labelEn:"Supplier Classifications",labelAr:"تصنيفات الموردين"},{id:"supplier-data",labelEn:"Supplier Data",labelAr:"بيانات الموردين"},{id:"sale-discount-note",labelEn:"Sale Discount Note",labelAr:"اشعار خصم اوكازيون"},{id:"supplier-discount-note",labelEn:"Discount Note from Supplier",labelAr:"اشعار خصم من مورد"},{id:"supplier-payments",labelEn:"Supplier Payment Permits",labelAr:"اذون دفع موردين"},{id:"supplier-reports",labelEn:"Supplier Reports",labelAr:"تقارير الموردين"}]},{id:"purchases",label:Je.purchases,icon:us,count:null,submenus:[{id:"purchase-invoices",labelEn:"Purchase Invoices",labelAr:"فواتير المشتريات"},{id:"purchase-returns",labelEn:"Purchase Returns",labelAr:"مرتد مشتريات"},{id:"purchase-alerts",labelEn:"Purchase Alerts",labelAr:"تنبيهات لشراء منتجات"},{id:"purchase-orders",labelEn:"Purchase Orders",labelAr:"اوامر شراء"},{id:"shipping-companies",labelEn:"Shipping Companies",labelAr:"شركات الشحن"},{id:"purchase-reports",labelEn:"Purchase Reports",labelAr:"تقارير المشتريات"}]},{id:"customers",label:Je.customers,icon:xd,count:null,submenus:[{id:"customer-categories",labelEn:"Customer Classifications",labelAr:"تصنيفات العملاء"},{id:"section-individual",isSectionHeader:!0,labelEn:"Individual Customers",labelAr:"عملاء افراد"},{id:"customer-data",labelEn:"Customer Data - Individual",labelAr:"بيانات العملاء - فرد"},{id:"customer-payment-systems",labelEn:"Customer Payment Systems - Individual",labelAr:"انظمه سداد عملاء - فرد"},{id:"customer-installments",labelEn:"Installment Collection - Individual",labelAr:"تحصيل اقساط عملاء - فرد"},{id:"section-corporate",isSectionHeader:!0,labelEn:"Establishment Customers",labelAr:"عملاء منشأت"},{id:"customer-data-corporate",labelEn:"Customer Data - Establishment",labelAr:"بيانات عملاء - منشأه"},{id:"customer-payments",labelEn:"Payment Collection - Establishment",labelAr:"تحصيل دفعات عملاء - منشأه"},{id:"customer-inventory",labelEn:"Customer Products Inventory - Establishment",labelAr:"جرد منتجات عملاء - منشأه"},{id:"customer-reports",labelEn:"Customer Reports",labelAr:"تقارير العملاء"}]},{id:"sales",label:Je.sales,icon:eo,count:p.length,submenus:[{id:"sales-orders",labelEn:"Sales Orders - General Screen",labelAr:"اوردر بيع شاشه عامه"},{id:"sales-order-fast",labelEn:"Sales Order",labelAr:"اورد بيع"},{id:"new-sales-invoice-custom",labelEn:"New Sales Invoice",labelAr:"فاتوره بيع جديده"},{id:"sales-invoices",labelEn:"Sales Invoices",labelAr:"فواتير المبيعات"},{id:"sales-returns",labelEn:"Sales Return Invoices",labelAr:"فواتير مردود المبيعات"},{id:"sales-quotations",labelEn:"Quotations",labelAr:"عروض الاسعار"},{id:"sales-reservations",labelEn:"Customer Reservations",labelAr:"حجوزات العملاء"},{id:"sales-pos",labelEn:"Point of Sale - POS",labelAr:"نقاط البيع - POS"},{id:"sales-tax-invoices",labelEn:"Tax Invoices",labelAr:"فواتير ضريبيه"},{id:"sales-reports",labelEn:"Sales Reports",labelAr:"تقارير المبيعات"}]},{id:"vouchers",label:Je.vouchers||(_==="ar"?"سندات دفع / قبض":"Payment / Receipt Vouchers"),icon:ka,count:null,submenus:[{id:"disbursals",labelEn:"Salary Disbursals",labelAr:"اذون صرف الرواتب"},{id:"supplier-payments",labelEn:"Supplier Payment Permits",labelAr:"اذون دفع موردين"},{id:"cheque-disbursements",labelEn:"Cheque Disbursements",labelAr:"صرف شيكات"},{id:"expenses",labelEn:"Expenses",labelAr:"المصروفات"},{id:"owner-withdrawals",labelEn:"Owner Withdrawals",labelAr:"مسحوبات مالك المنشأه"},{id:"owner-deposits",labelEn:"Owner Deposits",labelAr:"ايداعات من مالك المنشأه"},{id:"bank-deposits",labelEn:"Bank Deposits",labelAr:"ايداع بنكى"},{id:"customer-installments",labelEn:"Installment Collection - Individual",labelAr:"تحصيل اقساط عملاء - فرد"},{id:"customer-payments",labelEn:"Payment Collection - Establishment",labelAr:"تحصيل دفعات عملاء- منشأه"}]},{id:"accounts",label:Je.accounts,icon:dd,count:null,submenus:[{id:"account-categories",labelEn:"Account Categories",labelAr:"تصنيفات الحسابات"},{id:"bank-accounts-category",labelEn:"Bank Accounts",labelAr:"حسابات البنوك"},{id:"visa-machines-category",labelEn:"Visa Machines",labelAr:"ماكينات الفيزا"},{id:"sales-payment-methods",labelEn:"E-Wallets",labelAr:"المحافظ الالكترونيه"},{id:"expense-types-category",labelEn:"Expense Types Classification",labelAr:"أنواع المصروفات"},{id:"expenses",labelEn:"Expenses",labelAr:"المصروفات"},{id:"chart-of-accounts",labelEn:"Chart of Accounts",labelAr:"شجرة الحسابات"},{id:"journal-entries",labelEn:"Journal Entries",labelAr:"القيود اليوميه"},{id:"general-ledger",labelEn:"General Ledger",labelAr:"دفتر الاستاذ"},{id:"trial-balance",labelEn:"Trial Balance",labelAr:"ميزان المراجعه"},{id:"income-statement",labelEn:"Income Statement",labelAr:"قائمه الدخل"},{id:"cheque-disbursements",labelEn:"Cheque Disbursements",labelAr:"صرف شيكات"},{id:"shift-management",labelEn:"Shifts & Wallets Management",labelAr:"اداره الورديات والخزائن"},{id:"account-reports",labelEn:"Account Reports",labelAr:"تقارير الحسابات"}]},{id:"reports",label:Je.reports,icon:rb,count:null,submenus:[]},{id:"settings",label:Je.settings,icon:ds,count:null,submenus:[{id:"general-settings",labelEn:"General Settings",labelAr:"الإعدادات العامة"},{id:"users",labelEn:"Users",labelAr:"المستخدمين"},{id:"permission-groups",labelEn:"Permission Groups",labelAr:"مجموعات الصلاحيات"},{id:"user-permissions",labelEn:"User Permissions",labelAr:"صلاحيات المستخدمين"},{id:"user-activity",labelEn:"User Activity",labelAr:"نشاط المستخدمين"},{id:"database-management",labelEn:"Database Management",labelAr:"إدارة قواعد البيانات"}]}],Bs=[{day:1,val:2400},{day:5,val:3200},{day:10,val:2800},{day:15,val:4100},{day:20,val:3900},{day:25,val:5600},{day:28,val:4900},{day:30,val:6200}];return s.useMemo(()=>{const Ss=Math.max(...Bs.map(lr=>lr.val)),Js=Bs.length;return Bs.map((lr,h)=>{const ye=h/(Js-1)*700+0+20,Re=200-lr.val/Ss*140+40;return{x:ye,y:Re,day:lr.day,val:lr.val}})},[Bs]),s.useMemo(()=>a.filter(dt=>{const Vt=dt.name.toLowerCase().includes(et.toLowerCase())||dt.code.toLowerCase().includes(et.toLowerCase()),Ds=Te==="All"||dt.category===Te;return Vt&&Ds}),
+[a,et,Te]),
+e.jsx(e.Fragment,{children:[
+e.jsx("style",{children:`
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div > div:nth-of-type(3) > span:nth-of-type(1) {
+          font-size: 10px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1) {
+          background-color: #ff6900 !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > aside:nth-of-type(1) > nav:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > button:nth-of-type(1) {
+          padding-top: 10px !important;
+          margin-top: -6px !important;
+          margin-bottom: 0px !important;
+          height: 35px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > aside:nth-of-type(1) > div:nth-of-type(1) {
+          height: 40px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > aside:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) {
+          width: 28px !important;
+          height: 28px !important;
+          border-radius: 6px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > aside:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1) {
+          border-radius: 6px !important;
+          width: 28px !important;
+          height: 28px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > aside:nth-of-type(1) > div:nth-of-type(2) {
+          height: 40px !important;
+          padding-top: 6px !important;
+        }
+
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(2) {
+          border-radius: 6px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(1) {
+          border-radius: 6px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > button:nth-of-type(1) {
+          border-radius: 6px !important;
+        }
+
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(3) {
+          border-radius: 6px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(4) {
+          border-radius: 5px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(1) {
+          border-radius: 5px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(1) > button:nth-of-type(1) > svg:nth-of-type(1) {
+          width: 24px !important;
+          height: 20px !important;
+          margin-left: 0px !important;
+        }
+
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(1) > button:nth-of-type(1) {
+          width: 29px !important;
+          border-radius: 5px !important;
+          margin-left: -7px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > button:nth-of-type(1) {
+          border-radius: 5px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(3) {
+          border-radius: 5px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(2) {
+          border-radius: 5px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > header:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > button:nth-of-type(1) {
+          border-radius: 5px !important;
+          margin-left: 0px !important;
+        }
+
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) {
+          border-radius: 10px !important;
+        }
+
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(3) > div:nth-of-type(3) > div:nth-of-type(1) {
+          margin-top: 0px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(3) > div:nth-of-type(3) {
+          padding-top: 0px !important;
+          min-height: 800px !important;
+          margin-top: 39px !important;
+          padding-right: 10px !important;
+          padding-left: 10px !important;
+        }
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(3) > div:nth-of-type(2) > div:nth-of-type(2) {
+          margin-top: 5px !important;
+          margin-bottom: 0px !important;
+          width: 392.672px !important;
+        }
+
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(2) {
+          margin-bottom: 5px !important;
+        }
+
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(2) > table:nth-of-type(1) > thead:nth-of-type(1) > tr:nth-of-type(1) > th:nth-of-type(7) {
+          color: #314158 !important;
+        }
+
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(1) {
+          height: 32px !important;
+          border-radius: 5px !important;
+        }
+
+        div#root:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > main:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(3) > div:

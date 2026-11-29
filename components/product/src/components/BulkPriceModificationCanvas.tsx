@@ -1,281 +1,47 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { X, Trash2, Barcode, ArrowRight, ArrowLeft } from 'lucide-react';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// @ts-nocheck
+/**
+ * Ported from AI Studio product management — exact parity.
+ */
+import React from 'react';
+import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
+import {
+  Plus,
+  Search,
+  Settings,
+  X as XIcon,
+  Check,
+  Eye,
+  Trash2,
+  Pen,
+  Printer,
+  Download,
+  DollarSign,
+  Tag,
+  User,
+  Hash,
+  Minus,
+  ArrowUpDown,
+  LayoutGrid,
+  List,
+  Filter,
+  Grid3x3,
+  Package,
+  Barcode,
+  FileText,
+  Calendar,
+  Layers,
+  ChevronDown,
+  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  ArrowLeft,
+  ArrowRight,
+  EllipsisVertical,
+  SlidersHorizontal,
+  GripVertical,
+} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { cn } from '../lib/utils';
 
-export default function BulkPriceModificationCanvas({ 
-  onClose, 
-  lang, 
-  products, 
-  settings,
-  onSave, 
-  onSaveAndPrint 
-}: { 
-  onClose: () => void; 
-  lang: 'en' | 'ar'; 
-  products: any[]; 
-  settings: any;
-  onSave: (items: any[]) => void; 
-  onSaveAndPrint: (items: any[]) => void; 
-}) {
-  const isAr = lang === 'ar';
-  
-  const [items, setItems] = useState<any[]>([]);
-
-  useEffect(() => {
-    // Filter products based on settings.filters
-    let filtered = products;
-    if (settings.filters) {
-      const f = settings.filters;
-      if (f.suppliers?.length > 0) filtered = filtered.filter(p => f.suppliers.includes(p.supplier));
-      if (f.departments?.length > 0) filtered = filtered.filter(p => f.departments.includes(p.department));
-      if (f.seasons?.length > 0) filtered = filtered.filter(p => f.seasons.includes(p.season));
-      if (f.brands?.length > 0) filtered = filtered.filter(p => f.brands.includes(p.brand));
-      if (f.categories?.length > 0) filtered = filtered.filter(p => f.categories.includes(p.category));
-      if (f.subcategories?.length > 0) filtered = filtered.filter(p => f.subcategories.includes(p.subcategory));
-      if (f.locations?.length > 0) filtered = filtered.filter(p => f.locations.includes(p.location));
-    }
-
-    // Map to items with calculated new prices
-    const newItems = filtered.map(product => {
-      let modAmount = 0;
-      const oldPrice = product.price || 0;
-      
-      if (settings.calcMethod === 'percentage') {
-        modAmount = oldPrice * (settings.modValue / 100);
-      } else {
-        modAmount = settings.modValue;
-      }
-      
-      const newPrice = settings.modType === 'increase' ? oldPrice + modAmount : oldPrice - modAmount;
-      
-      return {
-        id: product.id || product.code || Math.random().toString(),
-        nameAr: product.nameAr,
-        nameEn: product.nameEn,
-        barcode: product.barcode,
-        stock: product.stock || 0,
-        oldPrice: oldPrice,
-        modType: settings.modType,
-        calcMethod: settings.calcMethod,
-        modValue: settings.modValue,
-        modAmount: modAmount,
-        newPrice: Math.max(0, newPrice)
-      };
-    });
-
-    setItems(newItems);
-  }, [products, settings]);
-
-  const handleDeleteItem = (id: string) => {
-    setItems(items.filter(item => item.id !== id));
-  };
-
-  const totalSignedModAmount = items.reduce((sum, item) => sum + (item.modType === 'increase' ? item.modAmount : -item.modAmount), 0);
-  const totalPieces = items.reduce((sum, item) => sum + (item.stock || 0), 0);
-
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-100" dir={isAr ? 'rtl' : 'ltr'}>
-      {/* Header */}
-      <div className="bg-orange-500 border-b border-orange-600 p-4 flex items-center justify-between shrink-0 shadow-sm z-20 relative">
-        <h2 className="text-lg font-black text-white">
-          {isAr ? 'استعراض تعديل أسعار مجمع' : 'Review Bulk Price Modification'}
-        </h2>
-        <button 
-          onClick={onClose}
-          className="flex items-center gap-1.5 px-3 py-1.5 border border-white/30 text-white bg-white/20 hover:bg-white/30 rounded-lg text-[13px] font-bold transition cursor-pointer shadow-sm"
-        >
-          <span>{isAr ? "الغاء ورجوع" : "Cancel & Return"}</span>
-          {isAr ? <ArrowLeft size={14} className="opacity-70" /> : <ArrowRight size={14} className="opacity-70" />}
-        </button>
-      </div>
-      
-      {/* Table Area */}
-      <div className="flex-1 overflow-auto p-4 bg-slate-50 min-h-0">
-        
-        {/* Desktop Table Layout */}
-        <div className="hidden md:block bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-          <table className="w-full text-left rtl:text-right border-collapse text-xs font-bold text-slate-700">
-            <thead className="sticky top-0 z-10 bg-slate-100 text-slate-800 select-none">
-              <tr className="border-b border-slate-200">
-                <th className="p-3 whitespace-nowrap ltr:border-r rtl:border-l border-slate-200 w-full">{isAr ? 'اسم الصنف' : 'Item Name'}</th>
-                <th className="p-3 whitespace-nowrap ltr:border-r rtl:border-l border-slate-200">{isAr ? 'باركود الصنف' : 'Barcode'}</th>
-                <th className="p-3 whitespace-nowrap ltr:border-r rtl:border-l border-slate-200 text-center leading-tight">
-                  {isAr ? <><span className="block">رصيد</span><span className="block">عام</span></> : <><span className="block">Stock</span></>}
-                </th>
-                <th className="p-3 whitespace-nowrap ltr:border-r rtl:border-l border-slate-200 text-center leading-tight">
-                  {isAr ? <><span className="block">سعر</span><span className="block">بيع</span></> : <><span className="block">Sell</span><span className="block">Price</span></>}
-                </th>
-                <th colSpan={3} className="p-3 whitespace-nowrap ltr:border-r rtl:border-l border-slate-200 text-center">
-                  {isAr ? 'التعديل' : 'Modification'}
-                </th>
-                <th className="p-3 whitespace-nowrap ltr:border-r rtl:border-l border-slate-200 text-center leading-tight">
-                  {isAr ? <><span className="block">اجمالى</span><span className="block">التعديل</span></> : <><span className="block">Total</span><span className="block">Mod</span></>}
-                </th>
-                <th className="p-3 whitespace-nowrap ltr:border-r rtl:border-l border-slate-200 text-center leading-tight">
-                  {isAr ? <><span className="block">السعر</span><span className="block">الجديد</span></> : <><span className="block">New</span><span className="block">Price</span></>}
-                </th>
-                <th className="p-3 whitespace-nowrap text-center"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {items.map((item, index) => (
-                <tr key={item.id} className={index % 2 === 0 ? "bg-white" : "bg-slate-50/30"}>
-                  <td className="p-2 ltr:border-r rtl:border-l border-slate-200 text-sm font-black text-slate-800 truncate max-w-[200px]">
-                    {isAr ? item.nameAr : item.nameEn}
-                  </td>
-                  <td className="p-2 ltr:border-r rtl:border-l border-slate-200 font-mono text-slate-500">
-                    {item.barcode}
-                  </td>
-                  <td className="p-2 ltr:border-r rtl:border-l border-slate-200 text-center font-mono">
-                    {item.stock}
-                  </td>
-                  <td className="p-2 ltr:border-r rtl:border-l border-slate-200 text-center text-slate-400 font-mono line-through">
-                    {item.oldPrice}
-                  </td>
-                  <td className="p-2 border-r rtl:border-r-0 rtl:border-l border-slate-200 text-center text-slate-400 font-mono bg-slate-50/50">
-                    {item.modValue}
-                  </td>
-                  <td className="p-2 border-r rtl:border-r-0 rtl:border-l border-slate-200 text-center text-slate-400 font-bold bg-slate-50/50">
-                    {item.calcMethod === 'value' ? '$' : '%'}
-                  </td>
-                  <td className="p-2 ltr:border-r rtl:border-l border-slate-200 text-center bg-slate-50/50">
-                    <span className={cn("px-2 py-0.5 rounded text-[10px] font-black", item.modType === 'increase' ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700")}>
-                      {item.modType === 'increase' ? (isAr ? 'زيادة' : 'Increase') : (isAr ? 'تخفيض' : 'Decrease')}
-                    </span>
-                  </td>
-                  <td className="p-2 ltr:border-r rtl:border-l border-slate-200 text-center bg-slate-50/50 font-black">
-                    <span className={item.modType === 'increase' ? "text-emerald-600" : "text-red-600"}>
-                      {item.modType === 'increase' ? '+' : '-'}{item.modAmount.toFixed(2)}
-                    </span>
-                  </td>
-                  <td className="p-2 ltr:border-r rtl:border-l border-slate-200 text-center text-sm font-black text-[#0a1945] bg-orange-50/30">
-                    <span className="bg-white border border-slate-200 px-2 py-1 rounded-md shadow-xs">{item.newPrice.toFixed(2)}</span>
-                  </td>
-                  <td className="p-2">
-                    <div className="flex items-center justify-center gap-1">
-                      <button onClick={() => handleDeleteItem(item.id)} className="w-7 h-7 rounded-lg bg-red-50 text-red-600 flex items-center justify-center hover:bg-red-500 hover:text-white transition-colors cursor-pointer" title={isAr ? "حذف" : "Delete"}><Trash2 size={14} /></button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {items.length === 0 && (
-                <tr>
-                  <td colSpan={10} className="p-12 text-center text-slate-400 text-sm">
-                    {isAr ? 'لا توجد أصناف تطابق الفلاتر المحددة.' : 'No items match the selected filters.'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Mobile Card Layout */}
-        <div className="md:hidden flex flex-col gap-3">
-          {items.map((item) => (
-            <div key={item.id} className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm flex flex-col gap-3 text-xs font-bold text-slate-700">
-              
-              {/* Header: Name and Delete */}
-              <div className="flex justify-between items-start border-b border-slate-100 pb-2">
-                <div className="font-black text-slate-800 text-sm">{isAr ? item.nameAr : item.nameEn}</div>
-                <button onClick={() => handleDeleteItem(item.id)} className="w-7 h-7 rounded-lg bg-red-50 text-red-600 flex items-center justify-center hover:bg-red-500 hover:text-white transition-colors cursor-pointer shrink-0"><Trash2 size={14} /></button>
-              </div>
-              
-              {/* Details: Barcode, Stock */}
-              <div className="grid grid-cols-2 gap-2">
-                <div className="flex flex-col">
-                  <span className="text-slate-400 text-[10px]">{isAr ? 'الباركود' : 'Barcode'}</span>
-                  <span className="font-mono text-slate-500">{item.barcode}</span>
-                </div>
-                <div className="flex flex-col">
-                  <span className="text-slate-400 text-[10px]">{isAr ? 'الرصيد' : 'Stock'}</span>
-                  <span className="font-mono">{item.stock}</span>
-                </div>
-              </div>
-              
-              {/* Price Changes */}
-              <div className="flex items-center justify-between bg-slate-50 p-2 rounded-lg border border-slate-100">
-                 <div className="flex flex-col">
-                   <span className="text-slate-400 text-[10px]">{isAr ? 'السعر القديم' : 'Old Price'}</span>
-                   <span className="line-through text-slate-400">{item.oldPrice}</span>
-                 </div>
-                 <div className="text-slate-300">
-                   {isAr ? <ArrowLeft size={14} /> : <ArrowRight size={14} />}
-                 </div>
-                 <div className="flex flex-col items-end">
-                   <span className="text-slate-400 text-[10px]">{isAr ? 'السعر الجديد' : 'New Price'}</span>
-                   <span className="font-black text-slate-800 text-sm">{item.newPrice.toFixed(2)}</span>
-                 </div>
-              </div>
-              
-              {/* Modification Inputs */}
-              <div className="flex gap-2 items-center justify-between bg-slate-50 p-2 rounded-lg border border-slate-100 mt-[-4px]">
-                <div className="flex gap-4">
-                  <div className="flex flex-col">
-                    <span className="text-slate-400 text-[10px] mb-1">{isAr ? 'النوع' : 'Type'}</span>
-                    <span className="font-bold text-slate-600 text-sm">{item.calcMethod === 'value' ? '$' : '%'}</span>
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-slate-400 text-[10px] mb-1">{isAr ? 'قيمه التعديل' : 'Value'}</span>
-                    <span className="font-bold text-slate-800 text-sm">{item.modValue}</span>
-                  </div>
-                </div>
-                <div className="flex flex-col items-end justify-end">
-                   <span className="text-slate-400 text-[10px] mb-1">{isAr ? 'اجمالى التعديل' : 'Total Mod'}</span>
-                   <span className={cn("px-2 py-1.5 rounded-md text-sm font-black flex items-center justify-center", item.modType === 'increase' ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-600")} style={{ minWidth: 60 }}>
-                      {item.modType === 'increase' ? '+' : '-'}{item.modAmount.toFixed(2)}
-                   </span>
-                </div>
-              </div>
-            </div>
-          ))}
-          {items.length === 0 && (
-            <div className="p-8 text-center text-slate-400 text-sm bg-white border border-slate-200 rounded-xl">
-              {isAr ? 'لا توجد أصناف تطابق الفلاتر المحددة.' : 'No items match the selected filters.'}
-            </div>
-          )}
-        </div>
-      </div>
-      
-      {/* Fixed Footer */}
-      <div className="bg-white border-t border-slate-200 p-3 shadow-sm mt-auto shrink-0 z-20" style={{ height: 147 }}>
-        <div className="flex flex-col gap-3 max-w-4xl mx-auto w-full">
-          {/* Totals */}
-          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between bg-transparent md:bg-slate-50 border-0 md:border border-slate-200 rounded-lg md:p-2.5 md:px-6 font-bold gap-2 md:gap-0">
-             <div className="flex items-center justify-between md:justify-start gap-3 bg-white md:bg-transparent border border-slate-200 md:border-0 p-3 md:p-0 rounded-lg shadow-sm md:shadow-none" style={{ height: 38 }}>
-                <span className={cn("text-[12px] leading-4", totalSignedModAmount > 0 ? "text-emerald-600" : totalSignedModAmount < 0 ? "text-red-600" : "text-[#0d0d0e]")}>{isAr ? "اجمالى قيمه التعديلات" : "Total Mod Value"}:</span>
-                <span className={cn("text-sm", totalSignedModAmount > 0 ? "text-emerald-600" : totalSignedModAmount < 0 ? "text-red-600" : "text-slate-600")}>
-                  {totalSignedModAmount > 0 ? '+' : ''}{totalSignedModAmount.toFixed(2)} $
-                </span>
-             </div>
-             <div className="flex items-center justify-between md:justify-start gap-3 md:border-l rtl:md:border-l-0 rtl:md:border-r border-slate-300 md:pl-4 rtl:md:pl-0 rtl:md:pr-4 bg-white md:bg-transparent border border-slate-200 md:border-0 p-3 md:p-0 rounded-lg shadow-sm md:shadow-none" style={{ height: 38 }}>
-                <span className="text-[#151617] text-[12px] leading-4">{isAr ? "عدد القطع" : "Pieces Count"}:</span>
-                <span className="text-sm text-[#0a1945]">{totalPieces}</span>
-             </div>
-             <div className="hidden md:block text-sm border-l rtl:border-l-0 rtl:border-r border-slate-300 pl-4 rtl:pl-0 rtl:pr-4 text-[#1c1a1a]">
-               {isAr ? "اجماليات" : "Totals"}
-             </div>
-          </div>
-          
-          {/* Action Buttons */}
-          <div className="flex gap-2 justify-center sm:justify-start rtl:sm:justify-end" style={{ marginTop: -5, height: 34 }}>
-            <button 
-              onClick={() => onSaveAndPrint(items)}
-              disabled={items.length === 0}
-              className="py-2 px-6 bg-indigo-600 disabled:opacity-50 hover:bg-indigo-700 text-white font-bold rounded-lg shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer text-xs"
-            >
-              <Barcode size={14} />
-              <span>{isAr ? "حفظ وطباعه باركود" : "Save & Print Barcode"}</span>
-            </button>
-            <button 
-              onClick={() => onSave(items)}
-              disabled={items.length === 0}
-              className="py-2 px-10 bg-orange-500 disabled:opacity-50 hover:bg-orange-600 text-white font-bold rounded-lg shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer text-xs"
-            >
-              <span>{isAr ? "حفظ" : "Save"}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
+export default function BulkPriceModificationCanvas({onClose:t,lang:a,products:n,settings:o,onSave:l,onSaveAndPrint:r}){const i=a==="ar",[p,x]=React.useState(o.modType||"increase"),[j,u]=React.useState(o.calcMethod||"value"),[y,g]=React.useState(true),[w,k]=React.useState(o.modValue!==undefined?String(o.modValue):"0"),[M,F]=React.useState(""),[c,T]=React.useState(null),[se,B]=React.useState(false),[W,f]=React.useState([]),[Z,D]=React.useState(null),[fe,V]=React.useState(null),[te,ae]=React.useState({modValue:"",modType:"increase",calcMethod:"value"}),_=React.useRef(null),oe=React.useRef(null),ne=(C,N,q,Y,de)=>{let z=0;Y==="percentage"?z=C*q/100:z=q;let $=de==="increase"?C+z:Math.max(0,C-z);const H=z*(N||1);return{calculatedModAmount:z,newPrice:$,totalModValue:H}};React.useEffect(()=>{var z,$,H,P,U,X,K;let C=n;if(o.filters){const G=o.filters;((z=G.suppliers)==null?undefined:z.length)>0&&(C=C.filter(Pe=>G.suppliers.includes(Pe.supplier))),(($=G.departments)==null?undefined:$.length)>0&&(C=C.filter(Pe=>G.departments.includes(Pe.department))),((H=G.seasons)==null?undefined:H.length)>0&&(C=C.filter(Pe=>G.seasons.includes(Pe.season))),((P=G.brands)==null?undefined:P.length)>0&&(C=C.filter(Pe=>G.brands.includes(Pe.brand))),((U=G.categories)==null?undefined:U.length)>0&&(C=C.filter(Pe=>G.categories.includes(Pe.category))),((X=G.subcategories)==null?undefined:X.length)>0&&(C=C.filter(Pe=>G.subcategories.includes(Pe.subcategory))),((K=G.locations)==null?undefined:K.length)>0&&(C=C.filter(Pe=>G.locations.includes(Pe.location)))}const N=Number(o.modValue)||0,q=o.calcMethod||"value",Y=o.modType||"increase",de=C.map(G=>{const Pe=G.salePrice??G.sellPrice??G.price??0,be=typeof G.quantity=="number"?G.quantity:typeof G.stock=="number"?G.stock:typeof G.currentStock=="number"?G.currentStock:typeof G.balance=="number"?G.balance:25,{calculatedModAmount:me,newPrice:pe,totalModValue:L}=ne(Pe,be,N,q,Y);return{id:G.id||G.code||Date.now().toString()+Math.random(),productId:G.id||G.code,code:G.code||G.sku||"",barcode:G.barcode||"",nameAr:G.nameAr||G.name||"",nameEn:G.nameEn||G.name||"",stock:be,oldPrice:Pe,modType:Y,calcMethod:q,modValue:N,calculatedModAmount:me,newPrice:pe,totalModValue:L}});f(de)},[n,o]);const le=React.useMemo(()=>{if(!M)return[];const C=M.toLowerCase().trim();return n.filter(N=>N.nameAr&&N.nameAr.toLowerCase().includes(C)||N.nameEn&&N.nameEn.toLowerCase().includes(C)||N.name&&N.name.toLowerCase().includes(C)||N.barcode&&N.barcode.toLowerCase().includes(C)||N.code&&N.code.toLowerCase().includes(C)).slice(0,8)},[M,n]),b=(C,N)=>{const q=C.salePrice??C.sellPrice??C.price??0,Y=typeof C.quantity=="number"?C.quantity:typeof C.stock=="number"?C.stock:typeof C.currentStock=="number"?C.currentStock:typeof C.balance=="number"?C.balance:25,{calculatedModAmount:de,newPrice:z,totalModValue:$}=ne(q,Y,N,j,p),H={id:C.id||Date.now().toString()+Math.random(),productId:C.id||C.code,code:C.code||C.sku||"",barcode:C.barcode||"",nameAr:C.nameAr||C.name||"",nameEn:C.nameEn||C.name||"",stock:Y,oldPrice:q,modType:p,calcMethod:j,modValue:N,calculatedModAmount:de,newPrice:z,totalModValue:$};f(P=>{const U=P.findIndex(X=>X.id===H.id||X.productId===H.productId);if(U>=0){const X=[...P];return X[U]=H,X}return[H,...P]}),F(""),T(null),B(false),y||k(""),setTimeout(()=>{_.current&&_.current.focus()},50)},he=C=>{if(y){const N=parseFloat(w)||0;b(C,N)}else T(C),F(i?C.nameAr||C.name:C.nameEn||C.name),B(false),setTimeout(()=>{oe.current&&(oe.current.focus(),oe.current.select())},50)},v=C=>{if(C.key==="Enter"){C.preventDefault();const N=parseFloat(w)||0;c&&b(c,N)}},S=C=>{C.key==="Enter"&&(C.preventDefault(),le.length>0&&he(le[0]))},E=C=>{f(N=>N.filter(q=>q.id!==C))},I=C=>{V(C),ae({modValue:String(C.modValue),modType:C.modType||"increase",calcMethod:C.calcMethod||"value"})},re=()=>{if(!fe)return;const C=parseFloat(te.modValue)||0,N=fe.oldPrice,q=fe.stock||1,{calculatedModAmount:Y,newPrice:de,totalModValue:z}=ne(N,q,C,te.calcMethod,te.modType);f($=>$.map(H=>H.id===fe.id?{...H,modType:te.modType,calcMethod:te.calcMethod,modValue:C,calculatedModAmount:Y,newPrice:de,totalModValue:z}:H)),V(null)},xe=React.useMemo(()=>W.reduce((C,N)=>{const q=N.totalModValue||N.calculatedModAmount*(N.stock||1);return N.modType==="decrease"?C-q:C+q},0),[W]);return jsx("div",{className:"fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-2 sm:p-4 overflow-hidden",children:jsxs("div",{className:"w-full max-w-5xl h-[90vh] sm:h-[92vh] max-h-[92vh] min-h-[90vh] sm:min-h-[92vh] bg-white rounded-xl shadow-2xl border border-gray-300 overflow-hidden flex flex-col font-sans",dir:i?"rtl":"ltr",children:[jsxs("div",{className:"bg-[#FF6900] h-[46px] min-h-[46px] max-h-[46px] px-4 flex items-center justify-between text-white shrink-0 select-none",children:[jsxs("div",{className:"flex items-center gap-2",children:[jsx(Layers,{size:18,className:"stroke-[2.5]"}),jsx("h3",{className:"font-black text-sm tracking-wide",children:i?"اضافه تعديل اسعار مجمع":"Add Bulk Price Modification"})]}),jsx("button",{type:"button",onClick:t,className:"w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/15 transition cursor-pointer",children:jsx(XIcon,{size:17})})]}),jsx("div",{className:"bg-slate-50 border-b border-gray-300 p-3 sm:px-4 sm:py-3 shrink-0",children:jsxs("div",{className:"flex flex-col sm:flex-row items-stretch sm:items-end gap-3 w-full",children:[jsxs("div",{className:"w-full sm:w-[175px] shrink-0",children:[jsx("label",{className:"block text-[11px] font-bold text-slate-700 mb-1",children:i?"نوع التعديل":"Adjustment Type"}),jsxs("select",{value:p,onChange:C=>x(C.target.value),className:"w-full bg-white border border-gray-300 rounded-[5px] h-[34px] px-2 text-xs font-bold text-slate-800 outline-none focus:border-[#FF6900] cursor-pointer",children:[jsx("option",{value:"increase",children:i?"زياده قيمه الاسعار":"Increase Price"}),jsx("option",{value:"decrease",children:i?"خفض قيمه الاسعار":"Decrease Price"})]})]}),jsxs("div",{className:"w-full sm:w-[155px] shrink-0",children:[jsx("label",{className:"block text-[11px] font-bold text-slate-700 mb-1",children:i?"طريقه احتساب التعديل":"Calculation Method"}),jsxs("select",{value:j,onChange:C=>u(C.target.value),className:"w-full bg-white border border-gray-300 rounded-[5px] h-[34px] px-2 text-xs font-bold text-slate-800 outline-none focus:border-[#FF6900] cursor-pointer",children:[jsx("option",{value:"value",children:i?"قيمة نقدية ثابتة":"Fixed Cash Value"}),jsx("option",{value:"percentage",children:i?"نسبة مئوية (%)":"Percentage (%)"})]})]}),jsxs("div",{className:"w-full flex-1 min-w-[240px] relative",children:[jsxs("div",{className:"flex items-center justify-between mb-1",children:[jsx("label",{className:"text-[11px] font-bold text-slate-700",children:i?"بحث بالاسم أو الباركود":"Search Item"}),jsxs("label",{className:"flex items-center gap-1 cursor-pointer select-none text-[11px] font-bold text-slate-700 hover:text-[#FF6900] transition",children:[jsx("input",{type:"checkbox",checked:y,onChange:C=>{const N=C.target.checked;g(N),N||k("")},className:"w-3.5 h-3.5 accent-[#FF6900] rounded cursor-pointer"}),jsx("span",{children:i?"تثبيت قيمه التعديل":"Lock Mod Value"})]})]}),jsxs("div",{className:"relative",children:[jsx("input",{ref:_,type:"text",value:M,onChange:C=>{F(C.target.value),B(true)},onKeyDown:S,onFocus:()=>B(true),placeholder:i?"اكتب اسم الصنف أو الباركود...":"Type item name or barcode...",className:"w-full bg-white border border-gray-300 rounded-[5px] h-[34px] rtl:pl-8 rtl:pr-8 ltr:pr-8 ltr:pl-8 text-xs font-bold text-slate-800 outline-none focus:border-[#FF6900]"}),jsx(Search,{size:14,className:"absolute top-2.5 rtl:right-2.5 ltr:left-2.5 text-slate-400"}),M&&jsx("button",{type:"button",onClick:()=>{F(""),T(null)},className:"absolute top-2 rtl:left-2.5 ltr:right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer",children:jsx(XIcon,{size:14})})]}),se&&le.length>0&&jsx("div",{className:"absolute top-full left-0 right-0 z-30 mt-1 bg-white border border-gray-300 rounded-lg shadow-xl max-h-56 overflow-y-auto divide-y divide-gray-100",children:le.map(C=>{const N=C.salePrice??C.sellPrice??C.price??0;return jsxs("div",{onMouseDown:()=>he(C),className:"p-2 sm:px-3 hover:bg-orange-50 cursor-pointer transition flex items-center justify-between text-xs",children:[jsxs("div",{className:"flex flex-col",children:[jsx("span",{className:"font-bold text-slate-800",children:i?C.nameAr||C.name:C.nameEn||C.name}),jsx("span",{className:"text-[10px] text-slate-400 font-mono",children:C.barcode||C.code})]}),jsxs("div",{className:"font-mono font-black text-[#FF6900]",children:[N.toFixed(2)," ",i?"ج.م":"EGP"]})]},C.id||C.code)})})]}),jsxs("div",{className:"w-full sm:w-[85px] shrink-0",children:[jsx("label",{className:"block text-[11px] font-bold text-slate-700 mb-1 text-center",children:i?"قيمه التعديل":"Mod Val"}),jsx("input",{ref:oe,type:"number",min:"0",step:"any",value:w,onChange:C=>k(C.target.value),onKeyDown:v,placeholder:"0",className:"w-full bg-white border border-gray-300 rounded-[5px] h-[34px] px-1 text-xs font-black text-slate-800 outline-none focus:border-[#FF6900] text-center placeholder:text-slate-400 placeholder:font-bold"})]})]})}),jsx("div",{className:"flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 bg-white",onClick:()=>D(null),children:W.length===0?jsxs("div",{className:"flex flex-col items-center justify-center h-full min-h-[220px] border-2 border-dashed border-gray-200 rounded-xl text-slate-400 bg-slate-50/50",children:[jsx(Layers,{size:40,className:"mb-2 text-slate-300 stroke-[1.5]"}),jsx("p",{className:"text-xs font-bold text-slate-600",children:i?"لا توجد أصناف تطابق الفلاتر المحددة":"No items match the selected filters"}),jsx("p",{className:"text-[11px] text-slate-400 mt-1",children:i?"يمكنك البحث عن أصناف أخرى لإضافتها مباشرة للجدول":"You can search for other items to add to the table"})]}):jsxs(Fragment,{children:[jsx("div",{className:"hidden sm:block border border-gray-200 rounded-lg overflow-hidden shadow-xs",children:jsxs("table",{className:"w-full text-xs text-left rtl:text-right border-collapse",children:[jsx("thead",{className:"bg-[#FF6900] text-white font-bold select-none sticky top-0 z-10",children:jsxs("tr",{className:"h-[38px]",children:[jsx("th",{className:"py-2 px-3 text-center",children:i?"باركود الصنف":"Barcode"}),jsx("th",{className:"py-2 px-3",children:i?"اسم الصنف":"Item Name"}),jsx("th",{className:"py-2 px-3 text-center",children:i?"رصيده بالفروع":"Branch Stock"}),jsx("th",{className:"py-2 px-3 text-center",children:i?"سعر البيع":"Selling Price"}),jsx("th",{className:"py-2 px-3 text-center",children:i?"قيمه التعديل":"Mod Value"}),jsx("th",{className:"py-2 px-3 text-center",children:i?"السعر الجديد":"New Price"}),jsx("th",{className:"py-2 px-3 text-center",children:i?"اجمالى قيمه التعديل":"Total Mod Value"}),jsx("th",{className:"py-2 px-3 text-center w-[75px]",children:i?"الإجراءات":"Actions"})]})}),jsx("tbody",{className:"divide-y divide-gray-200 bg-white",children:W.map(C=>jsxs("tr",{className:"hover:bg-orange-50/20 transition h-[40px]",children:[jsx("td",{className:"py-2 px-3 text-center font-mono text-slate-600 font-bold",children:C.barcode||"—"}),jsx("td",{className:"py-2 px-3 font-bold text-slate-800",children:i?C.nameAr:C.nameEn}),jsx("td",{className:"py-2 px-3 text-center font-mono font-bold text-slate-700",children:C.stock}),jsx("td",{className:"py-2 px-3 text-center font-mono text-slate-600 line-through",children:C.oldPrice.toFixed(2)}),jsxs("td",{className:cn("py-2 px-3 text-center font-mono font-bold",C.modType==="decrease"?"text-red-500":"text-emerald-600"),children:[jsx("span",{children:C.modType==="decrease"?"-":"+"}),C.modValue," ",C.calcMethod==="percentage"?"%":i?"ج.م":"EGP"]}),jsx("td",{className:"py-2 px-3 text-center font-mono font-black text-emerald-600 text-sm",children:C.newPrice.toFixed(2)}),jsxs("td",{className:cn("py-2 px-3 text-center font-mono font-black text-sm",C.modType==="decrease"?"text-red-500":"text-emerald-600"),children:[C.modType==="decrease"?"-":"",(C.totalModValue||C.calculatedModAmount*(C.stock||1)).toFixed(2)]}),jsx("td",{className:"py-2 px-3 text-center",children:jsxs("div",{className:"flex items-center justify-center gap-1.5",children:[jsx("button",{type:"button",onClick:()=>I(C),className:"p-1 hover:text-[#FF6900] text-slate-400 cursor-pointer transition rounded-[3px] hover:bg-orange-50",title:i?"تعديل هذا الصنف":"Edit",children:jsx(Pen,{size:13})}),jsx("button",{type:"button",onClick:()=>E(C.id),className:"p-1 hover:text-red-600 text-slate-400 cursor-pointer transition rounded-[3px] hover:bg-red-50",title:i?"حذف من التعديل":"Remove",children:jsx(Trash2,{size:13})})]})})]},C.id))})]})}),jsx("div",{className:"block sm:hidden space-y-2.5",children:W.map(C=>jsxs("div",{className:"bg-white border border-gray-200 rounded-lg p-3 shadow-2xs relative flex flex-col gap-2 transition hover:border-orange-300",children:[jsxs("div",{className:"flex items-start justify-between gap-2 border-b border-gray-100 pb-2",children:[jsxs("div",{className:"flex-1 min-w-0",children:[jsx("h4",{className:"text-xs font-black text-slate-800 truncate",title:i?C.nameAr:C.nameEn,children:i?C.nameAr:C.nameEn}),jsxs("div",{className:"flex items-center gap-2 mt-0.5 text-[10.5px] font-mono text-slate-500",children:[jsx("span",{children:C.barcode||"—"}),jsx("span",{className:"text-slate-300",children:"•"}),jsx("span",{children:i?`الرصيد: ${C.stock}`:`Stock: ${C.stock}`})]})]}),jsxs("div",{className:"relative shrink-0",onClick:N=>N.stopPropagation(),children:[jsx("button",{type:"button",onClick:N=>{N.stopPropagation(),D(Z===C.id?null:C.id)},className:cn("w-7 h-7 rounded-[4px] flex items-center justify-center transition cursor-pointer",Z===C.id?"bg-orange-50 text-[#FF6900] border border-[#FF6900]":"text-slate-400 hover:text-slate-700 hover:bg-slate-100"),children:jsx(EllipsisVertical,{size:15})}),Z===C.id&&jsxs("div",{className:"absolute ltr:right-0 rtl:left-0 top-8 z-30 w-32 bg-white rounded-lg shadow-xl border border-gray-200 py-1 text-xs font-bold divide-y divide-gray-100 animate-in fade-in zoom-in-95 duration-100",children:[jsxs("button",{type:"button",onClick:()=>{D(null),I(C)},className:"w-full px-3 py-1.5 flex items-center gap-2 text-slate-700 hover:bg-orange-50 hover:text-[#FF6900] text-start transition cursor-pointer",children:[jsx(Pen,{size:13}),jsx("span",{children:i?"تعديل الصنف":"Edit"})]}),jsxs("button",{type:"button",onClick:()=>{D(null),E(C.id)},className:"w-full px-3 py-1.5 flex items-center gap-2 text-red-600 hover:bg-red-50 text-start transition cursor-pointer",children:[jsx(Trash2,{size:13}),jsx("span",{children:i?"حذف":"Delete"})]})]})]})]}),jsxs("div",{className:"grid grid-cols-2 gap-2 text-xs pt-0.5",children:[jsxs("div",{className:"bg-slate-50 p-2 rounded-[5px] border border-gray-150",children:[jsx("span",{className:"text-[10px] text-slate-400 block font-bold",children:i?"سعر البيع الحالي":"Current Price"}),jsx("span",{className:"font-mono text-xs font-bold text-slate-600 line-through",children:C.oldPrice.toFixed(2)})]}),jsxs("div",{className:"bg-slate-50 p-2 rounded-[5px] border border-gray-150",children:[jsx("span",{className:"text-[10px] text-slate-400 block font-bold",children:i?"السعر الجديد":"New Price"}),jsxs("span",{className:"font-mono text-xs font-black text-emerald-600",children:[C.newPrice.toFixed(2)," ",i?"ج.م":"EGP"]})]}),jsxs("div",{className:"bg-slate-50 p-2 rounded-[5px] border border-gray-150",children:[jsx("span",{className:"text-[10px] text-slate-400 block font-bold",children:i?"قيمة التعديل":"Mod Value"}),jsxs("span",{className:cn("font-mono text-xs font-black",C.modType==="decrease"?"text-red-500":"text-emerald-600"),children:[C.modType==="decrease"?"-":"+",C.modValue," ",C.calcMethod==="percentage"?"%":i?"ج.م":"EGP"]})]}),jsxs("div",{className:"bg-slate-50 p-2 rounded-[5px] border border-gray-150",children:[jsx("span",{className:"text-[10px] text-slate-400 block font-bold",children:i?"إجمالي قيمة التعديل":"Total Mod Value"}),jsxs("span",{className:cn("font-mono text-xs font-black",C.modType==="decrease"?"text-red-500":"text-emerald-600"),children:[C.modType==="decrease"?"-":"",(C.totalModValue||C.calculatedModAmount*(C.stock||1)).toFixed(2)]})]})]})]},C.id))})]})}),jsxs("div",{className:"bg-[#f3f4f6] px-4 py-2.5 border-t border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0",children:[jsxs("div",{className:"flex items-center gap-3 text-xs font-bold text-slate-700",children:[jsx("span",{className:"text-slate-500 font-bold",children:i?"اجمالى قيمه التعديلات :":"Total Mod Value:"}),jsxs("span",{className:cn("font-mono font-black text-sm",xe<0?"text-red-500":xe>0?"text-emerald-600":"text-[#FF6900]"),children:[xe<0?"-":xe>0?"+":"",Math.abs(xe).toFixed(2)," ",i?"ج.م":"EGP"]}),jsxs("span",{className:"text-slate-400 text-[11px] font-normal",children:["(",i?`عدد الأصناف: ${W.length}`:`Items: ${W.length}`,")"]})]}),jsxs("div",{className:"flex items-center gap-2",children:[jsxs("button",{type:"button",onClick:t,className:"flex items-center gap-1.5 px-3 sm:px-4 h-[32px] bg-white border border-gray-300 hover:bg-slate-100 text-slate-700 rounded-[5px] text-xs font-bold transition cursor-pointer",children:[i?jsx(ArrowRight,{size:14}):jsx(ArrowLeft,{size:14}),jsx("span",{className:"hidden sm:inline",children:i?"إلغاء ورجوع":"Cancel"}),jsx("span",{className:"sm:hidden inline",children:i?"إلغاء":"Cancel"})]}),jsxs("button",{type:"button",disabled:W.length===0,onClick:()=>l(W),className:"flex items-center justify-center gap-1.5 px-3 sm:px-5 h-[32px] bg-[#FF6900] hover:bg-[#e65c00] disabled:opacity-50 text-white rounded-[5px] text-xs font-black shadow-xs transition cursor-pointer active:scale-95",title:i?"حفظ":"Save",children:[jsx(Check,{size:14,className:"stroke-[3] hidden sm:inline"}),jsx("span",{children:i?"حفظ":"Save"})]}),jsxs("button",{type:"button",disabled:W.length===0,onClick:()=>r(W),className:"flex items-center gap-1.5 px-3 sm:px-4 h-[32px] bg-[#0a1945] hover:bg-[#15275a] disabled:opacity-50 text-white rounded-[5px] text-xs font-black shadow-xs transition cursor-pointer active:scale-95",children:[jsx(Barcode,{size:14,className:"hidden sm:inline"}),jsx(Printer,{size:14,className:"sm:hidden inline"}),jsx("span",{className:"hidden sm:inline",children:i?"حفظ وطباعة باركود":"Save & Print Barcodes"}),jsx("span",{className:"sm:hidden inline",children:i?"حفظ + باركود":"Save + Barcode"})]})]})]}),fe&&jsx("div",{className:"fixed inset-0 z-60 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4",children:jsxs("div",{className:"bg-white rounded-xl shadow-2xl border border-gray-300 w-full max-w-sm overflow-hidden p-4 space-y-3 font-sans",children:[jsxs("div",{className:"flex items-center justify-between border-b pb-2",children:[jsx("h4",{className:"font-bold text-xs text-slate-800",children:i?`تعديل معايير الصنف: ${fe.nameAr}`:`Edit Item: ${fe.nameEn}`}),jsx("button",{onClick:()=>V(null),className:"text-slate-400 hover:text-slate-600",children:jsx(XIcon,{size:16})})]}),jsxs("div",{className:"space-y-2.5 text-xs",children:[jsxs("div",{children:[jsx("label",{className:"block text-[11px] font-bold text-slate-600 mb-1",children:i?"نوع التعديل":"Adjustment Type"}),jsxs("select",{value:te.modType,onChange:C=>ae(N=>({...N,modType:C.target.value})),className:"w-full bg-slate-50 border border-gray-300 rounded-[5px] p-2 text-xs font-bold",children:[jsx("option",{value:"increase",children:i?"زياده قيمه الاسعار":"Increase Price"}),jsx("option",{value:"decrease",children:i?"خفض قيمه الاسعار":"Decrease Price"})]})]}),jsxs("div",{children:[jsx("label",{className:"block text-[11px] font-bold text-slate-600 mb-1",children:i?"طريقه احتساب التعديل":"Calculation Method"}),jsxs("select",{value:te.calcMethod,onChange:C=>ae(N=>({...N,calcMethod:C.target.value})),className:"w-full bg-slate-50 border border-gray-300 rounded-[5px] p-2 text-xs font-bold",children:[jsx("option",{value:"value",children:i?"قيمة نقدية ثابتة":"Fixed Cash Value"}),jsx("option",{value:"percentage",children:i?"نسبة مئوية (%)":"Percentage (%)"})]})]}),jsxs("div",{children:[jsx("label",{className:"block text-[11px] font-bold text-slate-600 mb-1",children:i?"قيمه التعديل":"Mod Value"}),jsx("input",{type:"number",min:"0",step:"any",value:te.modValue,onChange:C=>ae(N=>({...N,modValue:C.target.value})),className:"w-full bg-slate-50 border border-gray-300 rounded-[5px] p-2 text-xs font-black text-center"})]})]}),jsxs("div",{className:"flex items-center justify-end gap-2 pt-2 border-t border-gray-100",children:[jsx("button",{type:"button",onClick:()=>V(null),className:"px-3 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-[5px]",children:i?"إلغاء":"Cancel"}),jsx("button",{type:"button",onClick:re,className:"px-4 py-1.5 text-xs font-bold text-white bg-[#FF6900] hover:bg-[#e65c00] rounded-[5px]",children:i?"تطبيق":"Apply"})]})]})})]})})}

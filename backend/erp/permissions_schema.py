@@ -143,6 +143,26 @@ SYSTEM_PAGES: list[dict[str, str]] = [
         "label_ar": "أرصدة المنشأة النقدية",
     },
     {
+        "key": "owner-withdrawals",
+        "label_en": "Owner Withdrawals",
+        "label_ar": "مسحوبات مالك المنشأة",
+    },
+    {
+        "key": "owner-deposits",
+        "label_en": "Owner Deposits",
+        "label_ar": "إيداعات من مالك المنشأة",
+    },
+    {
+        "key": "bank-deposits",
+        "label_en": "Bank Deposits",
+        "label_ar": "إيداع بنكي",
+    },
+    {
+        "key": "customer-payments",
+        "label_en": "Establishment Payment Collection",
+        "label_ar": "تحصيل دفعات عملاء - منشأة",
+    },
+    {
         "key": "chart-of-accounts",
         "label_en": "Chart of Accounts",
         "label_ar": "شجرة الحسابات",
@@ -386,6 +406,10 @@ for _page in (
     "treasury-movements",
     "pending-shifts",
     "enterprise-cash-balances",
+    "owner-withdrawals",
+    "owner-deposits",
+    "bank-deposits",
+    "customer-payments",
     "chart-of-accounts",
     "currencies",
     "asset-depreciation",

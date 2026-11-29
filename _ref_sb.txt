@@ -1,0 +1,89 @@
+﻿4-04-21",labelEn:"Supplier Payment - Cairo Tex",labelAr:"سداد مورد - كايرو تكس",branchAr:"فرع الجيزة",branchEn:"Giza Branch",employeeAr:"محمد علي",employeeEn:"Mohamed Ali",val:4500},{date:"2024-04-22",labelEn:"Supplier Payment - Nile Mills",labelAr:"سداد مورد - مطاحن النيل",branchAr:"فرع الإسكندرية",branchEn:"Alexandria Branch",employeeAr:"سامح حسن",employeeEn:"Sameh Hassan",val:3500},{date:"2024-04-23",labelEn:"Supplier Payment - Giza Wear",labelAr:"سداد مورد - ملابس الجيزة",branchAr:"فرع القاهرة",branchEn:"Cairo Branch",employeeAr:"محمود السيد",employeeEn:"Mahmoud El-Sayed",val:2e3}];case"salaries":return[{date:"2024-04-24",labelEn:"April Salaries (Sales Dept)",labelAr:"مرتبات أبريل (قسم المبيعات)",branchAr:"فرع القاهرة",branchEn:"Cairo Branch",employeeAr:"أحمد محمود",employeeEn:"Ahmed Mahmoud",val:4e3},{date:"2024-04-24",labelEn:"Factory Staff Salaries",labelAr:"مرتبات عمال المصنع",branchAr:"فرع الجيزة",branchEn:"Giza Branch",employeeAr:"عمر حسن",employeeEn:"Omar Hassan",val:3e3},{date:"2024-04-25",labelEn:"Advance to Ahmed Aly",labelAr:"سلفة أحمد علي",branchAr:"فرع القاهرة",branchEn:"Cairo Branch",employeeAr:"أحمد علي",employeeEn:"Ahmed Aly",val:1e3},{date:"2024-04-25",labelEn:"Advance to Omar Hassan",labelAr:"سلفة عمر حسن",branchAr:"فرع الجيزة",branchEn:"Giza Branch",employeeAr:"عمر حسن",employeeEn:"Omar Hassan",val:500}];case"general":return[{date:"2024-04-20",labelEn:"Electricity & Water Bills",labelAr:"فاتورة الكهرباء والمياه",branchAr:"فرع القاهرة",branchEn:"Cairo Branch",employeeAr:"سامح حسن",employeeEn:"Sameh Hassan",val:1200},{date:"2024-04-21",labelEn:"Internet & Communications",labelAr:"الإنترنت والاتصالات",branchAr:"فرع الجيزة",branchEn:"Giza Branch",employeeAr:"محمد علي",employeeEn:"Mohamed Ali",val:800},{date:"2024-04-22",labelEn:"Office Buffer Supplies",labelAr:"مستلزمات مكتبية وبوفيه",branchAr:"فرع الإسكندرية",branchEn:"Alexandria Branch",employeeAr:"أحمد محمود",employeeEn:"Ahmed Mahmoud",val:1500},{date:"2024-04-23",labelEn:"Facility Maintenance",labelAr:"صيانة وتجهيزات مقر",branchAr:"فرع القاهرة",branchEn:"Cairo Branch",employeeAr:"محمود السيد",employeeEn:"Mahmoud El-Sayed",val:700}];case"supplier_cheques":return[{date:"2024-04-20",labelEn:"Cheque #4012 - Horizon Trading",labelAr:"شيك رقم 4012 - الأفق للتجارة",branchAr:"فرع القاهرة",branchEn:"Cairo Branch",employeeAr:"أحمد محمود",employeeEn:"Ahmed Mahmoud",val:15400},{date:"2024-04-22",labelEn:"Cheque #9021 - Delta Cement",labelAr:"شيك رقم 9021 - دلتا للأسمنت",branchAr:"فرع الإسكندرية",branchEn:"Alexandria Branch",employeeAr:"سامح حسن",employeeEn:"Sameh Hassan",val:13e3}];case"bank_deposit":return[{date:"2024-04-20",labelEn:"NBE Branch Wire Transfer",labelAr:"تحويل بنكي فرع الأهلي",branchAr:"فرع القاهرة",branchEn:"Cairo Branch",employeeAr:"أحمد محمود",employeeEn:"Ahmed Mahmoud",val:25e3},{date:"2024-04-22",labelEn:"QNB Cash Deposit Permit",labelAr:"إيداع نقدي كيو إن بي",branchAr:"فرع الجيزة",branchEn:"Giza Branch",employeeAr:"محمد علي",employeeEn:"Mohamed Ali",val:2e4}];case"owner_withdrawals":return[{date:"2024-04-20",labelEn:"Owner Personal Safe Withdrawal",labelAr:"مسحوبات شخصية للمالك (خزينة)",branchAr:"الإدارة العامة",branchEn:"Head Office",employeeAr:"المدير العام",employeeEn:"General Manager",val:7e3},{date:"2024-04-23",labelEn:"Owner Bank Transfer Wire",labelAr:"مسحوبات بنكية للمالك (بنك)",branchAr:"الإدارة العامة",branchEn:"Head Office",employeeAr:"المدير العام",employeeEn:"General Manager",val:5e3}];case"owner_deposit":return[{date:"2024-04-21",labelEn:"Owner Safe Cash Injection",labelAr:"دعم سيولة بالخزينة من المالك (خزينة)",branchAr:"الإدارة العامة",branchEn:"Head Office",employeeAr:"المدير العام",employeeEn:"General Manager",val:15e3},{date:"2024-04-24",labelEn:"Owner Bank Deposit Injection",labelAr:"إيداع بنكي من المالك (بنك)",branchAr:"الإدارة العامة",branchEn:"Head Office",employeeAr:"المدير العام",employeeEn:"General Manager",val:1e4}];case"paid_cheques":return[{date:"2024-04-21",labelEn:"Paid Cheque #3045 - Nile Co",labelAr:"سداد شيك رقم 3045 - شركة النيل",branchAr:"فرع القاهرة",branchEn:"Cairo Branch",employeeAr:"أحمد محمود",employeeEn:"Ahmed Mahmoud",val:-7e3},{date:"2024-04-24",labelEn:"Paid Notes Payable - Safe Cash",labelAr:"سداد كمبيالة من الخزينة",branchAr:"فرع الجيزة",branchEn:"Giza Branch",employeeAr:"محمد علي",employeeEn:"Mohamed Ali",val:-5e3}];default:return[{date:"2024-04-20",labelEn:"Generic Logged Operation",labelAr:"حركة مالية مسجلة",branchAr:"فرع القاهرة",branchEn:"Cairo Branch",employeeAr:"الموظف المسؤول",employeeEn:"Incharge Employee",val:o}]}},[M,F]=s.useState(!1),c=k(),T=c.length>0?c.reduce((se,B)=>se+Math.abs(B.val),0):o;return 
+e.jsx(e.Fragment,{children:[
+e.jsx(rt.div,{whileHover:{scale:1.01,y:-2},onClick:()=>g(!0),style:x?{borderColor:x}:void 0,className:m("group bg-[#0a1945] rounded-[8px] shadow-lg cursor-pointer transition-all duration-200 w-full",x?"border":"border border-[#0e2759] hover:border-[#FF6900]",u?"h-[46px] min-h-[46px] px-3.5 py-1.5 flex flex-row items-center justify-between md:h-full md:min-h-[85px] md:p-3.5 md:flex md:flex-col md:justify-between":j?"px-4 py-2.5 flex items-center justify-between min-h-[46px]":"p-3 sm:p-3.5 h-full flex flex-col justify-between min-h-[85px]"),children:u?
+e.jsx(e.Fragment,{children:[
+e.jsx("div",{className:"flex md:hidden items-center justify-between w-full",children:[
+e.jsx("p",{className:"text-xs font-black leading-tight uppercase tracking-wider text-blue-200 rtl:text-right",children:w?a:t}),
+
+e.jsx("div",{className:"flex items-center gap-2 rtl:flex-row-reverse",children:[
+e.jsx("div",{className:m("text-sm font-black tracking-tight",i==="green"?"text-emerald-400":i==="red"?"text-rose-500":"text-white group-hover:text-orange-400 transition-colors"),children:[o.toLocaleString()," ",
+e.jsx("span",{className:m("text-[9px] font-normal",i==="green"?"text-emerald-300":i==="red"?"text-rose-300":"text-slate-500"),children:"EGP"})]}),
+
+e.jsx("div",{className:"p-1 bg-white/5 border border-white/10 group-hover:border-[#FF6900] text-slate-400 group-hover:text-[#FF6900] rounded-[4px] transition-all flex items-center justify-center",children:
+e.jsx(ja,{size:12})})]})]}),
+
+e.jsx("div",{className:"hidden md:block w-full",children:[
+e.jsx("p",{className:"text-[11px] md:text-xs font-black leading-tight uppercase tracking-wider text-blue-200 mb-2 rtl:text-right",children:w?a:t}),
+
+e.jsx("div",{className:"flex items-center justify-between rtl:flex-row-reverse",children:[
+e.jsx("div",{className:m("text-base md:text-lg font-black tracking-tight",i==="green"?"text-emerald-400":i==="red"?"text-rose-500":"text-white group-hover:text-orange-400 transition-colors"),children:[o.toLocaleString()," ",
+e.jsx("span",{className:m("text-[10px] font-normal",i==="green"?"text-emerald-300":i==="red"?"text-rose-300":"text-slate-500"),children:"EGP"})]}),
+
+e.jsx("div",{className:"p-1.5 bg-white/5 border border-white/10 group-hover:border-[#FF6900] text-slate-400 group-hover:text-[#FF6900] rounded-[6px] transition-all flex items-center justify-center",children:
+e.jsx(ja,{size:14})})]})]})]}):
+e.jsx(e.Fragment,{children:[
+e.jsx("div",{className:j?"flex items-center gap-2":void 0,children:[
+e.jsx("p",{className:m("font-black leading-tight uppercase tracking-wider text-blue-200 rtl:text-right",j?"text-xs md:text-sm":"text-[10px] md:text-[11px] mb-1.5"),children:w?a:t}),
+!j&&
+e.jsx("div",{className:"flex items-center justify-between rtl:flex-row-reverse",children:[
+e.jsx("div",{className:m("text-sm md:text-lg font-black tracking-tight",i==="green"?"text-emerald-400":i==="red"?"text-rose-500":"text-white group-hover:text-orange-400 transition-colors"),children:[o.toLocaleString()," ",
+e.jsx("span",{className:m("text-[10px] font-normal",i==="green"?"text-emerald-300":i==="red"?"text-rose-300":"text-slate-500"),children:"EGP"})]}),
+
+e.jsx("div",{className:"p-1 md:p-1.5 bg-white/5 border border-white/10 group-hover:border-[#FF6900] text-slate-400 group-hover:text-[#FF6900] rounded-[6px] transition-all flex items-center justify-center",children:
+e.jsx(ja,{size:14})})]})]}),
+j&&
+e.jsx("div",{className:"flex items-center gap-3 rtl:flex-row-reverse",children:[
+e.jsx("div",{className:m("text-base md:text-lg font-black tracking-tight",i==="green"?"text-emerald-400":i==="red"?"text-rose-500":"text-white group-hover:text-orange-400 transition-colors"),children:[o.toLocaleString()," ",
+e.jsx("span",{className:m("text-[10px] font-normal",i==="green"?"text-emerald-300":i==="red"?"text-rose-300":"text-slate-500"),children:"EGP"})]}),
+
+e.jsx("div",{className:"p-1 md:p-1.5 bg-white/5 border border-white/10 group-hover:border-[#FF6900] text-slate-400 group-hover:text-[#FF6900] rounded-[6px] transition-all flex items-center justify-center",children:
+e.jsx(ja,{size:14})})]}),
+!j&&p&&p.length===2&&
+e.jsx("div",{className:"mt-2 pt-1.5 border-t border-[#1c57b8]/60 flex items-center justify-between text-[10px] sm:text-[11px] rtl:flex-row-reverse",children:[
+e.jsx("div",{className:"flex items-center gap-1 rtl:flex-row-reverse text-emerald-400 font-bold",children:[
+e.jsx("span",{className:"text-[9px] text-slate-400 font-medium",children:[w?p[0].labelAr:p[0].labelEn,":"]}),
+
+e.jsx("span",{className:"font-mono font-black",children:p[0].amount.toLocaleString()})]}),
+
+e.jsx("div",{className:"h-3 w-[1px] bg-[#1c57b8]/60"}),
+
+e.jsx("div",{className:"flex items-center gap-1 rtl:flex-row-reverse text-sky-400 font-bold",children:[
+e.jsx("span",{className:"text-[9px] text-slate-400 font-medium",children:[w?p[1].labelAr:p[1].labelEn,":"]}),
+
+e.jsx("span",{className:"font-mono font-black",children:p[1].amount.toLocaleString()})]})]})]})}),
+
+e.jsx(ut,{children:y&&
+e.jsx("div",{className:"fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs",onClick:()=>g(!1),children:
+e.jsx(rt.div,{initial:{scale:.95,opacity:0},animate:{scale:1,opacity:1},exit:{scale:.95,opacity:0},className:"bg-white rounded-[8px] w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-gray-200",onClick:se=>se.stopPropagation(),children:[
+e.jsx("div",{className:"bg-[#FF6900] text-white h-[50px] min-h-[50px] px-4 flex items-center justify-between shrink-0",children:[
+e.jsx("h3",{className:"text-sm md:text-base font-bold text-white truncate",children:w?a:t}),
+
+e.jsx("button",{onClick:()=>g(!1),className:"p-1 hover:bg-white/20 text-white rounded-[6px] transition-colors cursor-pointer",children:
+e.jsx(je,{size:18})})]}),
+
+e.jsx("div",{className:"flex-1 overflow-y-auto p-4 custom-scrollbar",children:[
+e.jsx("div",{className:"hidden md:block border border-gray-200 rounded-[8px] overflow-hidden",children:
+e.jsx("table",{className:"w-full text-left rtl:text-right text-xs",children:[
+e.jsx("thead",{className:"bg-[#f3f4f6] text-slate-800 font-bold sticky top-0 z-10 border-b border-gray-300",children:
+e.jsx("tr",{children:[
+e.jsx("th",{className:"px-3 py-2.5 text-slate-800 font-bold",children:w?"التاريخ":"Date"}),
+
+e.jsx("th",{className:"px-3 py-2.5 text-slate-800 font-bold",children:w?"البيان / المستند":"Statement / Document"}),
+
+e.jsx("th",{className:"px-3 py-2.5 text-slate-800 font-bold",children:w?"الفرع":"Branch"}),
+
+e.jsx("th",{className:"px-3 py-2.5 text-slate-800 font-bold",children:w?"اسم الموظف":"Employee Name"}),
+
+e.jsx("th",{className:"px-3 py-2.5 text-slate-800 font-bold",children:w?"المبلغ":"Amount"})]})}),
+
+e.jsx("tbody",{className:"divide-y divide-gray-200",children:c.map((se,B)=>{const W="text-rose-700 font-bold";return 
+e.jsx("tr",{className:m("table-row-neg transition-colors border-b","bg-rose-50/40 hover:bg-rose-50/80 border-rose-100"),style:{color:"#be123c"},children:[
+e.jsx("td",{className:m("px-3 py-2",W),style:{color:"#be123c"},children:se.date}),
+
+e.jsx("td",{className:m("px-3 py-2",W),style:{color:"#be123c"},children:w?se.labelAr:se.labelEn}),
+
+e.jsx("td",{className:m("px-3 py-2",W),style:{color:"#be123c"},children:w?se.branchAr:se.branchEn}),
+
+e.jsx("td",{className:m("px-3 py-2",W),style:{color:"#be123c"},children:w?se.employeeAr:se.employeeEn}),
+
+e.jsx("td",{className:m("px-3 py-2 font-black",W),style:{col

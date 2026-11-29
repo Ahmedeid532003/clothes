@@ -22,6 +22,7 @@ interface EmployeeAllowance {
 interface EmployeeExt {
   id: string;
   name: string;
+  nameEn?: string;
   nameAr: string;
   role: string;
   roleAr: string;
@@ -34,6 +35,8 @@ interface EmployeeExt {
   bonusValue: number;
   deductValue: number;
   clockStatus: 'Checked-In' | 'Absent';
+  status?: string;
+  branchId?: string;
   shiftId?: string;
   allowances?: EmployeeAllowance[];
 
@@ -2072,9 +2075,19 @@ export const EmployeesTab: React.FC<{
   const paginatedDeductions = filteredDeductions.slice(deductStartIndex, deductStartIndex + deductPageSize);
 
   // Disbursals states
-  const [disbursalsList, setDisbursalsList] = useState([
+  type DisbursalRecord = {
+    id: string;
+    empId: string;
+    type: string;
+    safeName: string;
+    amount: number;
+    date: string;
+    salaryMonth?: string;
+    installments?: Array<{ month: string; amount: number }>;
+  };
+  const [disbursalsList, setDisbursalsList] = useState<DisbursalRecord[]>([
     { id: 'DSB1', empId: 'EMP1', type: 'advance', safeName: 'الخزينة الرئيسية', amount: 1500, date: '2026-06-10' },
-    { id: 'DSB2', empId: 'EMP3', type: 'salary', safeName: 'خزينة فرع التجمع', amount: 5000, date: '2026-06-25' },
+    { id: 'DSB2', empId: 'EMP3', type: 'salary', safeName: 'خزينة فرع التجمع', amount: 5000, date: '2026-06-25', salaryMonth: '2026-06' },
     { id: 'DSB3', empId: 'EMP2', type: 'advance_carried', safeName: 'الخزينة الرئيسية', amount: 1000, date: '2026-06-15' },
   ]);
 

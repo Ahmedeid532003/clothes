@@ -38,6 +38,11 @@ export default defineConfig(({mode}) => {
           'canvas/purchases/index': path.resolve(__dirname, 'canvas/purchases/index.html'),
           'canvas/employees/index': path.resolve(__dirname, 'canvas/employees/index.html'),
           'canvas/suppliers/index': path.resolve(__dirname, 'canvas/suppliers/index.html'),
+          'canvas/customers/index': path.resolve(__dirname, 'canvas/customers/index.html'),
+          'canvas/sales/index': path.resolve(__dirname, 'canvas/sales/index.html'),
+          'canvas/vouchers/index': path.resolve(__dirname, 'canvas/vouchers/index.html'),
+          'canvas/accounts/index': path.resolve(__dirname, 'canvas/accounts/index.html'),
+          'canvas/reports/index': path.resolve(__dirname, 'canvas/reports/index.html'),
         },
         maxParallelFileOps: 2,
         output: {

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, Store } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 
 const STORAGE_KEY = 'mahaly_deploy_key';
@@ -86,10 +86,10 @@ export function DeployGate({ children }: { children: React.ReactNode }) {
         onSubmit={submit}
         className="w-full max-w-md rounded-2xl border border-slate-700/80 bg-slate-900/90 p-8 shadow-2xl"
       >
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-blue-600">
-          <Store className="h-7 w-7 text-white" />
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-white p-1.5">
+          <img src="/kipu-mark.png" alt="Kipu" className="h-full w-full object-contain" />
         </div>
-        <h1 className="text-center text-xl font-bold text-white">Ma7alyERP</h1>
+        <h1 className="text-center text-xl font-bold text-white">Kipu</h1>
         <p className="mt-2 text-center text-sm text-slate-400">
           {isRtl
             ? 'أدخل كلمة دخول النظام على هذا السيرفر'

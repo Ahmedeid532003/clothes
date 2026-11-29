@@ -38,8 +38,9 @@ const INVENTORY_SUBMENUS = [
   { id: 'item-addition', labelEn: 'Item Addition Vouchers', labelAr: 'اذون اضافه' },
   { id: 'item-destruction', labelEn: 'Destruction Vouchers', labelAr: 'اذون اهلاك' },
   { id: 'price-modification', labelEn: 'Modify Selling Prices', labelAr: 'تعديل اسعار البيع' },
+  { id: 'product-offers', labelEn: 'Product Offers', labelAr: 'عروض على المنتجات' },
   { id: 'inventory-check', labelEn: 'Inventory Check', labelAr: 'جرد اصناف' },
-  { id: 'barcode-printing', labelEn: 'Print Barcode', labelAr: 'طباعة باركود' },
+  { id: 'barcode-printing', labelEn: 'Print Barcode', labelAr: 'طباعه الباركود' },
   { id: 'product-reports-shortcut', labelEn: 'Product Reports', labelAr: 'تقارير المنتجات' },
 ] as const;
 
@@ -112,9 +113,13 @@ export default function ProductManagementModule({
         >
           <div className={`p-5 border-b border-[#0e2759] flex items-center ${isSidebarCollapsed ? 'justify-center' : 'justify-between'} flex-shrink-0`}>
             <div className={`flex items-center ${isSidebarCollapsed ? 'justify-center' : 'gap-2.5'}`}>
-              <div className="w-8 h-8 rounded-lg bg-orange-500 flex flex-shrink-0 items-center justify-center text-white font-black text-md shadow-md shadow-orange-500/20">
-                M
-              </div>
+              <img
+                src="/kipu-mark.png"
+                alt="Kipu"
+                className="w-8 h-8 rounded-lg bg-white object-contain flex-shrink-0 shadow-md shadow-blue-900/20 p-0.5"
+                width={32}
+                height={32}
+              />
               {!isSidebarCollapsed && (
                 <span className="text-lg font-bold tracking-tight text-white font-sans">{t.inventory}</span>
               )}

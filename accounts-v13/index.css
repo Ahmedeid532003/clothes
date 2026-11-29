@@ -1,0 +1,94 @@
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Cairo", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer utilities {
+  .sidebar-scrollbar::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+  
+  .sidebar-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  
+  .sidebar-scrollbar::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.4);
+    border-radius: 4px;
+  }
+  
+  .sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(148, 163, 184, 0.6);
+  }
+}
+
+@layer base {
+  /* Studio parity: Cairo on tabular labels, but DO NOT force 11px / color —
+     that flattened e-wallets + account-reports typography vs ai.studio. */
+  label:not(:has(input[type='checkbox'])):not(:has(input[type='radio'])),
+  .searchable-select-label {
+    font-family: 'Cairo', sans-serif;
+  }
+  table td,
+  table th {
+    font-family: 'Cairo', sans-serif;
+  }
+}
+
+/* Neutralize any parent rem / h1-h2 shell bleed inside accounts canvas */
+.accounts-v13-root h1,
+.accounts-v13-root h2,
+.accounts-v13-root h3 {
+  letter-spacing: normal;
+  text-wrap: unset;
+}
+.accounts-v13-root h2.text-base {
+  font-size: 1rem !important;
+  font-weight: 700 !important;
+  line-height: 1.5 !important;
+  color: #1e293b !important;
+}
+@media (min-width: 640px) {
+  .accounts-v13-root h2.sm\:text-lg,
+  .accounts-v13-root h2.text-base.sm\:text-lg {
+    font-size: 1.125rem !important;
+  }
+}
+.accounts-v13-root button.bg-\[\#FF6900\],
+.accounts-v13-root button[class*="bg-[#FF6900]"] {
+  background-image: none !important;
+  min-height: 0 !important;
+}
+
+@layer base {
+  table thead[class*="bg-[#f97316]"] th,
+  table thead[class*="bg-orange"] th,
+  table thead.bg-orange-500 th,
+  table thead[class*="bg-[#FF6900]" i] th,
+  table thead[class*="bg-[#f06424]" i] th,
+  table th[class*="bg-[#f97316]"],
+  table th[class*="bg-orange"],
+  table th.bg-orange-500,
+  table th[class*="bg-[#FF6900]" i],
+  table th[class*="bg-[#f06424]" i] {
+    color: #ffffff !important;
+  }
+}
+
+@layer base {
+  table thead, 
+  table thead tr {
+    height: auto !important;
+    min-height: 34px !important;
+  }
+  table th {
+    padding-top: 8px !important;
+    padding-bottom: 8px !important;
+    height: auto !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+  }
+}

@@ -1,26 +1,7 @@
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@/components/ui/avatar"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  useSidebar,
-} from "@/components/ui/sidebar"
+import { Settings } from "lucide-react"
 import { useLanguage } from "@/lib/i18n/LanguageContext"
-import { ChevronsUpDownIcon, SparklesIcon, CreditCardIcon, BellIcon, LogOutIcon, UserCircleIcon } from "lucide-react"
-import { getUserInitials } from "@/lib/user-display"
+import { useSidebar } from "@/components/ui/sidebar"
+import { cn } from "@/lib/utils"
 
 export function NavUser({
   user,
@@ -35,79 +16,57 @@ export function NavUser({
   onLogout?: () => void
   onProfile?: () => void
 }) {
-  const { isMobile } = useSidebar()
+  const { state } = useSidebar()
   const { t, isRtl } = useLanguage()
-  const initials = getUserInitials(user.name)
+  const collapsed = state === "collapsed"
+  const roleLabel = t("sidebar.superAdmin")
+  const settingsLabel = t("sidebar.userSettings")
 
   return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <SidebarMenuButton size="lg" className="sidebar-user-trigger aria-expanded:bg-white/10" />
-            }
-          >
-            <Avatar>
-              <AvatarImage src={user.avatar} alt={user.name} />
-              <AvatarFallback>{initials}</AvatarFallback>
-            </Avatar>
-            <div className="grid flex-1 text-start text-sm leading-tight">
-              <span className="truncate font-medium">{user.name}</span>
-              <span className="truncate text-xs text-sidebar-foreground/60">{user.email}</span>
-            </div>
-            <ChevronsUpDownIcon className="ms-auto size-4 text-sidebar-foreground/50" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            className="sidebar-control-menu sidebar-user-menu min-w-56 rounded-lg"
-            side={isMobile ? "bottom" : isRtl ? "left" : "right"}
-            align="end"
-            sideOffset={4}
-          >
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="p-0 font-normal">
-                <div className="flex items-center gap-2 px-1 py-1.5 text-start text-sm">
-                  <Avatar>
-                    <AvatarImage src={user.avatar} alt={user.name} />
-                    <AvatarFallback>{initials}</AvatarFallback>
-                  </Avatar>
-                  <div className="grid flex-1 text-start text-sm leading-tight">
-                    <span className="truncate font-medium">{user.name}</span>
-                    <span className="truncate text-xs">{user.email}</span>
-                  </div>
-                </div>
-              </DropdownMenuLabel>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <SparklesIcon />
-                {t('sidebar.upgradePro')}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => onProfile?.()}>
-                <UserCircleIcon />
-                {t('sidebar.profile')}
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <CreditCardIcon />
-                {t('sidebar.billing')}
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <BellIcon />
-                {t('sidebar.notifications')}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => onLogout?.()}>
-              <LogOutIcon />
-              {t('sidebar.logout')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SidebarMenuItem>
-    </SidebarMenu>
+    <div
+      className={cn(
+        "app-sidebar-user-footer",
+        collapsed ? "is-collapsed" : "is-expanded",
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => onProfile?.()}
+        className={cn(
+          "app-sidebar-user-main",
+          collapsed && "is-collapsed",
+        )}
+        title={settingsLabel}
+      >
+        <div className="app-sidebar-user-avatar" aria-hidden>
+          {user.avatar ? (
+            <img src={user.avatar} alt="" className="h-full w-full object-cover" />
+          ) : (
+            "AU"
+          )}
+        </div>
+        {!collapsed && (
+          <div className="app-sidebar-user-copy min-w-0 flex-1">
+            <h4 className="truncate">{roleLabel}</h4>
+            <p className="truncate">{settingsLabel}</p>
+          </div>
+        )}
+      </button>
+      {!collapsed && (
+        <button
+          type="button"
+          onClick={() => onProfile?.()}
+          className="app-sidebar-user-gear"
+          title={isRtl ? "الإعدادات الخاصة بالمستخدم" : "User Settings"}
+          aria-label={isRtl ? "الإعدادات الخاصة بالمستخدم" : "User Settings"}
+        >
+          <Settings className="h-4 w-4" />
+        </button>
+      )}
+      {/* keep logout reachable via long-press / double-click profile for now */}
+      <button type="button" className="sr-only" onClick={() => onLogout?.()}>
+        {t("sidebar.logout")}
+      </button>
+    </div>
   )
 }

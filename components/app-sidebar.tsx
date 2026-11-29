@@ -4,7 +4,6 @@ import * as React from "react"
 
 import { NavMain } from "@/components/nav-main"
 import { NavUser } from "@/components/nav-user"
-import { TeamSwitcher } from "@/components/team-switcher"
 import { NavAnalytics } from "@/components/nav-analytics"
 import {
   Sidebar,
@@ -16,28 +15,33 @@ import {
 } from "@/components/ui/sidebar"
 import { useLanguage } from "@/lib/i18n/LanguageContext"
 import { useAuth } from "@/lib/auth/AuthContext"
-import type { BranchSummary } from "@/lib/api/auth"
 import { canViewPage } from "@/lib/permissions/access"
 import {
   ACCOUNTING_NAV,
   ANALYTICS_NAV,
   CRM_NAV,
   ERP_NAV,
+  HELP_NAV,
   HR_NAV,
   MANAGEMENT_SECTION_NAV,
-  POS_NAV,
+  REPORTS_NAV,
+  SETTINGS_NAV,
+  VOUCHERS_NAV,
 } from "@/lib/navigation"
 import { isProductModuleRoute } from "@/components/product/productModuleNav"
 import { isPurchasesCanvasRoute } from "@/components/purchases/purchasesCanvasNav"
 import { isEmployeesCanvasRoute } from "@/components/hr/employeesCanvasNav"
+import { isSuppliersCanvasRoute } from "@/components/suppliers/suppliersCanvasNav"
+import { isCustomersCanvasRoute } from "@/components/customers/customersCanvasNav"
+import { isSalesCanvasRoute } from "@/components/sales/salesCanvasNav"
+import { isVouchersCanvasRoute } from "@/components/vouchers/vouchersCanvasNav"
+import { isAccountsCanvasRoute } from "@/components/accounts/accountsCanvasNav"
+import { isReportsCanvasRoute } from "@/components/reports/reportsCanvasNav"
 import { tenantHasCrm, tenantHasModule } from "@/lib/modules"
-import { entityName } from "@/lib/entity-name"
 import {
-  Settings2,
-  GalleryVerticalEndIcon,
-  AudioLinesIcon,
-  TerminalIcon,
+  Settings,
   UsersIcon,
+  CircleHelp,
   Building2Icon,
   LayersIcon,
   BriefcaseIcon,
@@ -67,9 +71,12 @@ import {
   LandmarkIcon,
   WalletIcon,
   ShoppingBagIcon,
+  ShoppingCart,
   StoreIcon,
+  LayoutGrid,
   LayoutDashboardIcon,
-  HomeIcon,
+  House,
+  ChartColumn,
   BarChart3Icon,
   ClipboardCheckIcon,
   BoxesIcon,
@@ -93,6 +100,7 @@ import {
   ScanBarcode,
   Sparkles,
   Shirt,
+  Receipt,
 } from "lucide-react"
 
 const SUB_ICONS: Record<string, React.ReactNode> = {
@@ -135,10 +143,18 @@ const SUB_ICONS: Record<string, React.ReactNode> = {
   supplierData: <DatabaseIcon className="h-4 w-4 shrink-0" />,
   saleDiscounts: <BadgePercentIcon className="h-4 w-4 shrink-0" />,
   scanOrders: <ScanBarcode className="h-4 w-4 shrink-0" />,
+  salesOrders: <ClipboardListIcon className="h-4 w-4 shrink-0" />,
+  salesOrderFast: <ScanBarcode className="h-4 w-4 shrink-0" />,
+  newSalesInvoiceCustom: <FileTextIcon className="h-4 w-4 shrink-0" />,
   salesInvoices: <FileTextIcon className="h-4 w-4 shrink-0" />,
   salesReturns: <Undo2Icon className="h-4 w-4 shrink-0" />,
-  taxInvoices: <BadgePercentIcon className="h-4 w-4 shrink-0" />,
   salesQuotations: <FileTextIcon className="h-4 w-4 shrink-0" />,
+  salesReservations: <ClipboardListIcon className="h-4 w-4 shrink-0" />,
+  salesPos: <StoreIcon className="h-4 w-4 shrink-0" />,
+  salesTaxInvoices: <BadgePercentIcon className="h-4 w-4 shrink-0" />,
+  reportsHub: <ChartColumn className="h-4 w-4 shrink-0" />,
+  salesReports: <BarChart3Icon className="h-4 w-4 shrink-0" />,
+  taxInvoices: <BadgePercentIcon className="h-4 w-4 shrink-0" />,
   customerReservations: <ClipboardListIcon className="h-4 w-4 shrink-0" />,
   sellerPerformance: <BarChart3Icon className="h-4 w-4 shrink-0" />,
   purchasesWorkspace: <TruckIcon className="h-4 w-4 shrink-0" />,
@@ -181,6 +197,7 @@ const SUB_ICONS: Record<string, React.ReactNode> = {
   pmAddition: <ArrowDownToLine className="h-4 w-4 shrink-0" />,
   pmDestruction: <MinusCircleIcon className="h-4 w-4 shrink-0" />,
   pmPriceMod: <PriceTagIcon className="h-4 w-4 shrink-0" />,
+  pmOffers: <BadgePercentIcon className="h-4 w-4 shrink-0" />,
   pmInventoryCheck: <ClipboardCheckIcon className="h-4 w-4 shrink-0" />,
   pmBarcode: <PrinterIcon className="h-4 w-4 shrink-0" />,
   pmReports: <BarChart3Icon className="h-4 w-4 shrink-0" />,
@@ -204,6 +221,12 @@ const SUB_ICONS: Record<string, React.ReactNode> = {
   eWallets: <Smartphone className="h-4 w-4 shrink-0" />,
   bankingStatements: <FileSpreadsheet className="h-4 w-4 shrink-0" />,
   paymentMethodsDashboard: <CreditCard className="h-4 w-4 shrink-0" />,
+  accountCategories: <TagsIcon className="h-4 w-4 shrink-0" />,
+  bankAccountsCategory: <LandmarkIcon className="h-4 w-4 shrink-0" />,
+  visaMachinesCategory: <CreditCard className="h-4 w-4 shrink-0" />,
+  salesPaymentMethods: <Smartphone className="h-4 w-4 shrink-0" />,
+  expenseTypesCategory: <TagsIcon className="h-4 w-4 shrink-0" />,
+  accountExpenses: <BanknoteIcon className="h-4 w-4 shrink-0" />,
   chartOfAccounts: <GitBranch className="h-4 w-4 shrink-0" />,
   currencies: <Coins className="h-4 w-4 shrink-0" />,
   assetDepreciation: <Building2 className="h-4 w-4 shrink-0" />,
@@ -212,36 +235,61 @@ const SUB_ICONS: Record<string, React.ReactNode> = {
   balanceSheet: <PieChart className="h-4 w-4 shrink-0" />,
   incomeStatement: <TrendingUp className="h-4 w-4 shrink-0" />,
   generalLedger: <BookMarked className="h-4 w-4 shrink-0" />,
+  accountChequeDisbursements: <FileTextIcon className="h-4 w-4 shrink-0" />,
+  shiftManagement: <ClockIcon className="h-4 w-4 shrink-0" />,
+  accountReports: <FileSpreadsheet className="h-4 w-4 shrink-0" />,
+  customerCategories: <CustomerTagsIcon className="h-4 w-4 shrink-0" />,
+  customerDataIndividual: <UserCircleIcon className="h-4 w-4 shrink-0" />,
+  customerPaymentSystems: <BanknoteIcon className="h-4 w-4 shrink-0" />,
+  customerInstallments: <BanknoteIcon className="h-4 w-4 shrink-0" />,
+  customerDataCorporate: <Building2Icon className="h-4 w-4 shrink-0" />,
+  customerPayments: <Building2Icon className="h-4 w-4 shrink-0" />,
+  customerInventory: <ClipboardListIcon className="h-4 w-4 shrink-0" />,
+  customerReports: <FileSpreadsheet className="h-4 w-4 shrink-0" />,
   customerDashboard: <LayoutDashboardIcon className="h-4 w-4 shrink-0" />,
   customerTypes: <CustomerTagsIcon className="h-4 w-4 shrink-0" />,
   customerGroups: <UsersIcon className="h-4 w-4 shrink-0" />,
   customersList: <UserCircleIcon className="h-4 w-4 shrink-0" />,
   customerAccounts: <FileSpreadsheet className="h-4 w-4 shrink-0" />,
   customerArrears: <ShieldAlert className="h-4 w-4 shrink-0" />,
-  customerInstallments: <BanknoteIcon className="h-4 w-4 shrink-0" />,
   installmentCollection: <BanknoteIcon className="h-4 w-4 shrink-0" />,
   installmentFollowUp: <ClipboardCheckIcon className="h-4 w-4 shrink-0" />,
   customerConsignment: <PackageIcon className="h-4 w-4 shrink-0" />,
   customerStockCount: <ClipboardListIcon className="h-4 w-4 shrink-0" />,
   hrSections: <LayersIcon className="h-4 w-4 shrink-0" />,
   workShifts: <ClockIcon className="h-4 w-4 shrink-0" />,
+  disbursals: <WalletIcon className="h-4 w-4 shrink-0" />,
+  voucherSalary: <WalletIcon className="h-4 w-4 shrink-0" />,
+  voucherSupplierPayments: <TruckIcon className="h-4 w-4 shrink-0" />,
+  chequeDisbursements: <FileTextIcon className="h-4 w-4 shrink-0" />,
+  voucherCheques: <FileTextIcon className="h-4 w-4 shrink-0" />,
+  voucherExpenses: <BanknoteIcon className="h-4 w-4 shrink-0" />,
+  ownerWithdrawals: <ArrowUpFromLine className="h-4 w-4 shrink-0" />,
+  ownerDeposits: <ArrowDownToLine className="h-4 w-4 shrink-0" />,
+  bankDeposits: <LandmarkIcon className="h-4 w-4 shrink-0" />,
+  voucherInstallments: <UserCircleIcon className="h-4 w-4 shrink-0" />,
+  voucherCustomerPayments: <Building2Icon className="h-4 w-4 shrink-0" />,
 }
 
+/** Icons match AI Studio sidebar DOM (lucide class names from live scrape). */
 const GROUP_ICONS: Record<string, React.ReactNode> = {
   employees: <UsersIcon />,
-  sales: <StoreIcon />,
-  suppliers: <TruckIcon />,
-  purchases: <ShoppingBagIcon />,
-  purchaseSuppliers: <TruckIcon />,
+  sales: <ShoppingCart />,
+  suppliers: <Building2 />,
+  purchases: <FileTextIcon />,
+  purchaseSuppliers: <Building2 />,
   productManagement: <PackageIcon />,
   pmProductsGroup: <PackageIcon />,
   management: <PackageIcon />,
   pos: <StoreIcon />,
   expenses: <WalletIcon />,
   banking: <LandmarkIcon />,
-  accountingCore: <LandmarkIcon />,
+  accounting: <WalletIcon />,
+  accountingCore: <WalletIcon />,
   financialReports: <FileTextIcon />,
-  customers: <UserCircleIcon />,
+  customers: <UserPlusIcon />,
+  vouchers: <Receipt />,
+  reports: <ChartColumn />,
 }
 
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
@@ -252,24 +300,9 @@ interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
   onProfile?: () => void
 }
 
-function branchToTeam(branch: BranchSummary, planLabel: string, fallbackIcon: React.ReactNode) {
-  const name = entityName(branch)
-  return {
-    id: branch.id,
-    name,
-    plan: planLabel,
-    imageUrl: branch.image_url,
-    logo: branch.image_url ? (
-      <img src={branch.image_url} alt={name} className="size-full object-cover rounded-md" />
-    ) : (
-      fallbackIcon
-    ),
-  }
-}
-
 export function AppSidebar({ activeTab, onTabChange, side, user: userProp, onLogout, onProfile, ...props }: AppSidebarProps) {
   const { t, dir, isRtl } = useLanguage()
-  const { tenant, user: authUser, branches, activeBranchId, setActiveBranchId, canSwitchAllBranches } = useAuth()
+  const { tenant, user: authUser } = useAuth()
   const { isMobile, setOpenMobile } = useSidebar()
   const [openSection, setOpenSection] = React.useState<string | null>(null)
 
@@ -284,47 +317,31 @@ export function AppSidebar({ activeTab, onTabChange, side, user: userProp, onLog
   React.useEffect(() => {
     if (activeTab && isProductModuleRoute(activeTab)) {
       setOpenSection('pmProductsGroup')
+    } else if (activeTab && isSuppliersCanvasRoute(activeTab)) {
+      setOpenSection('suppliers')
     } else if (activeTab && isPurchasesCanvasRoute(activeTab)) {
       setOpenSection('purchases')
     } else if (activeTab && isEmployeesCanvasRoute(activeTab)) {
       setOpenSection('employees')
+    } else if (activeTab && isCustomersCanvasRoute(activeTab)) {
+      setOpenSection('customers')
+    } else if (activeTab && isSalesCanvasRoute(activeTab)) {
+      setOpenSection('sales')
+    } else if (activeTab && isVouchersCanvasRoute(activeTab)) {
+      setOpenSection('vouchers')
+    } else if (activeTab && isAccountsCanvasRoute(activeTab)) {
+      setOpenSection('accounting')
+    } else if (activeTab && isReportsCanvasRoute(activeTab)) {
+      setOpenSection('reports')
+    } else if (
+      activeTab &&
+      REPORTS_NAV[0].items.some((sub) => sub.tab === activeTab)
+    ) {
+      setOpenSection('reports')
     }
   }, [activeTab])
-  const [branchTeams, setBranchTeams] = React.useState<
-    { id: string; name: string; logo: React.ReactNode; plan: string; imageUrl?: string | null }[]
-  >([])
+
   const sidebarSide = side ?? (isRtl ? 'right' : 'left')
-
-  const planLabel = tenant?.name ?? t('teams.plan')
-  const fallbackIcons = [
-    <GalleryVerticalEndIcon key="a" />,
-    <AudioLinesIcon key="b" />,
-    <TerminalIcon key="c" />,
-  ]
-
-  React.useEffect(() => {
-    if (branches.length === 0) {
-      setBranchTeams([])
-      return
-    }
-    setBranchTeams(
-      branches.map((b, i) =>
-        branchToTeam(b, planLabel, fallbackIcons[i % fallbackIcons.length]),
-      ),
-    )
-  }, [branches, planLabel])
-
-  const teams =
-    branchTeams.length > 0
-      ? branchTeams
-      : [
-          {
-            id: 'default',
-            name: tenant?.name ?? t('teams.downtown'),
-            logo: <GalleryVerticalEndIcon />,
-            plan: planLabel,
-          },
-        ]
 
   const user = {
     name: userProp?.name ?? authUser?.username ?? authUser?.full_name ?? "User",
@@ -332,22 +349,33 @@ export function AppSidebar({ activeTab, onTabChange, side, user: userProp, onLog
     avatar: userProp?.avatar ?? authUser?.avatar_url ?? "",
   }
 
-  const analytics = ANALYTICS_NAV.filter((item) => canViewPage(authUser, item.tab)).map(
+  const analytics = ANALYTICS_NAV
+    .filter((item) => item.id === 'dashboard' || item.id === 'home' || canViewPage(authUser, item.tab))
+    .map((item) => ({
+      id: item.id,
+      name: t(`nav.${item.id}`),
+      tab: item.tab,
+      icon: item.id === 'dashboard' ? <LayoutGrid /> : <House />,
+      isActive: item.tab === activeTab,
+    }))
+
+  const settingsItems = SETTINGS_NAV.filter((item) => canViewPage(authUser, item.tab)).map(
     (item) => ({
       id: item.id,
       name: t(`nav.${item.id}`),
       tab: item.tab,
-      icon:
-        item.id === 'dashboard' ? (
-          <LayoutDashboardIcon />
-        ) : item.id === 'settings' ? (
-          <Settings2 />
-        ) : (
-          <HomeIcon />
-        ),
-      isActive: item.tab === activeTab,
+      icon: <Settings />,
+      isActive: item.tab === activeTab || activeTab === 'interface-settings',
     }),
   )
+
+  const helpItems = HELP_NAV.map((item) => ({
+    id: item.id,
+    name: t(`nav.${item.id}`),
+    tab: item.tab,
+    icon: <CircleHelp />,
+    isActive: false,
+  }))
 
   const buildNavItems = (groups: typeof HR_NAV) =>
     groups
@@ -359,118 +387,99 @@ export function AppSidebar({ activeTab, onTabChange, side, user: userProp, onLog
           group.items.some((sub) => sub.tab === activeTab) ||
           (group.id === 'pmProductsGroup' && !!activeTab && isProductModuleRoute(activeTab)),
         items: group.items
-          .filter((sub) => canViewPage(authUser, sub.tab))
+          .filter((sub) => sub.sectionHeader || canViewPage(authUser, sub.tab))
           .map((sub) => ({
             id: sub.id,
             title: t(`nav.${sub.id}`),
             tab: sub.tab,
             icon: SUB_ICONS[sub.id],
-            isActive: sub.tab === activeTab,
+            isActive: !sub.sectionHeader && sub.tab === activeTab,
+            sectionHeader: !!sub.sectionHeader,
           })),
       }))
-      .filter((g) => g.items.length > 0)
+      .filter((g) => g.items.some((sub) => !sub.sectionHeader))
 
-  const navMain = tenantHasModule(tenant, 'hr') ? buildNavItems(HR_NAV) : []
-  const erpNav = tenantHasModule(tenant, 'purchases') ? buildNavItems(ERP_NAV) : []
+  const employeesNav = tenantHasModule(tenant, 'hr') ? buildNavItems(HR_NAV) : []
   const managementNav = buildNavItems(MANAGEMENT_SECTION_NAV).map((group) =>
     group.id === 'pmProductsGroup'
       ? { ...group, title: t('nav.productManagement') }
       : group,
   )
-  const posNav = tenantHasModule(tenant, 'pos') ? buildNavItems(POS_NAV) : []
+  const erpNav = tenantHasModule(tenant, 'purchases') ? buildNavItems(ERP_NAV) : []
+  const suppliersNav = erpNav.filter((g) => g.id === 'suppliers')
+  const purchasesNav = erpNav.filter((g) => g.id === 'purchases')
+  const salesNav = erpNav.filter((g) => g.id === 'sales')
   const crmNav = tenantHasCrm(tenant) ? buildNavItems(CRM_NAV) : []
   const accountingNav = tenantHasModule(tenant, 'accounting')
     ? buildNavItems(ACCOUNTING_NAV)
     : []
+  const vouchersNav = tenantHasModule(tenant, 'accounting')
+    ? buildNavItems(VOUCHERS_NAV)
+    : []
+  const reportsNav = buildNavItems(REPORTS_NAV)
+
+  const renderGroup = (items: ReturnType<typeof buildNavItems>) =>
+    items.length > 0 ? (
+      <NavMain
+        items={items}
+        hideLabel
+        openSection={openSection}
+        onOpenChange={setOpenSection}
+        onItemClick={handleTabChange}
+      />
+    ) : null
 
   return (
     <Sidebar
       collapsible="icon"
       side={sidebarSide}
       dir={dir}
-      className="border-none"
+      className="app-sidebar-aistudio border-none"
       {...props}
     >
-      <SidebarHeader className="app-sidebar-brand-header app-sidebar-top-dock border-b border-white/10">
+      <SidebarHeader className="app-sidebar-brand-header app-sidebar-top-dock">
         <div className="app-sidebar-brand">
-          <span className="app-sidebar-brand-mark" aria-hidden>
-            M
-          </span>
+          <img
+            className="app-sidebar-brand-mark"
+            src="/kipu-mark.png"
+            alt="Kipu"
+            width={36}
+            height={36}
+            decoding="async"
+            draggable={false}
+          />
           <div className="app-sidebar-brand-copy">
-            <strong>Ma7alyErp</strong>
-            <span>The power of simplicity</span>
+            <img
+              className="app-sidebar-brand-logo"
+              src="/kipu-logo-640.png"
+              alt="Kipu Retail ERP · Business OS"
+              width={176}
+              height={34}
+              decoding="async"
+              draggable={false}
+            />
           </div>
         </div>
-        <TeamSwitcher
-          teams={teams}
-          activeTeamId={activeBranchId}
-          onTeamChange={(id) => setActiveBranchId(id)}
-          showAllBranches={canSwitchAllBranches}
-          onAllBranches={() => setActiveBranchId(null)}
-        />
       </SidebarHeader>
-      <SidebarContent>
-        <NavAnalytics
-          analytics={analytics}
-          onItemClick={handleTabChange}
-        />
-        {navMain.length > 0 && (
-          <NavMain
-            items={navMain}
-            label={t('nav.hr')}
-            openSection={openSection}
-            onOpenChange={setOpenSection}
-            onItemClick={handleTabChange}
-          />
-        )}
-        {erpNav.length > 0 && (
-          <NavMain
-            items={erpNav}
-            label={t('nav.erp')}
-            openSection={openSection}
-            onOpenChange={setOpenSection}
-            onItemClick={handleTabChange}
-          />
-        )}
-        {managementNav.length > 0 && (
-          <NavMain
-            items={managementNav}
-            label={t('nav.productManagement')}
-            hideLabel
-            openSection={openSection}
-            onOpenChange={setOpenSection}
-            onItemClick={handleTabChange}
-          />
-        )}
-        {posNav.length > 0 && (
-          <NavMain
-            items={posNav}
-            label={t('nav.pos')}
-            openSection={openSection}
-            onOpenChange={setOpenSection}
-            onItemClick={handleTabChange}
-          />
-        )}
-        {crmNav.length > 0 && (
-          <NavMain
-            items={crmNav}
-            label={t('nav.crm')}
-            openSection={openSection}
-            onOpenChange={setOpenSection}
-            onItemClick={handleTabChange}
-          />
-        )}
-        {accountingNav.length > 0 && (
-          <NavMain
-            items={accountingNav}
-            label={t('nav.accounting')}
-            openSection={openSection}
-            onOpenChange={setOpenSection}
-            onItemClick={handleTabChange}
-          />
-        )}
+      <SidebarContent className="app-sidebar-flat-nav sidebar-scrollbar">
+        <div className="app-sidebar-main-stack">
+          <NavAnalytics analytics={analytics} onItemClick={handleTabChange} />
+          {renderGroup(employeesNav)}
+          {renderGroup(managementNav)}
+          {renderGroup(suppliersNav)}
+          {renderGroup(purchasesNav)}
+          {renderGroup(crmNav)}
+          {renderGroup(salesNav)}
+          {renderGroup(vouchersNav)}
+          {renderGroup(accountingNav)}
+          {renderGroup(reportsNav)}
+        </div>
+        <div className="app-sidebar-bottom-stack">
+          <NavAnalytics analytics={helpItems} onItemClick={handleTabChange} />
+          <NavAnalytics analytics={settingsItems} onItemClick={handleTabChange} />
+        </div>
       </SidebarContent>
-      <SidebarFooter className="border-t border-white/5 gap-2">
+      <SidebarFooter className="app-sidebar-footer-dock">
         <NavUser user={user} onLogout={onLogout} onProfile={onProfile} />
       </SidebarFooter>
       <SidebarRail />

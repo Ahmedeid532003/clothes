@@ -13,9 +13,12 @@ import { AccountFrozenModalHost } from '@/components/auth/AccountFrozenModal';
 import { PremiumToastHost } from '@/components/ui/premium-toast';
 import { initAccentFromStorage } from '@/lib/theme/accent';
 import { initFontScaleFromStorage } from '@/lib/theme/fontScale';
+import { initPwaInstallCapture, registerServiceWorker } from '@/lib/pwa/install';
 
 initAccentFromStorage();
 initFontScaleFromStorage();
+initPwaInstallCapture();
+void registerServiceWorker();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

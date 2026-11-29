@@ -5,12 +5,81 @@ import {
   HelpCircle, ChevronRight, Calculator, CalendarDays, RefreshCw, Star, 
   AlertCircle, Briefcase, Layers, UserPlus, FileText, FileBarChart2, ArrowUpRight, X, Receipt,
   Eye, Settings, Settings2, GripVertical, Printer, Copy, Download, MessageCircle, Filter, Search, ChevronLeft, Gift, Building2, ChevronDown, ChevronUp, LayoutGrid, List,
-  ArrowLeft, ArrowRight, Maximize2, Minimize2
+  ArrowLeft, ArrowRight, Maximize2, Minimize2, Lock
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { ApprovedPayrolls } from './payroll/ApprovedPayrolls';
 import { ExportDataButton } from './ui/ExportDataButton';
+import { StaffLeavesPanel } from './leaves/StaffLeavesPanel';
+import { StaffDirectoryPanel } from './directory/StaffDirectoryPanel';
+import { EmployeeRegistrationModal } from './directory/EmployeeRegistrationModal';
+import { SearchableSelect } from './ui/SearchableSelect';
+import { StaffReportsTab } from './StaffReportsTab';
+
+const ATTENDANCE_BRANCHES = [
+  { id: 'b1', nameAr: 'الفرع الرئيسي', nameEn: 'Main Headquarters Branch' },
+  { id: 'b2', nameAr: 'فرع الإسكندرية', nameEn: 'Alexandria Branch' },
+  { id: 'b3', nameAr: 'فرع الجيزة', nameEn: 'Giza Branch' },
+  { id: 'b4', nameAr: 'فرع المنصورة', nameEn: 'Mansoura Branch' },
+  { id: 'mamar', nameAr: 'فرع الممر', nameEn: 'Al-Mamar Branch' },
+  { id: 'theater', nameAr: 'فرع المسرح الروماني', nameEn: 'Roman Theater Branch' },
+  { id: 'zaghloul', nameAr: 'فرع سعد زغلول', nameEn: 'Saad Zaghloul Branch' },
+];
+
+function parseAttendanceTimeToMinutes(raw: string | undefined): number | null {
+  if (!raw || raw === '--') return null;
+  const m = String(raw).trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  const min = parseInt(m[2], 10);
+  const ampm = m[3].toUpperCase();
+  if (ampm === 'PM' && h !== 12) h += 12;
+  if (ampm === 'AM' && h === 12) h = 0;
+  return h * 60 + min;
+}
+
+function formatAttendanceTotalTime(log: {
+  timeIn1?: string; timeOut1?: string;
+  timeIn2?: string; timeOut2?: string;
+  timeIn3?: string; timeOut3?: string;
+  totalTimeLabel?: string;
+}, isAr: boolean): string {
+  if (log.totalTimeLabel) return log.totalTimeLabel;
+  const pairs: Array<[string | undefined, string | undefined]> = [
+    [log.timeIn1, log.timeOut1],
+    [log.timeIn2, log.timeOut2],
+    [log.timeIn3, log.timeOut3],
+  ];
+  let total = 0;
+  let hasAny = false;
+  for (const [tin, tout] of pairs) {
+    const a = parseAttendanceTimeToMinutes(tin);
+    const b = parseAttendanceTimeToMinutes(tout);
+    if (a == null || b == null) continue;
+    let diff = b - a;
+    if (diff < 0) diff += 24 * 60;
+    total += diff;
+    hasAny = true;
+  }
+  if (!hasAny) return isAr ? '—' : '—';
+  const hours = Math.floor(total / 60);
+  const mins = total % 60;
+  if (isAr) {
+    if (hours > 0 && mins > 0) return `${hours} س ${mins} د`;
+    if (hours > 0) return `${hours} س`;
+    return `${mins} د`;
+  }
+  if (hours > 0 && mins > 0) return `${hours}h ${mins}m`;
+  if (hours > 0) return `${hours}h`;
+  return `${mins}m`;
+}
+
+function resolveAttendanceBranchLabel(branchId: string | undefined, isAr: boolean): string {
+  const found = ATTENDANCE_BRANCHES.find(b => b.id === branchId);
+  if (found) return isAr ? found.nameAr : found.nameEn;
+  return isAr ? 'الفرع الرئيسي' : 'Main Headquarters Branch';
+}
 
 interface EmployeeAllowance {
   id: string;
@@ -22,6 +91,7 @@ interface EmployeeAllowance {
 interface EmployeeExt {
   id: string;
   name: string;
+  nameEn?: string;
   nameAr: string;
   role: string;
   roleAr: string;
@@ -34,6 +104,8 @@ interface EmployeeExt {
   bonusValue: number;
   deductValue: number;
   clockStatus: 'Checked-In' | 'Absent';
+  status?: string;
+  branchId?: string;
   shiftId?: string;
   allowances?: EmployeeAllowance[];
 
@@ -79,6 +151,28 @@ interface EmployeeExt {
   permissionGroup?: string;
   hasSubSafe?: boolean;
   customPermissions?: Record<string, { view: boolean; add: boolean; edit: boolean; export: boolean; delete: boolean }>;
+
+  // Studio add-employee extras
+  hiringSalary?: number;
+  fixedAllowances?: EmployeeAllowance[];
+  fixedDeductions?: EmployeeAllowance[];
+  assignedBranches?: string[];
+  address?: string;
+  idType?: string;
+  idNumber?: string;
+  notes?: string;
+  documents?: Array<{ id: string; name: string; url: string; date?: string; size?: string }>;
+  insTotalDue?: number;
+  insEmpAmount?: number;
+  insCompAmount?: number;
+}
+
+interface ShiftOtSettings {
+  mode: 'monthly_hours' | 'custom';
+  lateValue: number;
+  otValue: number;
+  lateAfterMinutes: number;
+  otAfterMinutes: number;
 }
 
 interface ShiftPreset {
@@ -88,7 +182,16 @@ interface ShiftPreset {
   periodsCount: number; // 1, 2, or 3
   daysLocked: Record<string, boolean>; // e.g., { sun: false, mon: false, ... }
   hours: Record<string, { p1In: string, p1Out: string, p2In: string, p2Out: string, p3In: string, p3Out: string }>;
+  otSettings?: ShiftOtSettings;
 }
+
+const DEFAULT_SHIFT_OT: ShiftOtSettings = {
+  mode: 'monthly_hours',
+  lateValue: 1,
+  otValue: 1.5,
+  lateAfterMinutes: 15,
+  otAfterMinutes: 30,
+};
 
 interface Department {
   id: string;
@@ -126,14 +229,14 @@ export const EmployeesTab: React.FC<{
 }> = ({ lang, activeSubTab, setActiveSubTab }) => {
   // Navigation groupings
   const hrMenus = [
-    { id: 'org', labelEn: 'Org Hierarchy', labelAr: 'الهيكل الوظيفي', icon: Layers, descEn: 'Depts, Sections, Titles & Groups', descAr: 'الإدارات، الأقسام، المسميات والمجموعات' },
-    { id: 'shifts', labelEn: 'Shifts & Hours', labelAr: 'إدارة الورديات', icon: Clock, descEn: 'Multi-period Weekly Rosters & Days Off', descAr: 'تصميم فترات الدوام وتخصيص الإجازات الأسبوعية' },
-    { id: 'directory', labelEn: 'Staff Profiles', labelAr: 'بيانات الموظفين', icon: UserPlus, descEn: 'Active Employee Registry & Salaries', descAr: 'ملفات طاقم العمل وتفاصيل الرواتب الأساسية' },
-    { id: 'attendance', labelEn: 'Attendance & Imports', labelAr: 'الحضور والبصمه', icon: ClipboardList, descEn: 'Biometric imports & Manual logs', descAr: 'تسجيل الحضور يدوي أو رفع ملفات جهاز البصمة' },
+    { id: 'org', labelEn: 'Organizational Structure', labelAr: 'الهيكل الوظيفي', icon: Layers, descEn: 'Depts, Sections, Titles & Groups', descAr: 'الإدارات، الأقسام، المسميات والمجموعات' },
+    { id: 'shifts', labelEn: 'Shifts & Timings', labelAr: 'إدارة الورديات', icon: Clock, descEn: 'Multi-period Weekly Rosters & Days Off', descAr: 'تصميم فترات الدوام وتخصيص الإجازات الأسبوعية' },
+    { id: 'directory', labelEn: 'Staff Profiles Directory', labelAr: 'بيانات الموظفين', icon: UserPlus, descEn: 'Active Employee Registry & Salaries', descAr: 'ملفات طاقم العمل وتفاصيل الرواتب الأساسية' },
+    { id: 'attendance', labelEn: 'Attendance & Biometrics', labelAr: 'الحضور والبصمه', icon: ClipboardList, descEn: 'Biometric imports & Manual logs', descAr: 'تسجيل الحضور يدوي أو رفع ملفات جهاز البصمة' },
+    { id: 'leaves', labelEn: 'Staff Leaves & Permissions', labelAr: 'تسجيل اجازات الموظفين', icon: CalendarDays, descEn: 'Register leaves, early departure & late arrival permits', descAr: 'اداره وتسجيل اجازات واذونات الانصراف او الحضور المتأخر للموظفين' },
     { id: 'bonus', labelEn: 'Rewards Registration', labelAr: 'تسجيل مكافأت', icon: Gift, descEn: 'Register employee bonuses and rewards', descAr: 'تسجيل وإثبات حوافز ومكافآت الموظفين' },
     { id: 'deduct', labelEn: 'Deductions Registration', labelAr: 'تسجيل خصومات', icon: AlertCircle, descEn: 'Register employee administrative deductions', descAr: 'تسجيل وإثبات خصومات الموظفين وجزاءاتهم' },
-    { id: 'commissions', labelEn: 'Employee Commissions', labelAr: 'عمولات الموظفين', icon: BadgePercent, descEn: 'Sales commission percentage registry and report', descAr: 'سجل وأرصدة عمولات الموظفين ونسب المبيعات الفردية' },
-    { id: 'payroll', labelEn: 'Payroll & Advances', labelAr: 'كشوف الرواتب', icon: Wallet, descEn: 'Instalments ledger, Salaries slips & Orders', descAr: 'أقساط السلف، كشوفات المرتبات وتصنيفات الدفع' },
+    { id: 'payroll', labelEn: 'Payroll Sheets & Loans', labelAr: 'كشوف الرواتب', icon: Wallet, descEn: 'Instalments ledger, Salaries slips & Orders', descAr: 'أقساط السلف، كشوفات المرتبات وتصنيفات الدفع' },
     { id: 'disbursals', labelEn: 'Salary Disbursals', labelAr: 'اذون صرف الرواتب', icon: Receipt, descEn: 'Salary disbursement orders & payment vouchers', descAr: 'إصدار وإثبات أذونات صرف رواتب وسلف الموظفين' },
     { id: 'reports', labelEn: 'Staff Reports', labelAr: 'تقارير الموظفين', icon: FileBarChart2, descEn: 'Staff statistics and analytical reports', descAr: 'التقارير والإحصائيات والتحليلات لملفات وحضور الموظفين' },
   ];
@@ -142,7 +245,8 @@ export const EmployeesTab: React.FC<{
   const [maximizedBox, setMaximizedBox] = useState<string | null>(null);
   const [catSearchOpen, setCatSearchOpen] = useState<Record<string, boolean>>({});
   const [catDataCollapsed, setCatDataCollapsed] = useState<Record<string, boolean>>({});
-  const [activeReport, setActiveReport] = useState<'profile' | 'commission' | 'attendance' | 'bonus_deduct' | 'disbursals' | null>(null);
+  const [activeReport, setActiveReport] = useState<'detailed_sales' | 'commission' | 'profile' | 'attendance_review' | 'payroll' | 'bonus_deduct' | 'attendance' | 'disbursals' | null>(null);
+  const [reportsInitialReport, setReportsInitialReport] = useState<'detailed_sales' | 'commission' | 'profile' | 'attendance_review' | 'payroll' | 'bonus_deduct' | 'attendance' | 'disbursals' | null>(null);
 
   const handleCatMaximize = (key: string) => {
     if (maximizedBox === key) {
@@ -163,10 +267,16 @@ export const EmployeesTab: React.FC<{
   const catCircleBtnOutline = `${catCircleBtn} bg-white text-orange-500 hover:bg-orange-50`;
 
   React.useEffect(() => {
-    if (activeSubTab && ['org', 'directory', 'shifts', 'attendance', 'bonus', 'deduct', 'commissions', 'payroll', 'disbursals', 'reports'].includes(activeSubTab)) {
+    if (activeSubTab && ['org', 'directory', 'shifts', 'attendance', 'leaves', 'bonus', 'deduct', 'payroll', 'disbursals', 'reports', 'commissions'].includes(activeSubTab)) {
+      if (activeSubTab === 'commissions') {
+        // Studio: commissions live under تقارير الموظفين
+        setActiveMenu('reports');
+        setReportsInitialReport('commission');
+        return;
+      }
       setActiveMenu(activeSubTab);
       if (activeSubTab === 'reports') {
-        setActiveReport(null);
+        setReportsInitialReport(null);
       }
     }
   }, [activeSubTab]);
@@ -177,7 +287,7 @@ export const EmployeesTab: React.FC<{
       setActiveSubTab(id);
     }
     if (id === 'reports') {
-      setActiveReport(null);
+      setReportsInitialReport(null);
     }
   };
 
@@ -212,6 +322,9 @@ export const EmployeesTab: React.FC<{
   const [searchEmpGroup, setSearchEmpGroup] = useState('');
   const [searchFinItem, setSearchFinItem] = useState('');
   const [searchHoliday, setSearchHoliday] = useState('');
+  const [searchFixedDeduct, setSearchFixedDeduct] = useState('');
+  const [searchPermit, setSearchPermit] = useState('');
+  const [searchIdentity, setSearchIdentity] = useState('');
 
   // 2. Staff Profiles State with detailed mock values to populate the professional profile tabs
   const [staff, setStaff] = useState<EmployeeExt[]>([
@@ -1316,6 +1429,7 @@ export const EmployeesTab: React.FC<{
   const [manualAttendanceType, setManualAttendanceType] = useState<'in' | 'out'>('in');
   const [manualAttendanceEmpId, setManualAttendanceEmpId] = useState('');
   const [manualAttendanceTime, setManualAttendanceTime] = useState('09:00');
+  const [manualAttendanceBranch, setManualAttendanceBranch] = useState<string>('b1');
 
   // Column visibility for interactive table & Kanban boards (Choose Columns)
   const [columnSettingsOpen, setColumnSettingsOpen] = useState(false);
@@ -1341,6 +1455,9 @@ export const EmployeesTab: React.FC<{
   });
 
   const [tempAttendanceVisibleColumns, setTempAttendanceVisibleColumns] = useState<Record<string, boolean>>({
+    user: true,
+    branch: true,
+    totalTime: true,
     period1: true,
     period2: true,
     period3: true,
@@ -1348,6 +1465,9 @@ export const EmployeesTab: React.FC<{
     actions: true,
   });
   const [attendanceVisibleColumns, setAttendanceVisibleColumns] = useState<Record<string, boolean>>({
+    user: true,
+    branch: true,
+    totalTime: true,
     period1: true,
     period2: true,
     period3: true,
@@ -1712,115 +1832,11 @@ export const EmployeesTab: React.FC<{
 
   const openAddEmployeeModal = () => {
     setEditingEmpId(null);
-    setActiveEditTab('job');
-    setEmpFormNameEn('');
-    setEmpFormNameAr('');
-    setEmpFormEmail('');
-    setEmpFormRoleEn('');
-    setEmpFormRoleAr('');
-    setEmpFormDept('D1');
-    setEmpFormSect('S1');
-    setEmpFormGroup('G1');
-    setEmpFormSalary(6000);
-    setEmpFormAllowance(200);
-    setEmpFormAllowances([]);
-    setNewAlwTypeAr('');
-    setNewAlwTypeEn('');
-    setNewAlwAmount(0);
-    setEmpFormShift('SFT1');
-    setEmpFormHireDate('2026-05-21');
-    setEmpFormManagerEn('Hazem Soliman');
-    setEmpFormManagerAr('حازم سليمان');
-    setEmpFormGrade('03 — أمين مخزن');
-    setEmpFormCostCenterEn('002 — Storage Desk');
-    setEmpFormCostCenterAr('002 — إدارة المخازن');
-    setEmpFormWorkType('Full-Time');
-    setEmpFormBankNameEn('');
-    setEmpFormBankNameAr('');
-    setEmpFormBankHolderEn('');
-    setEmpFormBankHolderAr('');
-    setEmpFormBankAccountNum('');
-    setEmpFormBankIban('');
-    setEmpFormBankSwift('');
-    setEmpFormBankBranchEn('');
-    setEmpFormBankBranchAr('');
-    setEmpFormCommType('None');
-    setEmpFormCommRate(0);
-    setEmpFormCommAmount(0);
-    setEmpFormCommMinSales(0);
-    setEmpFormCommStartDate('');
-    setEmpFormCommEndDate('');
-    setEmpFormInsNumber('');
-    setEmpFormInsSubDate('');
-    setEmpFormInsWage(0);
-    setEmpFormInsRateEmp(11);
-    setEmpFormInsRateComp(18.75);
-
-    // Reset system usage fields
-    setEmpFormIsSystemUser(false);
-    setEmpFormUsername('');
-    setEmpFormPassword('');
-    setEmpFormPermGroup('Admin');
-    setEmpFormIsCashierOrRep(false);
-    setEmpFormCustomPermissions(getDefaultPermissions('Admin'));
-
     setIsEmpModalOpen(true);
   };
 
   const openEditEmployeeModal = (emp: EmployeeExt) => {
     setEditingEmpId(emp.id);
-    setActiveEditTab('job');
-    setEmpFormNameEn(emp.name);
-    setEmpFormNameAr(emp.nameAr);
-    setEmpFormEmail(emp.email);
-    setEmpFormRoleEn(emp.role);
-    setEmpFormRoleAr(emp.roleAr);
-    setEmpFormDept(emp.departmentId);
-    setEmpFormSect(emp.sectionId);
-    setEmpFormGroup(emp.groupId);
-    setEmpFormSalary(emp.baseSalary);
-    setEmpFormAllowance(emp.allowanceValue || 200);
-    setEmpFormAllowances(emp.allowances || (emp.allowanceValue ? [{ id: 'al_init', nameAr: 'بدل انتقال ومواصلات ومبيت خارجي', nameEn: 'Transit & accommodation allowances', amount: emp.allowanceValue }] : []));
-    setNewAlwTypeAr('');
-    setNewAlwTypeEn('');
-    setNewAlwAmount(0);
-    setEmpFormShift(emp.shiftId || 'SFT1');
-    setEmpFormHireDate(emp.hireDate || '2026-05-21');
-    setEmpFormManagerEn(emp.managerEn || 'Hazem Soliman');
-    setEmpFormManagerAr(emp.managerAr || 'حازم سليمان');
-    setEmpFormGrade(emp.grade || '03 — أمين مخزن');
-    setEmpFormCostCenterEn(emp.costCenterEn || '002 — Storage Desk');
-    setEmpFormCostCenterAr(emp.costCenterAr || '002 — إدارة المخازن');
-    setEmpFormWorkType(emp.workType || 'Full-Time');
-    setEmpFormBankNameEn(emp.bankNameEn || '');
-    setEmpFormBankNameAr(emp.bankNameAr || '');
-    setEmpFormBankHolderEn(emp.bankHolderEn || '');
-    setEmpFormBankHolderAr(emp.bankHolderAr || '');
-    setEmpFormBankAccountNum(emp.bankAccountNum || '');
-    setEmpFormBankIban(emp.bankIban || '');
-    setEmpFormBankSwift(emp.bankSwift || '');
-    setEmpFormBankBranchEn(emp.bankBranchEn || '');
-    setEmpFormBankBranchAr(emp.bankBranchAr || '');
-    setEmpFormCommType(emp.commType || 'None');
-    setEmpFormCommRate(emp.commRate || 0);
-    setEmpFormCommAmount(emp.commAmount || 0);
-    setEmpFormCommMinSales(emp.commMinSales || 0);
-    setEmpFormCommStartDate(emp.commStartDate || '');
-    setEmpFormCommEndDate(emp.commEndDate || '');
-    setEmpFormInsNumber(emp.insNumber || '');
-    setEmpFormInsSubDate(emp.insSubDate || '');
-    setEmpFormInsWage(emp.insWage || 0);
-    setEmpFormInsRateEmp(emp.insRateEmp || 11);
-    setEmpFormInsRateComp(emp.insRateComp || 18.75);
-
-    // Load system usage fields
-    setEmpFormIsSystemUser(emp.isSystemUser || false);
-    setEmpFormUsername(emp.username || '');
-    setEmpFormPassword(emp.password || '');
-    setEmpFormPermGroup(emp.permissionGroup || 'Admin');
-    setEmpFormIsCashierOrRep(emp.hasSubSafe || false);
-    setEmpFormCustomPermissions(emp.customPermissions || getDefaultPermissions(emp.permissionGroup || 'Admin'));
-
     setIsEmpModalOpen(true);
   };
 
@@ -1923,7 +1939,8 @@ export const EmployeesTab: React.FC<{
   const [attendanceLogs, setAttendanceLogs] = useState([
     { 
       id: 'AL1', 
-      empId: 'EMP1', 
+      empId: 'EMP1',
+      branchId: 'b1',
       timeIn1: '08:55 AM', 
       timeOut1: '12:30 PM', 
       timeIn2: '01:30 PM', 
@@ -1935,7 +1952,8 @@ export const EmployeesTab: React.FC<{
     },
     { 
       id: 'AL2', 
-      empId: 'EMP3', 
+      empId: 'EMP3',
+      branchId: 'b1',
       timeIn1: '09:45 AM', 
       timeOut1: '12:15 PM', 
       timeIn2: '01:00 PM', 
@@ -1947,7 +1965,8 @@ export const EmployeesTab: React.FC<{
     },
     { 
       id: 'AL3', 
-      empId: 'EMP4', 
+      empId: 'EMP4',
+      branchId: 'b1',
       timeIn1: '09:00 AM', 
       timeOut1: '01:00 PM', 
       timeIn2: '02:00 PM', 
@@ -2092,18 +2111,32 @@ export const EmployeesTab: React.FC<{
   const paginatedDeductions = filteredDeductions.slice(deductStartIndex, deductStartIndex + deductPageSize);
 
   // Disbursals states
-  const [disbursalsList, setDisbursalsList] = useState([
+  type DisbursalRecord = {
+    id: string;
+    empId: string;
+    type: string;
+    safeName: string;
+    amount: number;
+    date: string;
+    salaryMonth?: string;
+    notes?: string;
+    walletTransfer?: boolean;
+    installments?: Array<{ month: string; amount: number }>;
+  };
+  const [disbursalsList, setDisbursalsList] = useState<DisbursalRecord[]>([
     { id: 'DSB1', empId: 'EMP1', type: 'advance', safeName: 'الخزينة الرئيسية', amount: 1500, date: '2026-06-10' },
-    { id: 'DSB2', empId: 'EMP3', type: 'salary', safeName: 'خزينة فرع التجمع', amount: 5000, date: '2026-06-25' },
+    { id: 'DSB2', empId: 'EMP3', type: 'salary', safeName: 'خزينة فرع التجمع', amount: 5000, date: '2026-06-25', salaryMonth: '2026-06' },
     { id: 'DSB3', empId: 'EMP2', type: 'advance_carried', safeName: 'الخزينة الرئيسية', amount: 1000, date: '2026-06-15' },
   ]);
 
-  const [newDisbursalEmp, setNewDisbursalEmp] = useState('EMP1');
-  const [newDisbursalType, setNewDisbursalType] = useState<'advance' | 'advance_carried' | 'salary'>('advance');
+  const [newDisbursalEmp, setNewDisbursalEmp] = useState('');
+  const [newDisbursalType, setNewDisbursalType] = useState<'advance' | 'advance_carried' | 'salary'>('salary');
   const [newDisbursalSafe, setNewDisbursalSafe] = useState<string>('الخزينة الرئيسية');
-  const [newDisbursalAmount, setNewDisbursalAmount] = useState<number>(1000);
+  const [newDisbursalAmount, setNewDisbursalAmount] = useState<number | ''>('');
   const [newDisbursalDate, setNewDisbursalDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [newDisbursalSalaryMonth, setNewDisbursalSalaryMonth] = useState<string>('2026-06');
+  const [newDisbursalSalaryMonth, setNewDisbursalSalaryMonth] = useState<string>('2026-11');
+  const [newDisbursalNotes, setNewDisbursalNotes] = useState<string>('');
+  const [newDisbursalWalletTransfer, setNewDisbursalWalletTransfer] = useState<boolean>(false);
   const [showDisbursalModal, setShowDisbursalModal] = useState<boolean>(false);
   const [editingDisbursalId, setEditingDisbursalId] = useState<string | null>(null);
 
@@ -2184,15 +2217,27 @@ export const EmployeesTab: React.FC<{
   const paginatedDisbursals = filteredDisbursals.slice(disbursalStartIndex, disbursalStartIndex + disbursalPageSize);
 
   // 6. Holidays & Leaves Tracker
-  const [publicHolidays, setPublicHolidays] = useState([
-    { id: 'H1', nameAr: 'عيد الأضحى المبارك', nameEn: 'Eid UI-Adha Festivities', date: '2026-06-16' },
-    { id: 'H2', nameAr: 'عطلة رأس السنة الهجرية', nameEn: 'Islamic New Year Off', date: '2026-07-15' },
+  type LeaveTypeCatalog = {
+    id: string;
+    nameAr: string;
+    nameEn: string;
+    payType: 'full' | 'unpaid' | 'custom';
+    customPayRate: number;
+    code: string;
+  };
+  const [leaveTypeCatalog, setLeaveTypeCatalog] = useState<LeaveTypeCatalog[]>([
+    { id: 'H1', nameAr: 'عطلة رسمية / أعياد', nameEn: 'Official Holiday', payType: 'full', customPayRate: 100, code: 'ع' },
+    { id: 'H2', nameAr: 'إجازة اعتيادية سنوية', nameEn: 'Annual Leave', payType: 'full', customPayRate: 100, code: 'س' },
+    { id: 'H3', nameAr: 'إجازة مرضية', nameEn: 'Sick Leave', payType: 'custom', customPayRate: 75, code: 'م' },
+    { id: 'H4', nameAr: 'إجازة بدون مرتب', nameEn: 'Unpaid Leave', payType: 'unpaid', customPayRate: 0, code: 'غ' },
   ]);
   const [activeHolidayModal, setActiveHolidayModal] = useState<boolean>(false);
   const [editingHolidayItem, setEditingHolidayItem] = useState<{ id: string } | null>(null);
   const [holidayNameEn, setHolidayNameEn] = useState('');
   const [holidayNameAr, setHolidayNameAr] = useState('');
-  const [holidayDate, setHolidayDate] = useState('2026-06-16');
+  const [holidayPayType, setHolidayPayType] = useState<'full' | 'unpaid' | 'custom'>('full');
+  const [holidayCustomPayRate, setHolidayCustomPayRate] = useState(50);
+  const [holidayCode, setHolidayCode] = useState('');
   const [leaves, setLeaves] = useState([
     { id: 'L1', empId: 'EMP2', reason: 'Sick leave report approved', reasonAr: 'وعكة صحية طارئة وتقرير معتمد', days: 3, status: 'Approved' },
     { id: 'L2', empId: 'EMP4', reason: 'Personal holiday request', reasonAr: 'طلب عطلة اعتيادية سنوية', days: 5, status: 'Pending Approval' }
@@ -2314,8 +2359,12 @@ export const EmployeesTab: React.FC<{
   // Shifts presets form and interaction states
   const [activeShiftModal, setActiveShiftModal] = useState<boolean>(false);
   const [editingShiftPreset, setEditingShiftPreset] = useState<ShiftPreset | null>(null);
-  const [shiftPresetNameEn, setShiftPresetNameEn] = useState('');
-  const [shiftPresetNameAr, setShiftPresetNameAr] = useState('');
+  const [shiftPresetName, setShiftPresetName] = useState('');
+  const [shiftOtMode, setShiftOtMode] = useState<ShiftOtSettings['mode']>('monthly_hours');
+  const [shiftLateValue, setShiftLateValue] = useState(1);
+  const [shiftOtValue, setShiftOtValue] = useState(1.5);
+  const [shiftLateAfterMinutes, setShiftLateAfterMinutes] = useState(15);
+  const [shiftOtAfterMinutes, setShiftOtAfterMinutes] = useState(30);
   const [shiftPresetPeriodsCount, setShiftPresetPeriodsCount] = useState<number>(1);
   const [shiftPresetDaysLocked, setShiftPresetDaysLocked] = useState<Record<string, boolean>>({
     sun: false, mon: false, tue: false, wed: false, thu: false, fri: true, sat: true
@@ -2334,17 +2383,77 @@ export const EmployeesTab: React.FC<{
   const [financialSettings, setFinancialSettings] = useState([
     { id: 'FIN1', type: 'Allowance', nameEn: 'Transit & Commute Allowance', nameAr: 'بدل انتقال ومواصلات', amount: 500 },
     { id: 'FIN2', type: 'Allowance', nameEn: 'Treasury Risk & Balancing Allowance', nameAr: 'بدل مخاطر عجز خزينة وكاشير', amount: 300 },
+    { id: 'FIN5', type: 'Bonus', nameEn: 'Fixed Performance Bonus', nameAr: 'حافز أداء ثابت', amount: 400 },
     { id: 'FIN3', type: 'Deduction', nameEn: 'Uniform / Dress Code Penalty', nameAr: 'خصم مخالفة الزي الرسمي والمهندم', amount: 150 },
     { id: 'FIN4', type: 'Deduction', nameEn: 'Equipment Misuse / Loss Penalty', nameAr: 'خصم سوء استخدام أجهزة العمل أو الإتلاف', amount: 250 },
   ]);
 
   const [activeFinModal, setActiveFinModal] = useState<boolean>(false);
   const [editingFinItem, setEditingFinItem] = useState<{ id: string } | null>(null);
+  const [finModalMode, setFinModalMode] = useState<'all' | 'fixedDeduction'>('all');
 
   const [finType, setFinType] = useState<'Allowance' | 'Deduction'>('Allowance');
   const [finNameEn, setFinNameEn] = useState('');
   const [finNameAr, setFinNameAr] = useState('');
   const [finAmount, setFinAmount] = useState<number>(150);
+
+  type AttendancePermit = {
+    id: string;
+    nameAr: string;
+    nameEn: string;
+    payMode: 'full' | 'unpaid' | 'custom';
+    customPayLabelAr?: string;
+    customPayLabelEn?: string;
+  };
+  type IdentityType = { id: string; nameAr: string; nameEn: string; code: string };
+
+  const [attendancePermits, setAttendancePermits] = useState<AttendancePermit[]>([
+    {
+      id: 'P1',
+      nameAr: 'إذن انصراف مبكر شخصي',
+      nameEn: 'Personal Early Exit Permit',
+      payMode: 'unpaid',
+    },
+    {
+      id: 'P2',
+      nameAr: 'إذن تأخير صباحي',
+      nameEn: 'Morning Delay Permit',
+      payMode: 'custom',
+      customPayLabelAr: 'بأجر مخصص (50% من الأجر الطبيعي)',
+      customPayLabelEn: 'Custom Pay (50% of normal pay)',
+    },
+    {
+      id: 'P3',
+      nameAr: 'إذن مأمورية عمل خارجية',
+      nameEn: 'External Mission Permit',
+      payMode: 'full',
+    },
+    {
+      id: 'P4',
+      nameAr: 'إذن ظرف طارئ مدفوع',
+      nameEn: 'Paid Emergency Permit',
+      payMode: 'full',
+    },
+  ]);
+  const [identityTypes, setIdentityTypes] = useState<IdentityType[]>([
+    { id: 'IDT1', nameAr: 'بطاقة شخصية', nameEn: 'National ID card', code: 'NID' },
+    { id: 'IDT2', nameAr: 'جواز سفر', nameEn: 'Passport', code: 'PASS' },
+    { id: 'IDT3', nameAr: 'رخصة قيادة', nameEn: 'Driving license', code: 'DRV' },
+  ]);
+
+  const [activePermitModal, setActivePermitModal] = useState(false);
+  const [editingPermitId, setEditingPermitId] = useState<string | null>(null);
+  const [permitNameAr, setPermitNameAr] = useState('');
+  const [permitNameEn, setPermitNameEn] = useState('');
+  const [permitPayMode, setPermitPayMode] = useState<'full' | 'unpaid' | 'custom'>('full');
+  const [permitCustomAr, setPermitCustomAr] = useState('');
+  const [permitCustomEn, setPermitCustomEn] = useState('');
+
+  const [activeIdentityModal, setActiveIdentityModal] = useState(false);
+  const [editingIdentityId, setEditingIdentityId] = useState<string | null>(null);
+  const [identityNameAr, setIdentityNameAr] = useState('');
+  const [identityNameEn, setIdentityNameEn] = useState('');
+  const [identityCode, setIdentityCode] = useState('');
 
   // Toast feedback
   const [hrToast, setHrToast] = useState<string | null>(null);
@@ -2450,35 +2559,45 @@ export const EmployeesTab: React.FC<{
   // Financial system configuration handlers
   const handleSaveFinItem = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!finNameAr || !finNameEn) return;
+    if (!finNameAr.trim()) return;
+    const resolvedType = finModalMode === 'fixedDeduction' ? 'Deduction' : finType;
+    const resolvedNameEn = finNameEn.trim() || finNameAr.trim();
 
     if (editingFinItem) {
       setFinancialSettings(prev => prev.map(item => {
         if (item.id === editingFinItem.id) {
           return {
             ...item,
-            type: finType,
-            nameEn: finNameEn,
-            nameAr: finNameAr,
+            type: resolvedType,
+            nameEn: resolvedNameEn,
+            nameAr: finNameAr.trim(),
             amount: finAmount
           };
         }
         return item;
       }));
-      triggerHrToast(lang === 'ar' ? 'تم تعديل بند النظام المالي بنجاح' : 'Financial setup item updated successfully!');
+      triggerHrToast(
+        finModalMode === 'fixedDeduction'
+          ? (lang === 'ar' ? 'تم تعديل الاستقطاع الثابت بنجاح' : 'Fixed deduction updated successfully!')
+          : (lang === 'ar' ? 'تم تعديل بند النظام المالي بنجاح' : 'Financial setup item updated successfully!'),
+      );
     } else {
-      const nextId = `FIN${financialSettings.length + 1}`;
+      const nextId = `FIN${Date.now()}`;
       setFinancialSettings(prev => [
         ...prev,
         {
           id: nextId,
-          type: finType,
-          nameEn: finNameEn,
-          nameAr: finNameAr,
+          type: resolvedType,
+          nameEn: resolvedNameEn,
+          nameAr: finNameAr.trim(),
           amount: finAmount
         }
       ]);
-      triggerHrToast(lang === 'ar' ? 'تم إضافة البند المالي الجديد بنجاح' : 'New financial item registered successfully!');
+      triggerHrToast(
+        finModalMode === 'fixedDeduction'
+          ? (lang === 'ar' ? 'تم إضافة الاستقطاع الثابت بنجاح' : 'Fixed deduction registered successfully!')
+          : (lang === 'ar' ? 'تم إضافة البند المالي الجديد بنجاح' : 'New financial item registered successfully!'),
+      );
     }
 
     // Reset and close
@@ -2486,10 +2605,12 @@ export const EmployeesTab: React.FC<{
     setFinNameEn('');
     setFinAmount(150);
     setEditingFinItem(null);
+    setFinModalMode('all');
     setActiveFinModal(false);
   };
 
   const startEditFin = (item: any) => {
+    setFinModalMode('all');
     setFinType(item.type);
     setFinNameEn(item.nameEn);
     setFinNameAr(item.nameAr);
@@ -2503,73 +2624,187 @@ export const EmployeesTab: React.FC<{
     triggerHrToast(lang === 'ar' ? 'تم حذف البند المالي بنجاح' : 'Financial item removed successfully!');
   };
 
+  const openFixedDeductionModal = (item?: { id: string; nameEn: string; nameAr: string; amount: number }) => {
+    setFinModalMode('fixedDeduction');
+    setFinType('Deduction');
+    if (item) {
+      setFinNameEn(item.nameEn);
+      setFinNameAr(item.nameAr);
+      setFinAmount(item.amount);
+      setEditingFinItem({ id: item.id });
+    } else {
+      setFinNameEn('');
+      setFinNameAr('');
+      setFinAmount(150);
+      setEditingFinItem(null);
+    }
+    setActiveFinModal(true);
+  };
+
+  const permitPayLabel = (row: AttendancePermit) => {
+    if (row.payMode === 'full') return lang === 'ar' ? 'بأجر كامل' : 'Full pay';
+    if (row.payMode === 'unpaid') return lang === 'ar' ? 'بدون أجر' : 'Unpaid';
+    return lang === 'ar'
+      ? (row.customPayLabelAr || 'بأجر مخصص')
+      : (row.customPayLabelEn || 'Custom pay');
+  };
+
+  const permitDotClass = (mode: AttendancePermit['payMode']) =>
+    mode === 'full' ? 'bg-emerald-500' : mode === 'unpaid' ? 'bg-rose-500' : 'bg-amber-500';
+
+  const handleSavePermit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!permitNameAr.trim()) return;
+    const payload: AttendancePermit = {
+      id: editingPermitId || `PRM${Date.now()}`,
+      nameAr: permitNameAr.trim(),
+      nameEn: permitNameEn.trim() || permitNameAr.trim(),
+      payMode: permitPayMode,
+      customPayLabelAr: permitPayMode === 'custom' ? (permitCustomAr.trim() || 'بأجر مخصص') : undefined,
+      customPayLabelEn: permitPayMode === 'custom' ? (permitCustomEn.trim() || 'Custom pay') : undefined,
+    };
+    setAttendancePermits((prev) =>
+      editingPermitId ? prev.map((row) => (row.id === editingPermitId ? payload : row)) : [...prev, payload],
+    );
+    triggerHrToast(lang === 'ar' ? 'تم حفظ الإذن بنجاح' : 'Permit saved successfully!');
+    setActivePermitModal(false);
+    setEditingPermitId(null);
+    setPermitNameAr('');
+    setPermitNameEn('');
+    setPermitPayMode('full');
+    setPermitCustomAr('');
+    setPermitCustomEn('');
+  };
+
+  const startEditPermit = (row: AttendancePermit) => {
+    setEditingPermitId(row.id);
+    setPermitNameAr(row.nameAr);
+    setPermitNameEn(row.nameEn);
+    setPermitPayMode(row.payMode);
+    setPermitCustomAr(row.customPayLabelAr || '');
+    setPermitCustomEn(row.customPayLabelEn || '');
+    setActivePermitModal(true);
+  };
+
+  const handleDeletePermit = (id: string) => {
+    setAttendancePermits((prev) => prev.filter((row) => row.id !== id));
+    triggerHrToast(lang === 'ar' ? 'تم حذف الإذن بنجاح' : 'Permit removed successfully!');
+  };
+
+  const handleSaveIdentity = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!identityNameAr.trim()) return;
+    const payload: IdentityType = {
+      id: editingIdentityId || `IDT${Date.now()}`,
+      nameAr: identityNameAr.trim(),
+      nameEn: identityNameEn.trim() || identityNameAr.trim(),
+      code: (identityCode.trim() || 'ID').toUpperCase(),
+    };
+    setIdentityTypes((prev) =>
+      editingIdentityId ? prev.map((row) => (row.id === editingIdentityId ? payload : row)) : [...prev, payload],
+    );
+    triggerHrToast(lang === 'ar' ? 'تم حفظ نوع الهوية بنجاح' : 'Identity type saved successfully!');
+    setActiveIdentityModal(false);
+    setEditingIdentityId(null);
+    setIdentityNameAr('');
+    setIdentityNameEn('');
+    setIdentityCode('');
+  };
+
+  const startEditIdentity = (row: IdentityType) => {
+    setEditingIdentityId(row.id);
+    setIdentityNameAr(row.nameAr);
+    setIdentityNameEn(row.nameEn);
+    setIdentityCode(row.code);
+    setActiveIdentityModal(true);
+  };
+
+  const handleDeleteIdentity = (id: string) => {
+    setIdentityTypes((prev) => prev.filter((row) => row.id !== id));
+    triggerHrToast(lang === 'ar' ? 'تم حذف نوع الهوية بنجاح' : 'Identity type removed successfully!');
+  };
+
   // Holidays system configuration handlers
+  const leavePayLabel = (row: LeaveTypeCatalog) => {
+    if (row.payType === 'unpaid') return lang === 'ar' ? 'بدون أجر' : 'Unpaid';
+    if (row.payType === 'custom') {
+      return lang === 'ar'
+        ? `بأجر مخصص (${row.customPayRate}% من الأجر الطبيعي)`
+        : `Custom Pay (${row.customPayRate}% of normal pay)`;
+    }
+    return lang === 'ar' ? 'بأجر كامل' : 'Full Pay';
+  };
+  const leaveDotClass = (payType: LeaveTypeCatalog['payType']) =>
+    payType === 'unpaid' ? 'bg-rose-500' : payType === 'custom' ? 'bg-amber-500' : 'bg-emerald-500';
+
   const handleSaveHoliday = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!holidayNameAr || !holidayNameEn || !holidayDate) return;
-
+    if (!holidayNameAr.trim()) return;
+    const nameAr = holidayNameAr.trim();
+    const nameEn = (holidayNameEn || holidayNameAr).trim();
+    const payload: LeaveTypeCatalog = {
+      id: editingHolidayItem?.id || `H${leaveTypeCatalog.length + 1}`,
+      nameAr,
+      nameEn,
+      payType: holidayPayType,
+      customPayRate: holidayPayType === 'custom' ? holidayCustomPayRate : holidayPayType === 'full' ? 100 : 0,
+      code: holidayCode.trim(),
+    };
     if (editingHolidayItem) {
-      setPublicHolidays(prev => prev.map(item => {
-        if (item.id === editingHolidayItem.id) {
-          return {
-            ...item,
-            nameEn: holidayNameEn,
-            nameAr: holidayNameAr,
-            date: holidayDate
-          };
-        }
-        return item;
-      }));
-      triggerHrToast(lang === 'ar' ? 'تم تعديل الإجازة بنجاح' : 'Holiday updated successfully!');
+      setLeaveTypeCatalog((prev) => prev.map((item) => (item.id === editingHolidayItem.id ? payload : item)));
+      triggerHrToast(lang === 'ar' ? 'تم تعديل نوع الإجازة بنجاح' : 'Leave type updated successfully!');
     } else {
-      const nextId = `H${publicHolidays.length + 1}`;
-      setPublicHolidays(prev => [
-        ...prev,
-        {
-          id: nextId,
-          nameEn: holidayNameEn,
-          nameAr: holidayNameAr,
-          date: holidayDate
-        }
-      ]);
-      triggerHrToast(lang === 'ar' ? 'تم إضافة الإجازة الرسمية بنجاح' : 'New holiday added successfully!');
+      setLeaveTypeCatalog((prev) => [...prev, payload]);
+      triggerHrToast(lang === 'ar' ? 'تم إضافة نوع إجازة بنجاح' : 'Leave type added successfully!');
     }
-
     setHolidayNameAr('');
     setHolidayNameEn('');
-    setHolidayDate('2026-06-16');
+    setHolidayPayType('full');
+    setHolidayCustomPayRate(50);
+    setHolidayCode('');
     setEditingHolidayItem(null);
     setActiveHolidayModal(false);
   };
 
-  const startEditHoliday = (item: any) => {
+  const startEditHoliday = (item: LeaveTypeCatalog) => {
     setHolidayNameEn(item.nameEn);
     setHolidayNameAr(item.nameAr);
-    setHolidayDate(item.date);
+    setHolidayPayType(item.payType);
+    setHolidayCustomPayRate(item.customPayRate || 50);
+    setHolidayCode(item.code || '');
     setEditingHolidayItem({ id: item.id });
     setActiveHolidayModal(true);
   };
 
   const handleDeleteHoliday = (id: string) => {
-    setPublicHolidays(prev => prev.filter(item => item.id !== id));
-    triggerHrToast(lang === 'ar' ? 'تم حذف الإجازة الرسمية' : 'Holiday removed successfully!');
+    setLeaveTypeCatalog((prev) => prev.filter((item) => item.id !== id));
+    triggerHrToast(lang === 'ar' ? 'تم حذف نوع الإجازة' : 'Leave type removed successfully!');
   };
 
   // Shift presets system configuration handlers
   const handleSaveShiftPreset = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!shiftPresetNameEn || !shiftPresetNameAr) return;
+    if (!shiftPresetName.trim()) return;
+    const name = shiftPresetName.trim();
+    const otSettings: ShiftOtSettings = {
+      mode: shiftOtMode,
+      lateValue: shiftLateValue,
+      otValue: shiftOtValue,
+      lateAfterMinutes: shiftLateAfterMinutes,
+      otAfterMinutes: shiftOtAfterMinutes,
+    };
 
     if (editingShiftPreset) {
       setShifts(prev => prev.map(item => {
         if (item.id === editingShiftPreset.id) {
           return {
             ...item,
-            nameEn: shiftPresetNameEn,
-            nameAr: shiftPresetNameAr,
+            nameEn: name,
+            nameAr: name,
             periodsCount: shiftPresetPeriodsCount,
             daysLocked: { ...shiftPresetDaysLocked },
-            hours: JSON.parse(JSON.stringify(shiftPresetHours))
+            hours: JSON.parse(JSON.stringify(shiftPresetHours)),
+            otSettings,
           };
         }
         return item;
@@ -2581,18 +2816,23 @@ export const EmployeesTab: React.FC<{
         ...prev,
         {
           id: nextId,
-          nameEn: shiftPresetNameEn,
-          nameAr: shiftPresetNameAr,
+          nameEn: name,
+          nameAr: name,
           periodsCount: shiftPresetPeriodsCount,
           daysLocked: { ...shiftPresetDaysLocked },
-          hours: JSON.parse(JSON.stringify(shiftPresetHours))
+          hours: JSON.parse(JSON.stringify(shiftPresetHours)),
+          otSettings,
         }
       ]);
       triggerHrToast(lang === 'ar' ? 'تم إنشاء الوردية الجديدة بنجاح!' : 'New shift preset added successfully!');
     }
 
-    setShiftPresetNameEn('');
-    setShiftPresetNameAr('');
+    setShiftPresetName('');
+    setShiftOtMode('monthly_hours');
+    setShiftLateValue(1);
+    setShiftOtValue(1.5);
+    setShiftLateAfterMinutes(15);
+    setShiftOtAfterMinutes(30);
     setShiftPresetPeriodsCount(1);
     setShiftPresetDaysLocked({ sun: false, mon: false, tue: false, wed: false, thu: false, fri: true, sat: true });
     setEditingShiftPreset(null);
@@ -2600,11 +2840,16 @@ export const EmployeesTab: React.FC<{
   };
 
   const startEditShiftPreset = (item: ShiftPreset) => {
-    setShiftPresetNameEn(item.nameEn);
-    setShiftPresetNameAr(item.nameAr);
+    setShiftPresetName(lang === 'ar' ? item.nameAr : item.nameEn);
     setShiftPresetPeriodsCount(item.periodsCount);
     setShiftPresetDaysLocked({ ...item.daysLocked });
     setShiftPresetHours(JSON.parse(JSON.stringify(item.hours)));
+    const ot = item.otSettings || DEFAULT_SHIFT_OT;
+    setShiftOtMode(ot.mode);
+    setShiftLateValue(ot.lateValue);
+    setShiftOtValue(ot.otValue);
+    setShiftLateAfterMinutes(ot.lateAfterMinutes);
+    setShiftOtAfterMinutes(ot.otAfterMinutes);
     setEditingShiftPreset(item);
     setActiveShiftModal(true);
   };
@@ -2740,133 +2985,80 @@ export const EmployeesTab: React.FC<{
     setEmpFormAllowances(empFormAllowances.filter(a => a.id !== id));
   };
 
-  const handleSaveEmployee = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!empFormNameEn || !empFormNameAr) return;
+  /** Studio Yj onSave payload → staff registry */
+  const handleSaveEmployee = (payload: any) => {
+    if (!payload) return;
+    const nameAr = payload.nameAr || payload.name || '';
+    const nameEn = payload.nameEn || payload.name || nameAr;
+    if (!nameAr && !nameEn) return;
 
-    const calculatedAllowanceTotal = empFormAllowances.reduce((sum, alw) => sum + alw.amount, 0);
+    const mapped: Partial<EmployeeExt> = {
+      name: nameEn,
+      nameEn,
+      nameAr,
+      email: payload.email || '',
+      role: payload.role || payload.roleAr || 'Officer Staff',
+      roleAr: payload.roleAr || payload.role || 'معاون تشغيلي',
+      departmentId: payload.departmentId || '',
+      sectionId: payload.sectionId || '',
+      groupId: payload.groupId || '',
+      shiftId: payload.shiftId || 'SFT1',
+      hiringSalary: payload.hiringSalary,
+      baseSalary: payload.baseSalary ?? payload.hiringSalary ?? 0,
+      allowanceValue: payload.allowanceValue ?? 0,
+      allowances: payload.allowances || [],
+      fixedAllowances: payload.fixedAllowances || [],
+      fixedDeductions: payload.fixedDeductions || [],
+      bonusValue: payload.bonusValue ?? 0,
+      deductValue: payload.deductValue ?? 0,
+      hireDate: payload.hireDate,
+      managerAr: payload.managerAr,
+      grade: payload.grade,
+      costCenterAr: payload.costCenterAr,
+      workType: payload.workType,
+      bankNameAr: payload.bankNameAr,
+      bankAccountNum: payload.bankAccountNum,
+      bankIban: payload.bankIban,
+      bankBranchAr: payload.bankBranchAr,
+      assignedBranches: payload.assignedBranches,
+      address: payload.address,
+      idType: payload.idType,
+      idNumber: payload.idNumber,
+      commType: payload.commType,
+      commRate: payload.commRate,
+      commMinSales: payload.commMinSales,
+      insNumber: payload.insNumber,
+      insSubDate: payload.insSubDate,
+      insWage: payload.insWage,
+      insTotalDue: payload.insTotalDue,
+      insEmpAmount: payload.insEmpAmount,
+      insCompAmount: payload.insCompAmount,
+      insRateEmp: payload.insRateEmp,
+      insRateComp: payload.insRateComp,
+      isSystemUser: !!payload.isSystemUser,
+      username: payload.isSystemUser ? payload.username : '',
+      password: payload.isSystemUser ? payload.password : '',
+      permissionGroup: payload.isSystemUser ? payload.permissionGroup : '',
+      notes: payload.notes,
+      documents: payload.documents,
+    };
 
     if (editingEmpId) {
-      // Editing Mode
-      setStaff(prev => prev.map(emp => emp.id === editingEmpId ? {
-        ...emp,
-        name: empFormNameEn,
-        nameAr: empFormNameAr,
-        email: empFormEmail || `${emp.id.toLowerCase()}@ma7aly.com`,
-        role: empFormRoleEn || 'Officer Staff',
-        roleAr: empFormRoleAr || 'معاون تشغيلي',
-        departmentId: empFormDept,
-        sectionId: empFormSect,
-        groupId: empFormGroup,
-        baseSalary: empFormSalary,
-        allowanceValue: calculatedAllowanceTotal,
-        allowances: empFormAllowances,
-        shiftId: empFormShift,
-        
-        hireDate: empFormHireDate,
-        managerEn: empFormManagerEn,
-        managerAr: empFormManagerAr,
-        grade: empFormGrade,
-        costCenterEn: empFormCostCenterEn,
-        costCenterAr: empFormCostCenterAr,
-        workType: empFormWorkType,
-        
-        bankNameEn: empFormBankNameEn,
-        bankNameAr: empFormBankNameAr,
-        bankHolderEn: empFormBankHolderEn,
-        bankHolderAr: empFormBankHolderAr,
-        bankAccountNum: empFormBankAccountNum,
-        bankIban: empFormBankIban,
-        bankSwift: empFormBankSwift,
-        bankBranchEn: empFormBankBranchEn,
-        bankBranchAr: empFormBankBranchAr,
-        
-        commType: empFormCommType,
-        commRate: empFormCommRate,
-        commAmount: empFormCommAmount,
-        commMinSales: empFormCommMinSales,
-        commStartDate: empFormCommStartDate,
-        commEndDate: empFormCommEndDate,
-        
-        insNumber: empFormInsNumber,
-        insSubDate: empFormInsSubDate,
-        insWage: empFormInsWage,
-        insRateEmp: empFormInsRateEmp,
-        insRateComp: empFormInsRateComp,
-
-        // System Usage Fields
-        isSystemUser: empFormIsSystemUser,
-        username: empFormIsSystemUser ? empFormUsername : '',
-        password: empFormIsSystemUser ? empFormPassword : '',
-        permissionGroup: empFormIsSystemUser ? empFormPermGroup : '',
-        hasSubSafe: empFormIsSystemUser ? empFormIsCashierOrRep : false,
-        customPermissions: empFormIsSystemUser ? empFormCustomPermissions : undefined,
-      } as EmployeeExt : emp));
+      setStaff(prev => prev.map(emp => emp.id === editingEmpId ? { ...emp, ...mapped } as EmployeeExt : emp));
       triggerHrToast(lang === 'ar' ? 'تم تعديل ملف الموظف بنجاح!' : 'Staff Profile updated successfully!');
     } else {
-      // Adding New Employee Contract
       const nextId = `EMP${staff.length + 1}`;
       const newStaff: EmployeeExt = {
         id: nextId,
-        name: empFormNameEn,
-        nameAr: empFormNameAr,
-        email: empFormEmail || `${nextId.toLowerCase()}@ma7aly.com`,
-        role: empFormRoleEn || 'Officer Staff',
-        roleAr: empFormRoleAr || 'معاون تشغيلي',
-        departmentId: empFormDept,
-        sectionId: empFormSect,
-        groupId: empFormGroup,
-        baseSalary: empFormSalary,
-        allowanceValue: calculatedAllowanceTotal,
-        allowances: empFormAllowances,
-        bonusValue: 0,
-        deductValue: 0,
         clockStatus: 'Absent',
-        shiftId: empFormShift,
-        
-        hireDate: empFormHireDate,
-        managerEn: empFormManagerEn,
-        managerAr: empFormManagerAr,
-        grade: empFormGrade,
-        costCenterEn: empFormCostCenterEn,
-        costCenterAr: empFormCostCenterAr,
-        workType: empFormWorkType,
-        
-        bankNameEn: empFormBankNameEn,
-        bankNameAr: empFormBankNameAr,
-        bankHolderEn: empFormBankHolderEn,
-        bankHolderAr: empFormBankHolderAr,
-        bankAccountNum: empFormBankAccountNum,
-        bankIban: empFormBankIban,
-        bankSwift: empFormBankSwift,
-        bankBranchEn: empFormBankBranchEn,
-        bankBranchAr: empFormBankBranchAr,
-        
-        commType: empFormCommType,
-        commRate: empFormCommRate,
-        commAmount: empFormCommAmount,
-        commMinSales: empFormCommMinSales,
-        commStartDate: empFormCommStartDate,
-        commEndDate: empFormCommEndDate,
-        
-        insNumber: empFormInsNumber,
-        insSubDate: empFormInsSubDate,
-        insWage: empFormInsWage,
-        insRateEmp: empFormInsRateEmp,
-        insRateComp: empFormInsRateComp,
-
-        // System Usage Fields
-        isSystemUser: empFormIsSystemUser,
-        username: empFormIsSystemUser ? empFormUsername : '',
-        password: empFormIsSystemUser ? empFormPassword : '',
-        permissionGroup: empFormIsSystemUser ? empFormPermGroup : '',
-        hasSubSafe: empFormIsSystemUser ? empFormIsCashierOrRep : false,
-        customPermissions: empFormIsSystemUser ? empFormCustomPermissions : undefined,
-      };
+        email: mapped.email || `${nextId.toLowerCase()}@ma7aly.com`,
+        ...mapped,
+      } as EmployeeExt;
       setStaff([newStaff, ...staff]);
       triggerHrToast(lang === 'ar' ? 'تم تسجيل عقد موظف جديد بنجاح!' : 'New Employee contract registered successfully!');
     }
     setIsEmpModalOpen(false);
+    setEditingEmpId(null);
   };
 
   const handleRewardTypeChange = (val: string) => {
@@ -3097,24 +3289,32 @@ export const EmployeesTab: React.FC<{
 
   const handleAddDisbursal = (e: React.FormEvent) => {
     e.preventDefault();
-    if (newDisbursalAmount <= 0) return;
+    const amountNum = Number(newDisbursalAmount) || 0;
+    if (!newDisbursalEmp) {
+      triggerHrToast(lang === 'ar' ? 'برجاء اختيار الموظف أولاً' : 'Please select an employee first!');
+      return;
+    }
+    if (amountNum <= 0) {
+      triggerHrToast(lang === 'ar' ? 'برجاء إدخال المبلغ المنصرف' : 'Please enter the disbursal amount!');
+      return;
+    }
 
     if (newDisbursalType === 'advance_carried' && !showInstallmentsModal) {
       const sum = installmentsDistribution?.reduce((s, x) => s + x.amount, 0) || 0;
-      if (installmentsDistribution && installmentsDistribution.length > 0 && sum === newDisbursalAmount) {
+      if (installmentsDistribution && installmentsDistribution.length > 0 && sum === amountNum) {
         setShowInstallmentsModal(true);
         return;
       }
 
-      // Prepare default split of 3 months following current date (2026-06-25)
+      // Prepare default split of 3 months following current date
       const dist = [];
-      const today = new Date('2026-06-25');
+      const today = new Date(newDisbursalDate || '2026-11-29');
       for (let i = 1; i <= 3; i++) {
         const nextMonth = new Date(today.getFullYear(), today.getMonth() + i, 1);
         const monthStr = nextMonth.toISOString().substring(0, 7); // YYYY-MM
         dist.push({
           month: monthStr,
-          amount: Math.round(newDisbursalAmount / 3)
+          amount: Math.round(amountNum / 3)
         });
       }
       setInstallmentsDistribution(dist);
@@ -3127,6 +3327,7 @@ export const EmployeesTab: React.FC<{
   };
 
   const saveDisbursalData = (customInstallments?: any[]) => {
+    const amountNum = Number(newDisbursalAmount) || 0;
     if (editingDisbursalId) {
       setDisbursalsList(prev => prev.map(d => {
         if (d.id === editingDisbursalId) {
@@ -3135,8 +3336,10 @@ export const EmployeesTab: React.FC<{
             empId: newDisbursalEmp,
             type: newDisbursalType,
             safeName: newDisbursalSafe,
-            amount: newDisbursalAmount,
+            amount: amountNum,
             date: newDisbursalDate,
+            notes: newDisbursalNotes || undefined,
+            walletTransfer: newDisbursalWalletTransfer,
             salaryMonth: newDisbursalType === 'salary' ? newDisbursalSalaryMonth : undefined,
             installments: newDisbursalType === 'advance_carried' ? (customInstallments || installmentsDistribution) : undefined
           };
@@ -3151,8 +3354,10 @@ export const EmployeesTab: React.FC<{
         empId: newDisbursalEmp,
         type: newDisbursalType,
         safeName: newDisbursalSafe,
-        amount: newDisbursalAmount,
+        amount: amountNum,
         date: newDisbursalDate,
+        notes: newDisbursalNotes || undefined,
+        walletTransfer: newDisbursalWalletTransfer,
         salaryMonth: newDisbursalType === 'salary' ? newDisbursalSalaryMonth : undefined,
         installments: newDisbursalType === 'advance_carried' ? (customInstallments || installmentsDistribution) : undefined
       }, ...disbursalsList]);
@@ -3162,16 +3367,22 @@ export const EmployeesTab: React.FC<{
     setShowDisbursalModal(false);
     setShowInstallmentsModal(false);
     setEditingDisbursalId(null);
-    setNewDisbursalAmount(1000);
+    setNewDisbursalAmount('');
+    setNewDisbursalNotes('');
+    setNewDisbursalWalletTransfer(false);
+    setNewDisbursalEmp('');
+    setNewDisbursalType('salary');
   };
 
   const startEditDisbursal = (dsb: any) => {
     setEditingDisbursalId(dsb.id);
     setNewDisbursalEmp(dsb.empId);
     setNewDisbursalType(dsb.type);
-    setNewDisbursalSafe(dsb.safeName);
+    setNewDisbursalSafe(dsb.safeName || 'الخزينة الرئيسية');
     setNewDisbursalAmount(dsb.amount);
     setNewDisbursalDate(dsb.date);
+    setNewDisbursalNotes(dsb.notes || '');
+    setNewDisbursalWalletTransfer(!!dsb.walletTransfer);
     if (dsb.salaryMonth) {
       setNewDisbursalSalaryMonth(dsb.salaryMonth);
     }
@@ -3232,7 +3443,7 @@ export const EmployeesTab: React.FC<{
       triggerHrToast(lang === 'ar' ? `تم قراءة ملف بصمة البصمة وتطبيقه للورديات` : `Biometric logs imported dynamically into the attendance grid!`);
       // Simulate adding a multi-period record
       setAttendanceLogs(prev => [
-        { id: `AL${prev.length+1}`, empId: 'EMP2', timeIn1: '08:50 AM', timeOut1: '12:00 PM', timeIn2: '01:00 PM', timeOut2: '05:00 PM', timeIn3: '--', timeOut3: '--', mode: 'Imported Biometrics File', status: 'On-Time Verified' },
+        { id: `AL${prev.length+1}`, empId: 'EMP2', branchId: 'b1', timeIn1: '08:50 AM', timeOut1: '12:00 PM', timeIn2: '01:00 PM', timeOut2: '05:00 PM', timeIn3: '--', timeOut3: '--', mode: 'Imported Biometrics File', status: 'On-Time Verified' },
         ...prev
       ]);
     }
@@ -3299,6 +3510,10 @@ export const EmployeesTab: React.FC<{
       triggerHrToast(lang === 'ar' ? 'برجاء اختيار موظف أولاً' : 'Please select an employee first!');
       return;
     }
+    if (!manualAttendanceBranch) {
+      triggerHrToast(lang === 'ar' ? 'برجاء اختيار الفرع' : 'Please select a branch!');
+      return;
+    }
 
     const [hourStr, minStr] = manualAttendanceTime.split(':');
     const hour = parseInt(hourStr) || 0;
@@ -3320,7 +3535,7 @@ export const EmployeesTab: React.FC<{
       const existingIdx = prev.findIndex(log => log.empId === manualAttendanceEmpId);
       if (existingIdx !== -1) {
         const updated = [...prev];
-        const log = { ...updated[existingIdx] };
+        const log = { ...updated[existingIdx], branchId: manualAttendanceBranch };
         
         if (manualAttendanceType === 'in') {
           if (!log.timeIn1 || log.timeIn1 === '--') {
@@ -3348,6 +3563,7 @@ export const EmployeesTab: React.FC<{
         const newLog = {
           id: nextId,
           empId: manualAttendanceEmpId,
+          branchId: manualAttendanceBranch,
           timeIn1: manualAttendanceType === 'in' ? formattedTime : '--',
           timeOut1: manualAttendanceType === 'out' ? formattedTime : '--',
           timeIn2: '--',
@@ -3547,7 +3763,7 @@ export const EmployeesTab: React.FC<{
                   </div>
                   <div className="flex gap-2">
                     <span className="bg-orange-50 text-orange-600 text-xs font-black px-3 py-1.5 rounded-xl border border-orange-100" style={{ textAlign: 'center' }}>
-                      {lang === "ar" ? "4 تصنيفات رئيسية" : "4 Core Categories"}
+                      {lang === "ar" ? "9 تصنيفات" : "9 Categories"}
                     </span>
                   </div>
                 </div>
@@ -3833,7 +4049,7 @@ export const EmployeesTab: React.FC<{
                         </button>
                         <button
                           type="button"
-                          onClick={() => { setEditingFinItem(null); setFinType('Allowance'); setFinNameEn(''); setFinNameAr(''); setFinAmount(150); setActiveFinModal(true); }}
+                          onClick={() => { setFinModalMode('all'); setEditingFinItem(null); setFinType('Allowance'); setFinNameEn(''); setFinNameAr(''); setFinAmount(150); setActiveFinModal(true); }}
                           className="text-[11.5px] font-extrabold bg-orange-500 hover:bg-orange-600 text-white px-3 py-1 rounded-lg flex items-center gap-1 transition shadow-xs cursor-pointer"
                         >
                           <Plus size={12} strokeWidth={3} />
@@ -3841,8 +4057,8 @@ export const EmployeesTab: React.FC<{
                         </button>
                       </div>
                       <div className="flex items-center gap-2">
-                        <h4 className="text-[13.8px] font-black text-slate-700">{lang === 'ar' ? 'بدلات + خصومات' : 'Financial Settings (Allowances & Deductions)'}</h4>
-                        <span className="bg-indigo-50 text-indigo-600 text-[11.5px] font-bold px-2 py-0.5 rounded border border-indigo-100">{financialSettings.length}</span>
+                        <h4 className="text-[13.8px] font-black text-slate-700">{lang === 'ar' ? 'بدلات وحوافز ثابتة' : 'Fixed Allowances & Bonuses'}</h4>
+                        <span className="bg-emerald-50 text-emerald-700 text-[11.5px] font-bold px-2 py-0.5 rounded border border-emerald-200">{financialSettings.filter((x) => x.type === 'Allowance' || x.type === 'Bonus').length}</span>
                       </div>
                     </div>
 
@@ -3853,7 +4069,7 @@ export const EmployeesTab: React.FC<{
                           type="text"
                           value={searchFinItem}
                           onChange={(e) => setSearchFinItem(e.target.value)}
-                          placeholder={lang === 'ar' ? 'بحث في العناصر المالية...' : 'Search financial settings...'}
+                          placeholder={lang === 'ar' ? 'بحث في البدلات والحوافز...' : 'Search allowances & bonuses...'}
                           className="w-full h-8 pl-8 pr-3 text-[11.5px] bg-slate-50 border border-slate-200 rounded-lg outline-none focus:bg-white focus:border-orange-500 transition-all font-sans text-right"
                         />
                         {searchFinItem && (
@@ -3865,6 +4081,7 @@ export const EmployeesTab: React.FC<{
                     {!catDataCollapsed.fin && (
                     <div className="max-h-[480px] overflow-y-auto space-y-1.5 pt-3">
                       {financialSettings.filter(item => {
+                        if (!(item.type === 'Allowance' || item.type === 'Bonus')) return false;
                         const q = searchFinItem.toLowerCase();
                         return item.nameAr.toLowerCase().includes(q) || item.nameEn.toLowerCase().includes(q);
                       }).map(item => (
@@ -3900,16 +4117,82 @@ export const EmployeesTab: React.FC<{
                                     ? "bg-emerald-50 text-emerald-600 border-emerald-200"
                                     : "bg-rose-50 text-rose-600 border-rose-200"
                                 )}>
-                                  {item.type === 'Allowance'
-                                    ? (lang === 'ar' ? 'بدلات (تضاف)' : 'Allowance (+)')
-                                    : (lang === 'ar' ? 'خصومات (تخصم)' : 'Deduction (-)')}
+                                  {item.type === 'Bonus'
+                                    ? (lang === 'ar' ? 'حوافز ثابتة' : 'Fixed bonus')
+                                    : (lang === 'ar' ? 'بدلات إضافية' : 'Extra allowance')}
                                 </span>
                               </div>
                             </div>
-                            <span className={cn(
-                              "w-3 h-3 rounded-full shrink-0",
-                              item.type === 'Allowance' ? 'bg-emerald-500' : 'bg-rose-500'
-                            )} />
+                            <span className="w-3 h-3 rounded-full shrink-0 bg-emerald-500" />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    )}
+                  </div>
+                </div>
+                )}
+
+                {/* Fixed deductions */}
+                {(!maximizedBox || maximizedBox === 'fixedDeduct') && (
+                <div className={`bg-white border border-slate-200 rounded-3xl p-5 shadow-xs space-y-4 flex flex-col justify-between hover:border-slate-300 transition-all ${maximizedBox === 'fixedDeduct' ? 'col-span-1 md:col-span-2' : ''}`}>
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5" dir="ltr">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button type="button" onClick={() => handleCatMaximize('fixedDeduct')} className={maximizedBox === 'fixedDeduct' ? catCircleBtnFill : catCircleBtnOutline} title={maximizedBox === 'fixedDeduct' ? (lang === 'ar' ? 'تصغير' : 'Minimize') : (lang === 'ar' ? 'تكبير' : 'Maximize')}>
+                          {maximizedBox === 'fixedDeduct' ? <Minimize2 className="w-3.5 h-3.5" strokeWidth={2.5} /> : <Maximize2 className="w-3.5 h-3.5" strokeWidth={2.5} />}
+                        </button>
+                        <button type="button" onClick={() => toggleCatData('fixedDeduct')} className={catCircleBtnFill} title={catDataCollapsed.fixedDeduct ? (lang === 'ar' ? 'عرض البيانات' : 'Show data') : (lang === 'ar' ? 'إخفاء البيانات' : 'Hide data')}>
+                          {catDataCollapsed.fixedDeduct ? <ChevronDown className="w-3.5 h-3.5" strokeWidth={2.75} /> : <ChevronUp className="w-3.5 h-3.5" strokeWidth={2.75} />}
+                        </button>
+                        <button type="button" onClick={() => openFixedDeductionModal()} className="text-[11.5px] font-extrabold bg-orange-500 hover:bg-orange-600 text-white px-3 py-1 rounded-lg flex items-center gap-1 transition shadow-xs cursor-pointer">
+                          <Plus size={12} strokeWidth={3} />
+                          <span>{lang === 'ar' ? 'إضافة' : 'Add'}</span>
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-[13.8px] font-black text-slate-700">{lang === 'ar' ? 'استقطاعات ثابتة' : 'Fixed Deductions'}</h4>
+                        <span className="bg-rose-50 text-rose-600 text-[11.5px] font-bold px-2 py-0.5 rounded border border-rose-100">{financialSettings.filter((x) => x.type === 'Deduction').length}</span>
+                      </div>
+                    </div>
+
+                    <div className="pt-2">
+                      <div className="relative w-full" dir="ltr">
+                        <Search className="absolute top-2.5 left-2.5 text-slate-400 pointer-events-none" size={12} />
+                        <input type="text" value={searchFixedDeduct} onChange={(e) => setSearchFixedDeduct(e.target.value)} placeholder={lang === 'ar' ? 'بحث في الاستقطاعات الثابتة...' : 'Search fixed deductions...'} className="w-full h-8 pl-8 pr-3 text-[11.5px] bg-slate-50 border border-slate-200 rounded-lg outline-none focus:bg-white focus:border-orange-500 transition-all font-sans text-right" />
+                        {searchFixedDeduct && (
+                          <button type="button" onClick={() => setSearchFixedDeduct('')} className="absolute top-2 right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"><X size={12} /></button>
+                        )}
+                      </div>
+                    </div>
+
+                    {!catDataCollapsed.fixedDeduct && (
+                    <div className="max-h-[480px] overflow-y-auto space-y-1.5 pt-3">
+                      {financialSettings.filter((item) => {
+                        if (item.type !== 'Deduction') return false;
+                        const q = searchFixedDeduct.toLowerCase();
+                        return !q || item.nameAr.toLowerCase().includes(q) || item.nameEn.toLowerCase().includes(q);
+                      }).map((item) => (
+                        <div key={item.id} dir="ltr" className="p-2.5 border border-slate-100 bg-slate-50/60 rounded-xl text-[12.7px] flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1 bg-white border border-slate-150 shadow-xs rounded-lg p-0.5 shrink-0">
+                            <button type="button" onClick={() => openFixedDeductionModal(item)} className="p-1 hover:bg-slate-50 text-sky-600 rounded-lg transition cursor-pointer" title={lang === 'ar' ? 'تعديل' : 'Edit'}>
+                              <Edit2 size={11} strokeWidth={3} />
+                            </button>
+                            <button type="button" onClick={() => handleDeleteFin(item.id)} className="p-1 hover:bg-slate-50 text-rose-600 rounded-lg transition cursor-pointer" title={lang === 'ar' ? 'حذف' : 'Delete'}>
+                              <Trash2 size={11} strokeWidth={3} />
+                            </button>
+                          </div>
+                          <div className="flex-1 text-right min-w-0 flex items-center justify-end gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800">{lang === 'ar' ? item.nameAr : item.nameEn}</p>
+                              <div className="flex items-center justify-end gap-1.5 mt-1 text-[10px] font-semibold">
+                                <span className="text-slate-500 font-mono font-bold">{item.amount.toLocaleString()} EGP</span>
+                                <span className="px-1.5 py-0.5 rounded border font-bold text-[9px] bg-rose-50 text-rose-600 border-rose-200">
+                                  {lang === 'ar' ? '(-) استقطاعات ثابتة' : 'Fixed deduction (-)'}
+                                </span>
+                              </div>
+                            </div>
+                            <span className="w-3 h-3 rounded-full shrink-0 bg-rose-500" />
                           </div>
                         </div>
                       ))}
@@ -3933,7 +4216,7 @@ export const EmployeesTab: React.FC<{
                         </button>
                         <button
                           type="button"
-                          onClick={() => { setEditingHolidayItem(null); setHolidayNameEn(''); setHolidayNameAr(''); setHolidayDate('2026-06-16'); setActiveHolidayModal(true); }}
+                          onClick={() => { setEditingHolidayItem(null); setHolidayNameEn(''); setHolidayNameAr(''); setHolidayPayType('full'); setHolidayCustomPayRate(50); setHolidayCode(''); setActiveHolidayModal(true); }}
                           className="text-[11.5px] font-extrabold bg-orange-500 hover:bg-orange-600 text-white px-3 py-1 rounded-lg flex items-center gap-1 transition shadow-xs cursor-pointer"
                         >
                           <Plus size={12} strokeWidth={3} />
@@ -3941,8 +4224,8 @@ export const EmployeesTab: React.FC<{
                         </button>
                       </div>
                       <div className="flex items-center gap-2">
-                        <h4 className="text-[13.8px] font-black text-slate-700">{lang === 'ar' ? 'الاجازات الرسميه' : 'Public & Corporate Holidays'}</h4>
-                        <span className="bg-orange-50 text-orange-600 text-[11.5px] font-bold px-2 py-0.5 rounded border border-orange-100">{publicHolidays.length}</span>
+                        <h4 className="text-[13.8px] font-black text-slate-700">{lang === 'ar' ? 'الاجازات' : 'Leaves & Holidays'}</h4>
+                        <span className="bg-orange-50 text-orange-600 text-[11.5px] font-bold px-2 py-0.5 rounded border border-orange-100">{leaveTypeCatalog.length}</span>
                       </div>
                     </div>
 
@@ -3953,7 +4236,7 @@ export const EmployeesTab: React.FC<{
                           type="text"
                           value={searchHoliday}
                           onChange={(e) => setSearchHoliday(e.target.value)}
-                          placeholder={lang === 'ar' ? 'بحث في الإجازات والأعياد...' : 'Search holidays...'}
+                          placeholder={lang === 'ar' ? 'بحث في الإجازات...' : 'Search leaves...'}
                           className="w-full h-8 pl-8 pr-3 text-[11.5px] bg-slate-50 border border-slate-200 rounded-lg outline-none focus:bg-white focus:border-orange-500 transition-all font-sans text-right"
                         />
                         {searchHoliday && (
@@ -3964,9 +4247,9 @@ export const EmployeesTab: React.FC<{
 
                     {!catDataCollapsed.holiday && (
                     <div className="max-h-[480px] overflow-y-auto space-y-1.5 pt-3">
-                      {publicHolidays.filter(item => {
+                      {leaveTypeCatalog.filter(item => {
                         const q = searchHoliday.toLowerCase();
-                        return item.nameAr.toLowerCase().includes(q) || item.nameEn.toLowerCase().includes(q);
+                        return !q || item.nameAr.toLowerCase().includes(q) || item.nameEn.toLowerCase().includes(q) || (item.code || '').toLowerCase().includes(q);
                       }).map(item => (
                         <div key={item.id} dir="ltr" className="p-2.5 border border-slate-100 bg-slate-50/60 rounded-xl text-[12.7px] flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1 bg-white border border-slate-150 shadow-xs rounded-lg p-0.5 shrink-0">
@@ -3989,17 +4272,141 @@ export const EmployeesTab: React.FC<{
                           </div>
                           <div className="flex-1 text-right min-w-0 flex items-center justify-end gap-2">
                             <div className="min-w-0">
-                              <p className="font-bold text-slate-800">{lang === 'ar' ? item.nameAr : item.nameEn}</p>
-                              <div className="flex items-center justify-end gap-1.5 mt-1 text-[10px] font-semibold">
-                                <span className="px-1.5 py-0.5 rounded border font-bold text-[9px] bg-orange-50 text-orange-600 border-orange-200 font-mono">
-                                  {item.date}
-                                </span>
-                                <span className="px-1.5 py-0.5 rounded border font-bold text-[9px] bg-emerald-50 text-emerald-600 border-emerald-200">
-                                  {lang === 'ar' ? 'إجازة رسمية' : 'Public holiday'}
-                                </span>
+                              <div className="flex items-center justify-end gap-2">
+                                {item.code ? (
+                                  <span className="bg-orange-100 text-[#FF6900] border border-orange-200 text-[10px] font-black px-1.5 py-0.5 rounded font-mono">{item.code}</span>
+                                ) : null}
+                                <p className="font-extrabold text-slate-800">{lang === 'ar' ? item.nameAr : item.nameEn}</p>
                               </div>
+                              <p className="text-[10px] text-slate-500 font-bold mt-0.5">{leavePayLabel(item)}</p>
                             </div>
-                            <span className="w-3 h-3 rounded-full shrink-0 bg-emerald-500" />
+                            <span className={cn('w-2.5 h-2.5 rounded-full shrink-0', leaveDotClass(item.payType))} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    )}
+                  </div>
+                </div>
+                )}
+
+                {/* Attendance / lateness permits */}
+                {(!maximizedBox || maximizedBox === 'permit') && (
+                <div className={`bg-white border border-slate-200 rounded-3xl p-5 shadow-xs space-y-4 flex flex-col justify-between hover:border-slate-300 transition-all ${maximizedBox === 'permit' ? 'col-span-1 md:col-span-2' : ''}`}>
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5" dir="ltr">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button type="button" onClick={() => handleCatMaximize('permit')} className={maximizedBox === 'permit' ? catCircleBtnFill : catCircleBtnOutline} title={maximizedBox === 'permit' ? (lang === 'ar' ? 'تصغير' : 'Minimize') : (lang === 'ar' ? 'تكبير' : 'Maximize')}>
+                          {maximizedBox === 'permit' ? <Minimize2 className="w-3.5 h-3.5" strokeWidth={2.5} /> : <Maximize2 className="w-3.5 h-3.5" strokeWidth={2.5} />}
+                        </button>
+                        <button type="button" onClick={() => toggleCatData('permit')} className={catCircleBtnFill} title={catDataCollapsed.permit ? (lang === 'ar' ? 'عرض البيانات' : 'Show data') : (lang === 'ar' ? 'إخفاء البيانات' : 'Hide data')}>
+                          {catDataCollapsed.permit ? <ChevronDown className="w-3.5 h-3.5" strokeWidth={2.75} /> : <ChevronUp className="w-3.5 h-3.5" strokeWidth={2.75} />}
+                        </button>
+                        <button type="button" onClick={() => { setEditingPermitId(null); setPermitNameAr(''); setPermitNameEn(''); setPermitPayMode('full'); setPermitCustomAr(''); setPermitCustomEn(''); setActivePermitModal(true); }} className="text-[11.5px] font-extrabold bg-orange-500 hover:bg-orange-600 text-white px-3 py-1 rounded-lg flex items-center gap-1 transition shadow-xs cursor-pointer">
+                          <Plus size={12} strokeWidth={3} />
+                          <span>{lang === 'ar' ? 'إضافة' : 'Add'}</span>
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-[13.8px] font-black text-slate-700">{lang === 'ar' ? 'اذون انصراف / تأخير' : 'Exit / Delay Permits'}</h4>
+                        <span className="bg-orange-50 text-orange-600 text-[11.5px] font-bold px-2 py-0.5 rounded border border-orange-100">{attendancePermits.length}</span>
+                      </div>
+                    </div>
+
+                    <div className="pt-2">
+                      <div className="relative w-full" dir="ltr">
+                        <Search className="absolute top-2.5 left-2.5 text-slate-400 pointer-events-none" size={12} />
+                        <input type="text" value={searchPermit} onChange={(e) => setSearchPermit(e.target.value)} placeholder={lang === 'ar' ? 'بحث في أذون الانصراف والتأخير...' : 'Search departure / lateness permits...'} className="w-full h-8 pl-8 pr-3 text-[11.5px] bg-slate-50 border border-slate-200 rounded-lg outline-none focus:bg-white focus:border-orange-500 transition-all font-sans text-right" />
+                        {searchPermit && (
+                          <button type="button" onClick={() => setSearchPermit('')} className="absolute top-2 right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"><X size={12} /></button>
+                        )}
+                      </div>
+                    </div>
+
+                    {!catDataCollapsed.permit && (
+                    <div className="max-h-[480px] overflow-y-auto space-y-1.5 pt-3">
+                      {attendancePermits.filter((item) => {
+                        const q = searchPermit.toLowerCase();
+                        return !q || item.nameAr.toLowerCase().includes(q) || item.nameEn.toLowerCase().includes(q);
+                      }).map((item) => (
+                        <div key={item.id} dir="ltr" className="p-2.5 border border-slate-100 bg-slate-50/60 rounded-xl text-[12.7px] flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1 bg-white border border-slate-150 shadow-xs rounded-lg p-0.5 shrink-0">
+                            <button type="button" onClick={() => startEditPermit(item)} className="p-1 hover:bg-slate-50 text-sky-600 rounded-lg transition cursor-pointer" title={lang === 'ar' ? 'تعديل' : 'Edit'}>
+                              <Edit2 size={11} strokeWidth={3} />
+                            </button>
+                            <button type="button" onClick={() => handleDeletePermit(item.id)} className="p-1 hover:bg-slate-50 text-rose-600 rounded-lg transition cursor-pointer" title={lang === 'ar' ? 'حذف' : 'Delete'}>
+                              <Trash2 size={11} strokeWidth={3} />
+                            </button>
+                          </div>
+                          <div className="flex-1 text-right min-w-0 flex items-center justify-end gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800">{lang === 'ar' ? item.nameAr : item.nameEn}</p>
+                              <p className="text-[10px] text-slate-500 font-semibold mt-0.5">{permitPayLabel(item)}</p>
+                            </div>
+                            <span className={cn('w-3 h-3 rounded-full shrink-0', permitDotClass(item.payMode))} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    )}
+                  </div>
+                </div>
+                )}
+
+                {/* Identity types */}
+                {(!maximizedBox || maximizedBox === 'identity') && (
+                <div className={`bg-white border border-slate-200 rounded-3xl p-5 shadow-xs space-y-4 flex flex-col justify-between hover:border-slate-300 transition-all ${maximizedBox === 'identity' ? 'col-span-1 md:col-span-2' : ''}`}>
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5" dir="ltr">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button type="button" onClick={() => handleCatMaximize('identity')} className={maximizedBox === 'identity' ? catCircleBtnFill : catCircleBtnOutline} title={maximizedBox === 'identity' ? (lang === 'ar' ? 'تصغير' : 'Minimize') : (lang === 'ar' ? 'تكبير' : 'Maximize')}>
+                          {maximizedBox === 'identity' ? <Minimize2 className="w-3.5 h-3.5" strokeWidth={2.5} /> : <Maximize2 className="w-3.5 h-3.5" strokeWidth={2.5} />}
+                        </button>
+                        <button type="button" onClick={() => toggleCatData('identity')} className={catCircleBtnFill} title={catDataCollapsed.identity ? (lang === 'ar' ? 'عرض البيانات' : 'Show data') : (lang === 'ar' ? 'إخفاء البيانات' : 'Hide data')}>
+                          {catDataCollapsed.identity ? <ChevronDown className="w-3.5 h-3.5" strokeWidth={2.75} /> : <ChevronUp className="w-3.5 h-3.5" strokeWidth={2.75} />}
+                        </button>
+                        <button type="button" onClick={() => { setEditingIdentityId(null); setIdentityNameAr(''); setIdentityNameEn(''); setIdentityCode(''); setActiveIdentityModal(true); }} className="text-[11.5px] font-extrabold bg-orange-500 hover:bg-orange-600 text-white px-3 py-1 rounded-lg flex items-center gap-1 transition shadow-xs cursor-pointer">
+                          <Plus size={12} strokeWidth={3} />
+                          <span>{lang === 'ar' ? 'إضافة' : 'Add'}</span>
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <h4 className="text-[13.8px] font-black text-slate-700">{lang === 'ar' ? 'انواع الهويه' : 'Identity Types'}</h4>
+                        <span className="bg-orange-50 text-orange-600 text-[11.5px] font-bold px-2 py-0.5 rounded border border-orange-100">{identityTypes.length}</span>
+                      </div>
+                    </div>
+
+                    <div className="pt-2">
+                      <div className="relative w-full" dir="ltr">
+                        <Search className="absolute top-2.5 left-2.5 text-slate-400 pointer-events-none" size={12} />
+                        <input type="text" value={searchIdentity} onChange={(e) => setSearchIdentity(e.target.value)} placeholder={lang === 'ar' ? 'بحث في أنواع الهوية...' : 'Search identity types...'} className="w-full h-8 pl-8 pr-3 text-[11.5px] bg-slate-50 border border-slate-200 rounded-lg outline-none focus:bg-white focus:border-orange-500 transition-all font-sans text-right" />
+                        {searchIdentity && (
+                          <button type="button" onClick={() => setSearchIdentity('')} className="absolute top-2 right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"><X size={12} /></button>
+                        )}
+                      </div>
+                    </div>
+
+                    {!catDataCollapsed.identity && (
+                    <div className="max-h-[480px] overflow-y-auto space-y-1.5 pt-3">
+                      {identityTypes.filter((item) => {
+                        const q = searchIdentity.toLowerCase();
+                        return !q || item.nameAr.toLowerCase().includes(q) || item.nameEn.toLowerCase().includes(q) || item.code.toLowerCase().includes(q);
+                      }).map((item) => (
+                        <div key={item.id} dir="ltr" className="p-2.5 border border-slate-100 bg-slate-50/60 rounded-xl text-[12.7px] flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1 bg-white border border-slate-150 shadow-xs rounded-lg p-0.5 shrink-0">
+                            <button type="button" onClick={() => startEditIdentity(item)} className="p-1 hover:bg-slate-50 text-sky-600 rounded-lg transition cursor-pointer" title={lang === 'ar' ? 'تعديل' : 'Edit'}>
+                              <Edit2 size={11} strokeWidth={3} />
+                            </button>
+                            <button type="button" onClick={() => handleDeleteIdentity(item.id)} className="p-1 hover:bg-slate-50 text-rose-600 rounded-lg transition cursor-pointer" title={lang === 'ar' ? 'حذف' : 'Delete'}>
+                              <Trash2 size={11} strokeWidth={3} />
+                            </button>
+                          </div>
+                          <div className="flex-1 text-right min-w-0 flex items-center justify-end gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800">{lang === 'ar' ? item.nameAr : item.nameEn}</p>
+                              <p className="text-[10px] text-slate-400 font-mono font-bold uppercase tracking-wide mt-0.5">{item.code}</p>
+                            </div>
+                            <span className="w-3 h-3 rounded-full shrink-0 bg-orange-500" />
                           </div>
                         </div>
                       ))}
@@ -4028,8 +4435,8 @@ export const EmployeesTab: React.FC<{
                           <Calendar className="w-5 h-5 text-white" />
                           <span>
                             {editingHolidayItem 
-                              ? (lang === 'ar' ? 'تعديل الإجازة الرسمية' : 'Edit Public Holiday') 
-                              : (lang === 'ar' ? 'إضافة إجازة رسمية جديدة' : 'Add New Public Holiday')}
+                              ? (lang === 'ar' ? 'تعديل نوع إجازة' : 'Edit Leave Type') 
+                              : (lang === 'ar' ? 'إضافة نوع إجازة جديد' : 'Add New Leave Type')}
                           </span>
                         </h3>
                         <button 
@@ -4042,13 +4449,10 @@ export const EmployeesTab: React.FC<{
                       </div>
 
                       <div className="p-6 space-y-4">
-                      {/* Modal Body Form */}
                       <form onSubmit={handleSaveHoliday} className="space-y-4 text-left rtl:text-right">
-                        
-                        {/* Name - Generic */}
                         <div>
                           <label className="block text-[10px] font-bold text-slate-400 mb-1 rtl:text-right text-left">
-                            {lang === 'ar' ? 'المسمى' : 'Name'}
+                            {lang === 'ar' ? 'مسمى الإجازة' : 'Leave name'}
                           </label>
                           <input 
                             type="text" 
@@ -4057,32 +4461,57 @@ export const EmployeesTab: React.FC<{
                               setHolidayNameAr(e.target.value);
                               setHolidayNameEn(e.target.value);
                             }} 
-                            placeholder={lang === 'ar' ? 'مثال: ثورة الأحرار' : 'e.g. Revolution Day'} 
+                            placeholder={lang === 'ar' ? 'مثال: إجازة مرضية' : 'e.g. Sick Leave'} 
                             className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-500/50 focus:bg-white transition text-xs font-semibold text-slate-800" 
                             required 
                           />
                         </div>
-
-                        {/* Target Date */}
                         <div>
                           <label className="block text-[10px] font-bold text-slate-400 mb-1 rtl:text-right text-left">
-                            {lang === 'ar' ? 'يوم الإجازة المحدد' : 'Selected Vacation Day'}
+                            {lang === 'ar' ? 'كود مختصر (اختياري)' : 'Short code (optional)'}
                           </label>
                           <input 
-                            type="date" 
-                            value={holidayDate} 
-                            onChange={e => setHolidayDate(e.target.value)} 
+                            type="text" 
+                            value={holidayCode} 
+                            onChange={e => setHolidayCode(e.target.value)} 
+                            placeholder={lang === 'ar' ? 'مثال: م' : 'e.g. S'} 
                             className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-500/50 focus:bg-white transition text-xs font-bold font-mono text-slate-800"
-                            required 
                           />
                         </div>
-
-                        {/* Footer buttons */}
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-400 mb-1 rtl:text-right text-left">
+                            {lang === 'ar' ? 'طريقة احتساب الأجر' : 'Pay calculation'}
+                          </label>
+                          <select
+                            value={holidayPayType}
+                            onChange={(e) => setHolidayPayType(e.target.value as 'full' | 'unpaid' | 'custom')}
+                            className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-500/50 focus:bg-white transition text-xs font-semibold text-slate-800"
+                          >
+                            <option value="full">{lang === 'ar' ? 'بأجر كامل' : 'Full pay'}</option>
+                            <option value="unpaid">{lang === 'ar' ? 'بدون أجر' : 'Unpaid'}</option>
+                            <option value="custom">{lang === 'ar' ? 'بأجر مخصص' : 'Custom pay %'}</option>
+                          </select>
+                        </div>
+                        {holidayPayType === 'custom' && (
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-400 mb-1 rtl:text-right text-left">
+                              {lang === 'ar' ? 'نسبة الأجر المخصص %' : 'Custom pay rate %'}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={holidayCustomPayRate}
+                              onChange={(e) => setHolidayCustomPayRate(Number(e.target.value) || 0)}
+                              className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-500/50 focus:bg-white transition text-xs font-bold font-mono text-slate-800"
+                            />
+                          </div>
+                        )}
                         <div className="flex items-center gap-2 pt-2 rtl:flex-row-reverse">
                           <button type="submit" className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg text-xs transition cursor-pointer">
                             {lang === 'ar' 
-                              ? (editingHolidayItem ? 'تعديل وحفظ' : 'حفظ الإجازة') 
-                              : (editingHolidayItem ? 'Update Holiday' : 'Save Holiday')}
+                              ? (editingHolidayItem ? 'تعديل وحفظ' : 'حفظ نوع الإجازة') 
+                              : (editingHolidayItem ? 'Update Leave Type' : 'Save Leave Type')}
                           </button>
                           <button 
                             type="button" 
@@ -4092,7 +4521,6 @@ export const EmployeesTab: React.FC<{
                             {lang === 'ar' ? 'إلغاء' : 'Cancel'}
                           </button>
                         </div>
-
                       </form>
                       </div>
                     </motion.div>
@@ -4115,14 +4543,18 @@ export const EmployeesTab: React.FC<{
                         <h3 className="text-xs font-black text-white flex items-center gap-2">
                           <Calendar className="w-5 h-5 text-white" />
                           <span>
-                            {editingFinItem 
-                              ? (lang === 'ar' ? 'تعديل البند المالي' : 'Edit Financial Setup Item') 
-                              : (lang === 'ar' ? 'إضافة بند مالي جديد' : 'Add Financial Setup Item')}
+                            {finModalMode === 'fixedDeduction'
+                              ? (editingFinItem
+                                  ? (lang === 'ar' ? 'تعديل استقطاع ثابت' : 'Edit Fixed Deduction')
+                                  : (lang === 'ar' ? 'إضافة استقطاع ثابت جديد' : 'Add New Fixed Deduction'))
+                              : (editingFinItem
+                                  ? (lang === 'ar' ? 'تعديل البند المالي' : 'Edit Financial Setup Item')
+                                  : (lang === 'ar' ? 'إضافة بند مالي جديد' : 'Add Financial Setup Item'))}
                           </span>
                         </h3>
                         <button 
                           type="button"
-                          onClick={() => { setEditingFinItem(null); setActiveFinModal(false); }}
+                          onClick={() => { setEditingFinItem(null); setFinModalMode('all'); setActiveFinModal(false); }}
                           className="text-white hover:text-orange-100 p-1.5 rounded-lg hover:bg-orange-600 transition cursor-pointer"
                         >
                           <X size={14} strokeWidth={2.5} />
@@ -4133,7 +4565,17 @@ export const EmployeesTab: React.FC<{
                       {/* Modal Body Form */}
                       <form onSubmit={handleSaveFinItem} className="space-y-4 text-left rtl:text-right">
                         
-                        {/* Choice Selector between Allowance and Deduction */}
+                        {finModalMode === 'fixedDeduction' ? (
+                          <div>
+                            <label className="block text-[10px] font-extrabold text-slate-400 mb-2 rtl:text-right text-left">
+                              {lang === 'ar' ? 'نوع البند المالي' : 'Financial Item Category'}
+                            </label>
+                            <div className="w-full py-2.5 px-3 rounded-lg border border-rose-300 bg-rose-50 text-rose-700 font-extrabold text-center">
+                              <span className="text-xs font-black block">{lang === 'ar' ? 'استقطاعات ثابتة' : 'Fixed Deductions'}</span>
+                              <span className="text-[9px] opacity-80">Deduction (-)</span>
+                            </div>
+                          </div>
+                        ) : (
                         <div>
                           <label className="block text-[10px] font-extrabold text-slate-400 mb-2 rtl:text-right text-left">
                             {lang === 'ar' ? 'نوع البند المالي' : 'Financial Item Category'}
@@ -4176,8 +4618,9 @@ export const EmployeesTab: React.FC<{
                             </button>
                           </div>
                         </div>
+                        )}
 
-                        {/* Name (Mسمى) - En */}
+                        {finModalMode !== 'fixedDeduction' ? (
                         <div>
                           <label className="block text-[10px] font-bold text-slate-400 mb-1 rtl:text-right text-left">
                             {lang === 'ar' ? 'المسمى بالإنجليزية' : 'Name (English)'}
@@ -4191,23 +4634,22 @@ export const EmployeesTab: React.FC<{
                             required 
                           />
                         </div>
+                        ) : null}
 
-                        {/* Name (Mسمى) - Ar */}
                         <div>
                           <label className="block text-[10px] font-bold text-slate-400 mb-1 rtl:text-right text-left">
-                            {lang === 'ar' ? 'المسمى بالعربية' : 'Name (Arabic)'}
+                            {lang === 'ar' ? 'المسمى' : 'Name'}
                           </label>
                           <input 
                             type="text" 
                             value={finNameAr} 
                             onChange={e => setFinNameAr(e.target.value)} 
-                            placeholder="مثال: خصم التأمين الطبي" 
+                            placeholder={lang === 'ar' ? 'مثلاً: بدل انتقال / خصم التأمين الطبي' : 'e.g. Transit allowance / medical deduction'} 
                             className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-500/50 focus:bg-white transition text-xs font-semibold text-slate-800" 
                             required 
                           />
                         </div>
 
-                        {/* Value (القيمة) */}
                         <div>
                           <label className="block text-[10px] font-bold text-slate-400 mb-1 rtl:text-right text-left">
                             {lang === 'ar' ? 'القيمة المالية (ج.م)' : 'Value (EGP)'}
@@ -4222,23 +4664,139 @@ export const EmployeesTab: React.FC<{
                           />
                         </div>
 
-                        {/* Footer buttons */}
                         <div className="flex items-center gap-2 pt-2 rtl:flex-row-reverse">
                           <button type="submit" className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg text-xs transition cursor-pointer">
                             {lang === 'ar' 
-                              ? (editingFinItem ? 'تعديل وحفظ' : 'حفظ البند المالي') 
+                              ? (editingFinItem ? 'تعديل وحفظ' : (finModalMode === 'fixedDeduction' ? 'حفظ البند المالي' : 'حفظ البند المالي')) 
                               : (editingFinItem ? 'Update Financial Item' : 'Save Item')}
                           </button>
                           <button 
                             type="button" 
-                            onClick={() => { setEditingFinItem(null); setActiveFinModal(false); }} 
+                            onClick={() => { setEditingFinItem(null); setFinModalMode('all'); setActiveFinModal(false); }} 
                             className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold rounded-lg text-xs transition cursor-pointer"
                           >
-                            {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+                            {lang === 'ar' ? 'إلغاء ورجوع' : 'Cancel'}
                           </button>
                         </div>
 
                       </form>
+                      </div>
+                    </motion.div>
+                  </div>
+                )}
+              </AnimatePresence>
+
+              {/* Permit modal */}
+              <AnimatePresence>
+                {activePermitModal && (
+                  <div className="fixed inset-0 bg-[#0a1945]/40 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+                    <motion.div
+                      initial={{ scale: 0.95, opacity: 0, y: -40 }}
+                      animate={{ scale: 1, opacity: 1, y: 0 }}
+                      exit={{ scale: 0.95, opacity: 0, y: -40 }}
+                      className="bg-white border border-gray-300 rounded-3xl overflow-hidden shadow-2xl max-w-sm w-full text-xs select-none"
+                    >
+                      <div className="flex items-center justify-between bg-orange-500 text-white px-5" style={{ height: '56px' }}>
+                        <h3 className="text-xs font-black text-white flex items-center gap-2">
+                          <Clock className="w-5 h-5 text-white" />
+                          <span>{editingPermitId ? (lang === 'ar' ? 'تعديل إذن' : 'Edit Permit') : (lang === 'ar' ? 'إضافة إذن جديد' : 'Add New Permit')}</span>
+                        </h3>
+                        <button type="button" onClick={() => setActivePermitModal(false)} className="text-white hover:text-orange-100 p-1.5 rounded-lg hover:bg-orange-600 transition cursor-pointer">
+                          <X size={14} strokeWidth={2.5} />
+                        </button>
+                      </div>
+                      <div className="p-6 space-y-4">
+                        <form onSubmit={handleSavePermit} className="space-y-4 text-left rtl:text-right">
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-400 mb-1 rtl:text-right text-left">{lang === 'ar' ? 'مسمى الإذن' : 'Permit name'}</label>
+                            <input type="text" value={permitNameAr} onChange={(e) => setPermitNameAr(e.target.value)} placeholder={lang === 'ar' ? 'مثال: إذن انصراف مبكر / إذن تأخير صباحي / إذن مأمورية' : 'e.g. Early leave / morning delay / mission'} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-500/50 focus:bg-white transition text-xs font-semibold text-slate-800" required />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-extrabold text-slate-400 mb-2 rtl:text-right text-left">{lang === 'ar' ? 'طريقة احتساب الإذن' : 'Permit pay calculation'}</label>
+                            <div className="grid grid-cols-1 gap-2">
+                              {([
+                                { id: 'full' as const, ar: 'بأجر كامل', en: 'Full pay' },
+                                { id: 'unpaid' as const, ar: 'بدون أجر', en: 'Unpaid' },
+                                { id: 'custom' as const, ar: 'بأجر مخصص', en: 'Custom pay' },
+                              ]).map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => setPermitPayMode(opt.id)}
+                                  className={cn(
+                                    'py-2.5 px-3 rounded-lg border font-bold text-right transition-all flex items-center justify-between gap-2 cursor-pointer',
+                                    permitPayMode === opt.id
+                                      ? 'border-orange-500 bg-orange-50 text-orange-700'
+                                      : 'border-gray-300 hover:bg-slate-50 text-slate-500',
+                                  )}
+                                >
+                                  <span className={cn('w-2.5 h-2.5 rounded-full', permitPayMode === opt.id ? 'bg-orange-500' : 'bg-sky-300')} />
+                                  <span className="flex-1 text-xs font-black">{lang === 'ar' ? opt.ar : opt.en}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          {permitPayMode === 'custom' ? (
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-400 mb-1 rtl:text-right text-left">{lang === 'ar' ? 'وصف الأجر المخصص' : 'Custom pay description'}</label>
+                              <input type="text" value={permitCustomAr} onChange={(e) => setPermitCustomAr(e.target.value)} placeholder={lang === 'ar' ? 'مثلاً: بأجر مخصوم (50% من الأجر الطبيعي)' : 'e.g. Deducted pay (50%)'} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-500/50 focus:bg-white transition text-xs font-semibold text-slate-800" />
+                            </div>
+                          ) : null}
+                          <div className="flex items-center gap-2 pt-2 rtl:flex-row-reverse">
+                            <button type="submit" className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg text-xs transition cursor-pointer">
+                              {lang === 'ar' ? 'حفظ الإذن' : 'Save Permit'}
+                            </button>
+                            <button type="button" onClick={() => setActivePermitModal(false)} className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold rounded-lg text-xs transition cursor-pointer">
+                              {lang === 'ar' ? 'إلغاء ورجوع' : 'Cancel'}
+                            </button>
+                          </div>
+                        </form>
+                      </div>
+                    </motion.div>
+                  </div>
+                )}
+              </AnimatePresence>
+
+              {/* Identity type modal */}
+              <AnimatePresence>
+                {activeIdentityModal && (
+                  <div className="fixed inset-0 bg-[#0a1945]/40 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+                    <motion.div
+                      initial={{ scale: 0.95, opacity: 0, y: -40 }}
+                      animate={{ scale: 1, opacity: 1, y: 0 }}
+                      exit={{ scale: 0.95, opacity: 0, y: -40 }}
+                      className="bg-white border border-gray-300 rounded-3xl overflow-hidden shadow-2xl max-w-sm w-full text-xs select-none"
+                    >
+                      <div className="flex items-center justify-between bg-orange-500 text-white px-5" style={{ height: '56px' }}>
+                        <h3 className="text-xs font-black text-white flex items-center gap-2">
+                          <FileText className="w-5 h-5 text-white" />
+                          <span>{editingIdentityId ? (lang === 'ar' ? 'تعديل نوع هوية' : 'Edit Identity Type') : (lang === 'ar' ? 'إضافة نوع هوية جديد' : 'Add New Identity Type')}</span>
+                        </h3>
+                        <button type="button" onClick={() => setActiveIdentityModal(false)} className="text-white hover:text-orange-100 p-1.5 rounded-lg hover:bg-orange-600 transition cursor-pointer">
+                          <X size={14} strokeWidth={2.5} />
+                        </button>
+                      </div>
+                      <div className="p-6 space-y-4">
+                        <form onSubmit={handleSaveIdentity} className="space-y-4 text-left rtl:text-right">
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-400 mb-1 rtl:text-right text-left">
+                              {lang === 'ar' ? 'مسمى نوع الهوية' : 'Identity type name'} <span className="text-rose-500">*</span>
+                            </label>
+                            <input type="text" value={identityNameAr} onChange={(e) => setIdentityNameAr(e.target.value)} placeholder={lang === 'ar' ? 'أدخل مسمى نوع الهوية (مثال: بطاقة شخصية، جواز سفر)...' : 'Enter identity type name...'} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-500/50 focus:bg-white transition text-xs font-semibold text-slate-800" required />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-400 mb-1 rtl:text-right text-left">{lang === 'ar' ? 'رمز أو كود الهوية (اختياري)' : 'Identity code (optional)'}</label>
+                            <input type="text" value={identityCode} onChange={(e) => setIdentityCode(e.target.value)} placeholder={lang === 'ar' ? 'مثال: NID / PASS / DRV' : 'e.g. NID / PASS / DRV'} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-500/50 focus:bg-white transition text-xs font-semibold text-slate-800 uppercase" />
+                          </div>
+                          <div className="flex items-center gap-2 pt-2 rtl:flex-row-reverse">
+                            <button type="submit" className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg text-xs transition cursor-pointer">
+                              {lang === 'ar' ? 'حفظ نوع الهوية' : 'Save Identity Type'}
+                            </button>
+                            <button type="button" onClick={() => setActiveIdentityModal(false)} className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold rounded-lg text-xs transition cursor-pointer">
+                              {lang === 'ar' ? 'إلغاء ورجوع' : 'Cancel'}
+                            </button>
+                          </div>
+                        </form>
                       </div>
                     </motion.div>
                   </div>
@@ -4422,974 +4980,17 @@ export const EmployeesTab: React.FC<{
           )}
 
           {activeMenu === 'directory' && (
-            <div className="space-y-6">
-              
-              {/* Stylish and elegant Header Section */}
-              <div className="bg-gradient-to-r from-slate-50 to-orange-50/30 p-5 rounded-2xl border border-gray-300/65 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-[22px] -mt-[10px] h-auto">
-                <div className="rtl:text-right text-left pb-1">
-                  <span className="bg-orange-500 text-white font-extrabold text-[10px] uppercase tracking-widest px-2.5 py-1 rounded-full">
-                    {lang === 'ar' ? 'سجل طاقم العمل' : 'Staff Directory'}
-                  </span>
-                  <h3 className="text-md md:text-lg font-black text-[#0a1945] mt-1.5 flex items-center gap-2">
-                    <Users className="text-orange-500 animate-pulse" size={19} />
-                    <span>{lang === 'ar' ? 'ملفات طاقم العمل والموظفين' : 'Staff Registry & Profile Directory'}</span>
-                  </h3>
-                  <p className="text-slate-500 text-xs mt-1 max-w-xl font-normal leading-relaxed">
-                    {lang === 'ar' 
-                      ? 'انشاء ملفات الموظفين الجدد وتحديد الادارات والاقسام' 
-                      : 'Create new employee profiles and assign departments & sections'}
-                  </p>
-                </div>
-
-                {/* Total + Add Employee inside strip bounds */}
-                <div className="flex flex-col gap-2 shrink-0 w-full md:w-[220px]">
-                  <div className="bg-orange-50 border border-orange-100 py-2 px-4 rounded-xl text-center font-sans w-full">
-                    <span className="block text-[10px] uppercase tracking-wider font-extrabold text-orange-500">{lang === 'ar' ? 'إجمالي الموظفين' : 'Total Employees'}</span>
-                    <span className="text-base font-black text-orange-600 font-mono mt-0.5 block leading-none">
-                      {filteredStaff.length}
-                    </span>
-                  </div>
-                  <button 
-                    type="button"
-                    onClick={openAddEmployeeModal}
-                    className="hidden md:flex w-full h-[36px] bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg shadow-sm transition-all items-center justify-center gap-1.5 cursor-pointer text-xs uppercase tracking-wider"
-                  >
-                    <UserPlus size={15} />
-                    <span className="text-[10px] whitespace-nowrap">{lang === 'ar' ? 'إضافة موظف' : 'Add Employee'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Mobile Actions Panel (Search, Add, Export, Filter/View/Columns) */}
-              <div className="flex md:hidden flex-col gap-3 mb-4 mt-2">
-                {/* 1. Search */}
-                <div className="relative w-full">
-                  <Search size={16} className="absolute left-3 rtl:right-3 rtl:left-auto text-slate-400 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input 
-                    type="text"
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    placeholder={lang === 'ar' ? 'البحث بالاسم، الكود، البريد...' : 'Search by name, ID...'}
-                    className="w-full text-sm p-3 pl-10 pr-10 rtl:pr-10 rtl:pl-10 bg-white border border-gray-300 rounded-xl outline-none focus:border-orange-400 transition shadow-sm h-[44px]"
-                  />
-                  {searchQuery && (
-                    <button
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-3 rtl:left-3 rtl:right-auto top-1/2 -translate-y-1/2 p-1 text-slate-450 hover:text-orange-500 rounded-lg hover:bg-slate-100 transition cursor-pointer"
-                    >
-                      <X size={15} />
-                    </button>
-                  )}
-                </div>
-
-                {/* 2. Add Employee */}
-                <button 
-                  onClick={openAddEmployeeModal}
-                  className="w-full h-[44px] bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer text-sm uppercase tracking-wider"
-                >
-                  <UserPlus size={18} />
-                  <span>{lang === 'ar' ? 'إضافة موظف' : 'Add Employee'}</span>
-                </button>
-
-                {/* 3. Filter, View Mode, Columns, Download — RTL: 1 settings … cards orange */}
-                <div className="flex items-center justify-between gap-2 w-full" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                  <button 
-                    onClick={() => {
-                      setTempVisibleColumns({ ...visibleColumns });
-                      setColumnSettingsOpen(!columnSettingsOpen);
-                    }}
-                    className="flex-1 h-[44px] text-xs font-black bg-white border border-gray-300 hover:border-orange-400 hover:text-orange-500 text-slate-700 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer select-none shadow-sm"
-                  >
-                    <Settings2 size={15} className="text-orange-500" />
-                    <span>{lang === 'ar' ? 'أعمدة' : 'Columns'}</span>
-                  </button>
-                  <div className="h-[44px] w-[44px] shrink-0">
-                    <ExportDataButton
-                      lang={lang}
-                      hideText
-                      onToast={triggerHrToast}
-                      onCopy={() => triggerHrToast(lang === 'ar' ? 'تم نسخ بيانات الموظفين إلى الحافظة' : 'Staff profiles copied to clipboard!')}
-                      onPrint={() => triggerHrToast(lang === 'ar' ? 'تم فتح خيارات الطباعة للجدول' : 'Print dialog opened!')}
-                      className="w-full h-full block"
-                      buttonClassName="!w-full !h-full !min-h-[44px]"
-                    />
-                  </div>
-                  <button
-                    onClick={() => setDirViewMode(dirViewMode === 'table' ? 'kanban' : 'table')}
-                    className="flex-1 h-[44px] text-xs font-black bg-white border border-gray-300 hover:border-orange-400 hover:text-orange-500 text-slate-700 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer select-none shadow-sm"
-                  >
-                    {dirViewMode === 'table' ? (
-                      <>
-                        <LayoutGrid size={15} className="text-orange-500" />
-                        <span>{lang === 'ar' ? 'بطاقات' : 'Cards'}</span>
-                      </>
-                    ) : (
-                      <>
-                        <List size={15} className="text-orange-500" />
-                        <span>{lang === 'ar' ? 'جدول' : 'Table'}</span>
-                      </>
-                    )}
-                  </button>
-                  <button
-                    onClick={handleToggleColumnFilters}
-                    className={cn(
-                      "flex-1 h-[44px] text-xs font-black rounded-lg border transition flex items-center justify-center gap-1.5 cursor-pointer select-none shadow-sm",
-                      isColumnFiltersOpen 
-                        ? "bg-[#0a1945] text-white border-[#0a1945]" 
-                        : "bg-white text-black border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                    )}
-                  >
-                    <Filter size={15} className={isColumnFiltersOpen ? "text-white" : "text-orange-500"} />
-                    <span>{lang === 'ar' ? 'تصفية' : 'Filter'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Profiles Directory CONTAINER (Responsive Views) */}
-              
-              {/* VIEW 1: DESKTOP INTERACTIVE TABLE (Large screens only) */}
-              <div className="bg-white border-4 border-white rounded-2xl overflow-visible shadow-md relative hidden md:block">
-                <div className="p-3.5 border-b border-gray-300 bg-slate-50/50 hidden md:flex flex-col sm:flex-row justify-between items-start sm:items-center rtl:flex-row-reverse gap-3.5 min-h-[48px] h-auto">
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 w-full sm:w-auto flex-1 max-w-md" style={{ direction: 'ltr' }}>
-                    <div className="relative flex-1 flex items-center min-w-0">
-                      <Search size={14} className="absolute left-3 rtl:right-3 rtl:left-auto text-slate-400 pointer-events-none" />
-                      <input 
-                        type="text"
-                        value={searchQuery}
-                        onChange={e => setSearchQuery(e.target.value)}
-                        placeholder={lang === 'ar' ? 'البحث بالاسم، الكود، البريد...' : 'Search by name, ID...'}
-                        style={{ height: '36px' }}
-                        className="w-full text-xs p-2 pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-xl outline-none focus:border-orange-400 transition h-[36px]"
-                      />
-                      {searchQuery && (
-                        <button
-                          onClick={() => setSearchQuery('')}
-                          className="absolute right-3 rtl:left-3 rtl:right-auto top-1/2 -translate-y-1/2 p-0.5 text-slate-450 hover:text-orange-500 rounded-lg hover:bg-slate-100 transition cursor-pointer"
-                          title={lang === 'ar' ? 'مسح البحث' : 'Clear search'}
-                        >
-                          <X size={13} />
-                        </button>
-                      )}
-                    </div>
-
-                    {dirViewMode === 'table' && (
-                      <div className="relative group/filter shrink-0">
-                        <button
-                          onClick={handleToggleColumnFilters}
-                          style={{ height: '36px' }}
-                          className={cn(
-                            "p-2 px-3 text-xs font-black rounded-lg border transition flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap min-h-[36px]",
-                            isColumnFiltersOpen 
-                              ? "bg-[#0a1945] text-white border-[#0a1945]" 
-                              : "bg-white text-black border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                          )}
-                        >
-                          <Filter size={13} className="text-orange-500" />
-                        </button>
-                        
-                        {/* Tooltip on Hover */}
-                        <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/filter:block bg-slate-800 text-white text-[10px] py-1 px-2 rounded shadow-lg whitespace-nowrap z-50 font-bold font-sans pointer-events-none">
-                          {lang === 'ar' ? 'بحث متقدم' : 'Advanced Search'}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  
-                  <div className="flex items-center gap-2 w-full justify-between sm:w-auto sm:justify-start" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                    {/* 1. Settings (rightmost in RTL) */}
-                    <div className="relative group/settings">
-                      <button 
-                        onClick={() => {
-                          setTempVisibleColumns({ ...visibleColumns });
-                          setColumnSettingsOpen(!columnSettingsOpen);
-                        }}
-                        style={{ height: '36px' }}
-                        className="p-2 text-black hover:text-orange-500 bg-white border border-gray-300 hover:border-orange-400 rounded-lg hover:shadow-xs transition cursor-pointer flex items-center justify-center font-black text-[11px] min-h-[36px] w-[36px]"
-                      >
-                        <Settings size={14} className="text-orange-500 animate-spin-hover" />
-                      </button>
-                      
-                      {/* Tooltip on Hover */}
-                      <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/settings:block bg-slate-800 text-white text-[10px] py-1 px-2 rounded shadow-lg whitespace-nowrap z-50 font-bold font-sans pointer-events-none">
-                        {lang === 'ar' ? 'تخصيص الأعمدة' : 'Customize Columns'}
-                      </div>
-                    
-                    {/* Choose Columns Popover - EXACT MATCH with screenshot */}
-                    <AnimatePresence>
-                      {columnSettingsOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setColumnSettingsOpen(false)} />
-                  <div 
-                    className="absolute mt-2 top-full left-0 rtl:left-auto rtl:right-0 w-48 bg-white rounded-lg border border-gray-300 shadow-2xl z-50 overflow-visible"
-                  >
-                    <div className="px-3 py-2 border-b border-gray-200 flex justify-between items-center bg-white rounded-t-lg rtl:flex-row-reverse">
-                      <button onClick={() => setColumnSettingsOpen(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
-                        <X size={12} />
-                      </button>
-                      <h4 className="font-bold text-[#1e293b] text-[11px]">
-                        {lang === 'ar' ? 'اختر الأعمدة' : 'Choose Columns'}
-                      </h4>
-                    </div>
-                    <div className="p-1.5 space-y-0 max-h-72 overflow-y-auto custom-scrollbar text-start rtl:text-right bg-white">
-                      {Object.entries({
-                        name: { en: 'Staff & ID', ar: 'الموظف والكود' },
-                        role: { en: 'Role Title', ar: 'المسمى الوظيفي' },
-                        department: { en: 'Admin Dept', ar: 'القسم والعمليات' },
-                        branch: { en: 'Assigned Branch', ar: 'الفرع التابع له' },
-                        salary: { en: 'Base Salary', ar: 'المرتب الأساسي' },
-                        hireDate: { en: 'Hire Date', ar: 'تاريخ التعيين' },
-                        status: { en: 'Attendance Sync', ar: 'حالة الحضور' },
-                      }).map(([key, label]) => (
-                        <label key={key} className="flex items-center gap-3 hover:bg-slate-50 p-1.5 rounded-md cursor-pointer select-none group transition-colors">
-                          <input 
-                            type="checkbox" 
-                            checked={!!tempVisibleColumns[key]} 
-                            onChange={(e) => setTempVisibleColumns(prev => ({ ...prev, [key]: e.target.checked }))}
-                            className="w-3.5 h-3.5 rounded border-gray-300 text-orange-500 focus:ring-orange-400 cursor-pointer"
-                          />
-                          <span className="text-[10px] font-bold text-slate-700">{lang === 'ar' ? label.ar : label.en}</span>
-                        </label>
-                      ))}
-                    </div>
-                    <div className="px-2 py-2 border-t border-gray-200 flex gap-1.5 bg-slate-50 rounded-b-lg">
-                      <button
-                          onClick={() => setColumnSettingsOpen(false)}
-                          className="flex-1 py-1.5 text-[9px] font-black bg-white border border-gray-300 rounded-md"
-                        >
-                          {lang === 'ar' ? 'إلغاء' : 'Cancel'}
-                        </button>
-                        <button
-                          onClick={() => {
-                            setVisibleColumns({ ...tempVisibleColumns });
-                            setColumnSettingsOpen(false);
-                          }}
-                          className="flex-1 py-1.5 text-[9px] font-black bg-[#0a1945] text-white rounded-md"
-                        >
-                          {lang === 'ar' ? 'تطبيق' : 'Apply'}
-                        </button>
-                    </div>
-                  </div>
-                </>
-                      )}
-                    </AnimatePresence>
-                    </div>
-
-                    {/* 2. Download between settings and cards */}
-                    <div className="relative" style={{ height: '36px', width: '36px' }}>
-                      <ExportDataButton
-                        lang={lang}
-                        hideText
-                        onToast={triggerHrToast}
-                        onCopy={() => triggerHrToast(lang === 'ar' ? 'تم نسخ بيانات الموظفين إلى الحافظة' : 'Staff profiles copied to clipboard!')}
-                        onPrint={() => triggerHrToast(lang === 'ar' ? 'تم فتح خيارات الطباعة للجدول' : 'Print dialog opened!')}
-                        className="w-full h-full block"
-                        buttonClassName="!w-[36px] !h-[36px] !min-h-[36px]"
-                      />
-                    </div>
-
-                    {/* 3. Cards / Table toggle — orange grid icon */}
-                    <div className="relative group/toggle">
-                      <button
-                        onClick={() => setDirViewMode(dirViewMode === 'table' ? 'kanban' : 'table')}
-                        style={{ height: '36px' }}
-                        className="flex items-center justify-center gap-1.5 p-2 px-3 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-650 hover:shadow-xs transition cursor-pointer select-none min-h-[36px] text-[11px] font-black"
-                      >
-                        {dirViewMode === 'table' ? (
-                          <>
-                            <LayoutGrid size={14} className="text-orange-500" />
-                            <span className="font-sans">
-                              {lang === 'ar' ? 'بطاقات' : 'Cards'}
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <List size={14} className="text-orange-500" />
-                            <span className="font-sans">
-                              {lang === 'ar' ? 'جدول' : 'Table'}
-                            </span>
-                          </>
-                        )}
-                      </button>
-                      
-                      {/* Tooltip on Hover */}
-                      <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/toggle:block bg-slate-800 text-white text-[10px] py-1 px-2 rounded shadow-lg whitespace-nowrap z-50 font-bold font-sans">
-                        {dirViewMode === 'table' 
-                          ? (lang === 'ar' ? 'تحويل لعرض البطاقات' : 'Switch to Cards view')
-                          : (lang === 'ar' ? 'تحويل للجدول الكلاسيكي' : 'Switch to Classic Table view')
-                        }
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {dirViewMode === 'table' ? (
-                  <div className="hidden md:block overflow-x-auto max-h-[520px] overflow-y-auto relative border-[3px] border-white rounded-2xl shadow-md bg-white">
-                  <table className="w-full text-left rtl:text-right text-xs table-auto">
-                    <thead className="font-sans border-b border-gray-300 sticky top-0 z-30 bg-orange-500 text-white select-none">
-                      <tr className="bg-orange-500 text-white font-extrabold rounded-none">
-                        {visibleColumns.name && <th className="py-3.5 px-5 font-bold rounded-none">{lang==='ar'?'الموظف والكود':'Staff Member & ID'}</th>}
-                        {visibleColumns.role && <th className="py-3.5 px-5 font-bold">{lang==='ar'?'المسمى التنظيمي':'Role title'}</th>}
-                        {visibleColumns.department && <th className="py-3.5 px-5 font-bold">{lang==='ar'?'الإدارات والأقسام':'Admin Dept'}</th>}
-                        {visibleColumns.branch && <th className="py-3.5 px-5 font-bold text-center">{lang==='ar'?'الفرع التابع له':'Assigned Branch'}</th>}
-                        {visibleColumns.salary && <th className="py-3.5 px-5 text-center font-bold">{lang==='ar'?'المرتب الأساسي':'Base Salary'}</th>}
-                        {visibleColumns.hireDate && <th className="py-3.5 px-5 text-center font-bold">{lang==='ar'?'تاريخ التعيين':'Hire Date'}</th>}
-                        {visibleColumns.status && <th className="py-3.5 px-5 text-center font-bold">{lang==='ar'?'الدوام والبصمة':'Attendance'}</th>}
-                        <th className="py-3.5 px-5 text-center font-bold">{lang==='ar'?'التحكم والعمليات':'Actions'}</th>
-                      </tr>
-                      {isColumnFiltersOpen && (
-                        <tr className="bg-slate-100 border-b border-gray-300">
-                          {visibleColumns.name && (
-                            <td className="py-2 px-3">
-                              <div className="relative">
-                                <input
-                                  type="text"
-                                  value={colSearchName}
-                                  onChange={(e) => setColSearchName(e.target.value)}
-                                  placeholder={lang === 'ar' ? 'بحث بالاسم...' : 'Filter...'}
-                                  className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-sans"
-                                />
-                                {colSearchName && (
-                                  <button onClick={() => setColSearchName('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                    <X size={10} />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                          {visibleColumns.role && (
-                            <td className="py-2 px-3">
-                              <div className="relative">
-                                <input
-                                  type="text"
-                                  value={colSearchRole}
-                                  onChange={(e) => setColSearchRole(e.target.value)}
-                                  placeholder={lang === 'ar' ? 'بحث بمسمى...' : 'Filter...'}
-                                  className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-sans"
-                                />
-                                {colSearchRole && (
-                                  <button onClick={() => setColSearchRole('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                    <X size={10} />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                          {visibleColumns.department && (
-                            <td className="py-2 px-3">
-                              <div className="relative">
-                                <input
-                                  type="text"
-                                  value={colSearchDept}
-                                  onChange={(e) => setColSearchDept(e.target.value)}
-                                  placeholder={lang === 'ar' ? 'بحث بقسم...' : 'Filter...'}
-                                  className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-sans"
-                                />
-                                {colSearchDept && (
-                                  <button onClick={() => setColSearchDept('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                    <X size={10} />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                          {visibleColumns.branch && (
-                            <td className="py-2 px-3">
-                              <div className="relative">
-                                <input
-                                  type="text"
-                                  value={colSearchBranch}
-                                  onChange={(e) => setColSearchBranch(e.target.value)}
-                                  placeholder={lang === 'ar' ? 'بحث بفرع...' : 'Filter...'}
-                                  className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-sans text-center"
-                                />
-                                {colSearchBranch && (
-                                  <button onClick={() => setColSearchBranch('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                    <X size={10} />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                          {visibleColumns.salary && (
-                            <td className="py-2 px-3">
-                              <div className="relative">
-                                <input
-                                  type="text"
-                                  value={colSearchSalary}
-                                  onChange={(e) => setColSearchSalary(e.target.value)}
-                                  placeholder={lang === 'ar' ? 'بحث براتب...' : 'Filter...'}
-                                  className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 text-center font-sans"
-                                />
-                                {colSearchSalary && (
-                                  <button onClick={() => setColSearchSalary('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                    <X size={10} />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                          {visibleColumns.hireDate && (
-                            <td className="py-2 px-3">
-                              <div className="relative">
-                                <input
-                                  type="text"
-                                  value={colSearchHireDate}
-                                  onChange={(e) => setColSearchHireDate(e.target.value)}
-                                  placeholder={lang === 'ar' ? 'تاريخ...' : 'Filter...'}
-                                  className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 text-center font-sans"
-                                />
-                                {colSearchHireDate && (
-                                  <button onClick={() => setColSearchHireDate('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                    <X size={10} />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                          {visibleColumns.status && (
-                            <td className="py-2 px-3">
-                              <div className="relative">
-                                <input
-                                  type="text"
-                                  value={colSearchStatus}
-                                  onChange={(e) => setColSearchStatus(e.target.value)}
-                                  placeholder={lang === 'ar' ? 'حالة...' : 'Filter...'}
-                                  className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 text-center font-sans"
-                                />
-                                {colSearchStatus && (
-                                  <button onClick={() => setColSearchStatus('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                    <X size={10} />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          )}
-                          <td className="py-2 px-3 text-center">
-                            {(colSearchName || colSearchRole || colSearchDept || colSearchBranch || colSearchSalary || colSearchHireDate || colSearchStatus) && (
-                              <button
-                                onClick={() => {
-                                  setColSearchName('');
-                                  setColSearchRole('');
-                                  setColSearchDept('');
-                                  setColSearchBranch('');
-                                  setColSearchSalary('');
-                                  setColSearchHireDate('');
-                                  setColSearchStatus('');
-                                }}
-                                className="text-[9px] font-bold text-red-500 hover:text-red-650 hover:underline transition"
-                              >
-                                {lang === 'ar' ? 'مسح' : 'Clear'}
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      )}
-                    </thead>
-                    <tbody className="divide-y divide-gray-300 border-x border-b border-gray-300 text-slate-700 text-xs">
-                      {paginatedStaff.map(emp => {
-                        const dept = departments.find(d => d.id === emp.departmentId);
-                        const sect = sections.find(s => s.id === emp.sectionId);
-                        const grp = employeeGroups.find(g => g.id === emp.groupId);
-                        const empShift = shifts.find(s => s.id === emp.shiftId);
-                        
-                        return (
-                          <tr key={emp.id} className="hover:bg-slate-50/20 transition-all">
-                            {/* 1. Employee Info Column */}
-                            {visibleColumns.name && (
-                              <td className="py-[13px] px-5">
-                                <div className="flex items-center gap-3 rtl:flex-row-reverse text-left rtl:text-right">
-                                  <div className="w-9 h-9 rounded-xl bg-[#0a1945] text-white font-black flex items-center justify-center text-[10px] tracking-wider relative group-hover:scale-105 transition-all outline outline-1 outline-slate-105">
-                                    {emp.name.split(' ').slice(0, 2).map(n=>n[0]).join('')}
-                                    <span className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${grp?.color || 'bg-slate-400'}`} />
-                                  </div>
-                                  <div>
-                                    <p className="font-extrabold text-slate-800 text-[13px]">{lang === 'ar' ? emp.nameAr : emp.name}</p>
-                                    <p className="text-[10px] text-slate-400 font-mono flex items-center gap-1 rtl:flex-row-reverse mt-0.5">
-                                      <span className="bg-slate-100 text-slate-500 font-extrabold px-1.5 py-0.5 rounded text-[8px]">{emp.id}</span>
-                                      <span className="text-slate-300">•</span>
-                                      <span>{emp.email}</span>
-                                    </p>
-                                  </div>
-                                </div>
-                              </td>
-                            )}
-
-                            {/* 2. Role Designation */}
-                            {visibleColumns.role && (
-                              <td className="py-[13px] px-5 font-bold">
-                                <div>
-                                  <p className="font-black text-[#0a1945] text-[12px]">{lang === 'ar' ? emp.roleAr : emp.role}</p>
-                                  <p className="text-[10px] text-slate-400 font-bold mt-0.5">{emp.grade || '03 — الدرجة الثالثة'}</p>
-                                </div>
-                              </td>
-                            )}
-
-                            {/* 3. Department & Section info */}
-                            {visibleColumns.department && (
-                              <td className="py-[13px] px-5">
-                                <div className="text-left rtl:text-right">
-                                  <p className="font-extrabold text-[#0a1945] text-[11px]">
-                                    {lang === 'ar' ? `إدارة: ${dept?.nameAr || 'غير مسمى'}` : `Dept: ${dept?.nameEn || 'Unassigned'}`}
-                                  </p>
-                                  <p className="text-[10px] text-slate-400 font-bold mt-0.5">
-                                    {lang === 'ar' ? `قسم: ${sect?.nameAr || 'غير مسمى'}` : `Section: ${sect?.nameEn || 'Unassigned'}`}
-                                  </p>
-                                </div>
-                              </td>
-                            )}
-
-                            {/* 3.5 Branch Info */}
-                            {visibleColumns.branch && (
-                              <td className="py-[13px] px-5 text-center">
-                                <div className="inline-block text-center bg-slate-50/55 p-1.5 px-3 rounded-2xl border border-gray-300 font-sans">
-                                  <span className="font-extrabold text-[#0a1945] text-[11px]">
-                                    {lang === 'ar' ? (emp.bankBranchAr || 'الفرع الرئيسي') : (emp.bankBranchEn || 'HQ Main Branch')}
-                                  </span>
-                                </div>
-                              </td>
-                            )}
-
-                            {/* 4. Base Wages and Allowances */}
-                            {visibleColumns.salary && (
-                              <td className="py-[13px] px-5 text-center">
-                                <div className="inline-block text-center bg-slate-50/50 p-1.5 px-3 rounded-2xl border border-gray-300 font-mono">
-                                  <p className="font-black text-[#0a1945] text-xs">{(emp.baseSalary).toLocaleString()}</p>
-                                  <p className="text-[9px] text-emerald-500 font-extrabold mt-0.5">+{emp.allowanceValue} {lang==='ar'?'بدلات':'Allow.'}</p>
-                                </div>
-                              </td>
-                            )}
-
-                            {/* 5. Date hired */}
-                            {visibleColumns.hireDate && (
-                              <td className="py-[13px] px-5 text-center font-mono font-extrabold text-slate-500">
-                                {emp.hireDate || '2025-06-01'}
-                              </td>
-                            )}
-
-                            {/* 6. Attendance Verification */}
-                            {visibleColumns.status && (
-                              <td className="py-[13px] px-5 text-center">
-                                <div className="flex flex-col items-center gap-1.5">
-                                  {empShift ? (
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-orange-50 text-orange-700 rounded-md text-[9px] font-extrabold border border-orange-100">
-                                      <Clock size={8} />
-                                      <span>{lang === 'ar' ? empShift.nameAr : empShift.nameEn}</span>
-                                    </span>
-                                  ) : null}
-                                  <button 
-                                    onClick={() => handleSimulateClockIn(emp.id, emp.clockStatus === 'Checked-In' ? 'Absent' : 'Checked-In')}
-                                    className={cn(
-                                      "p-1 px-3 rounded-lg text-[10px] font-black transition cursor-pointer flex items-center justify-center gap-1 border",
-                                      emp.clockStatus === 'Checked-In' 
-                                        ? "bg-emerald-50 text-emerald-600 border-emerald-100 hover:bg-emerald-100/50" 
-                                        : "bg-red-50 text-rose-500 border-red-105 hover:bg-rose-100/50"
-                                    )}
-                                  >
-                                    <span className={`w-1.5 h-1.5 rounded-full ${emp.clockStatus === 'Checked-In' ? 'bg-emerald-500' : 'bg-red-500'}`} />
-                                    <span>{emp.clockStatus === 'Checked-In' ? (lang === 'ar' ? 'حاضر بالعمل' : 'Clocked In') : (lang === 'ar' ? 'خارج الدوام' : 'Absent')}</span>
-                                  </button>
-                                </div>
-                              </td>
-                            )}
-
-                            {/* 7. Action Control Buttons matching products style: عرض تعديل حذف */}
-                            <td className="p-3 text-center">
-                              <div className="flex items-center gap-1 justify-center bg-white border border-gray-300 rounded-lg p-0.5 shadow-xs w-fit mx-auto">
-                                {/* View button (Eye icon / عرض) */}
-                                <button 
-                                  onClick={() => { setActiveViewTab('job'); setViewingEmp(emp); }}
-                                  title={lang === 'ar' ? 'عرض السجل التعاقدي وملف الموظف' : 'View Detailed Employment Card'}
-                                  className="p-1.5 hover:bg-slate-50 text-slate-650 rounded-lg transition cursor-pointer"
-                                >
-                                  <Eye size={13} strokeWidth={2.5} />
-                                </button>
-                                
-                                {/* Edit button (Pencil icon / تعديل) */}
-                                <button 
-                                  onClick={() => openEditEmployeeModal(emp)}
-                                  title={lang === 'ar' ? 'تعديل بيانات الموظف والامتيازات' : 'Edit Employee details'}
-                                  className="p-1.5 hover:bg-slate-50 text-blue-650 rounded-lg transition cursor-pointer"
-                                >
-                                  <Edit2 size={13} strokeWidth={2.5} />
-                                </button>
-                                
-                                {/* Delete button (Trash / حذف) */}
-                                <button 
-                                  onClick={() => handleDeleteEmployee(emp.id)}
-                                  title={lang === 'ar' ? 'حذف ملف الموظف نهائياً' : 'Delete employee profile'}
-                                  className="p-1.5 hover:bg-slate-50 text-red-650 rounded-lg transition cursor-pointer"
-                                >
-                                  <Trash2 size={13} strokeWidth={2.5} />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="hidden md:grid p-5 bg-slate-50/50 border-t border-black rounded-b-3xl grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {paginatedStaff.map(emp => {
-                    const dept = departments.find(d => d.id === emp.departmentId);
-                    const sect = sections.find(s => s.id === emp.sectionId);
-                    const grp = employeeGroups.find(g => g.id === emp.groupId);
-                    const empShift = shifts.find(s => s.id === emp.shiftId);
-                    
-                    return (
-                      <motion.div 
-                        key={emp.id}
-                        layout
-                        initial={{ opacity: 0, y: 15 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="bg-white border border-gray-300/95 rounded-3xl p-5 shadow-xs hover:border-orange-200 transition-all flex flex-col gap-4 relative font-sans text-left rtl:text-right"
-                      >
-                        {/* Card Header (Avatar, Name, Code ID, WorkGroup color dot & Shift) */}
-                        <div className="flex items-start justify-between gap-3 border-b border-gray-300 pb-3.5 font-sans">
-                          <div className="flex items-center gap-3 rtl:flex-row-reverse text-left rtl:text-right font-sans">
-                            <div className="w-10 h-10 rounded-2xl bg-[#0a1945] text-white font-black flex items-center justify-center text-xs tracking-wider relative font-sans shrink-0">
-                              {emp.name.split(' ').slice(0,2).map(n=>n[0]).join('')}
-                              <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${grp?.color || 'bg-slate-400'}`} />
-                            </div>
-                            <div className="font-sans flex-1 min-w-0">
-                              <p className="font-extrabold text-[14px] text-slate-800 font-sans truncate">{lang === 'ar' ? emp.nameAr : emp.name}</p>
-                              <p className="text-[10px] text-slate-450 font-mono mt-0.5 flex items-center gap-1.5 rtl:flex-row-reverse">
-                                <span className="bg-slate-100 text-[#0a1945] font-extrabold px-1.5 py-0.5 rounded text-[8px]">{emp.id}</span>
-                                <span>•</span>
-                                <span className="truncate max-w-28">{emp.email}</span>
-                              </p>
-                              {/* Mobile Attendance state button within name/details context */}
-                              <div className="mt-2 text-left rtl:text-right font-sans">
-                                <button 
-                                  onClick={() => handleSimulateClockIn(emp.id, emp.clockStatus === 'Checked-In' ? 'Absent' : 'Checked-In')}
-                                  className={cn(
-                                    "p-1 px-3 rounded-lg text-[10px] font-extrabold transition cursor-pointer inline-flex items-center gap-1.5 border font-sans",
-                                    emp.clockStatus === 'Checked-In' 
-                                      ? "bg-emerald-50 text-emerald-600 border-emerald-100" 
-                                      : "bg-red-50 text-rose-500 border-red-105"
-                                  )}
-                                >
-                                  <span className={`w-1.5 h-1.5 rounded-full ${emp.clockStatus === 'Checked-In' ? 'bg-emerald-500' : 'bg-red-500'}`} />
-                                  <span>{emp.clockStatus === 'Checked-In' ? (lang === 'ar' ? 'حاضر' : 'Clocked In') : (lang === 'ar' ? 'غائب' : 'Absent')}</span>
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Card Employment details grid list */}
-                        <div className="grid grid-cols-2 gap-x-4 gap-y-3.5 text-[11px] text-slate-500 font-sans">
-                          {/* Role Title */}
-                          {visibleColumns.role && (
-                            <div className="bg-slate-50/55 p-2 rounded-2xl border border-gray-300 min-w-0 font-sans">
-                              <span className="block text-[8px] uppercase tracking-widest font-bold text-slate-400 mb-0.5">{lang === 'ar' ? 'المسمى التنظيمي' : 'Role Title'}</span>
-                              <span className="font-extrabold text-[#0a1945] truncate block">{lang === 'ar' ? emp.roleAr : emp.role}</span>
-                              <span className="block text-[8px] text-slate-450 mt-0.5">{emp.grade || 'Grade 3'}</span>
-                            </div>
-                          )}
-
-                          {/* Department/Section */}
-                          {visibleColumns.department && (
-                            <div className="bg-slate-50/55 p-2 rounded-2xl border border-gray-300 min-w-0 font-sans">
-                              <span className="block text-[8px] uppercase tracking-widest font-bold text-slate-400 mb-0.5">{lang === 'ar' ? 'الإدارة والقسم' : 'Admin Dept'}</span>
-                              <span className="font-extrabold text-slate-700 truncate block">{lang === 'ar' ? dept?.nameAr : dept?.nameEn}</span>
-                              <span className="block text-[9px] text-slate-450 mt-0.5 truncate">{lang === 'ar' ? `قسم: ${sect?.nameAr}` : `Sec: ${sect?.nameEn}`}</span>
-                            </div>
-                          )}
-
-                          {/* Salary and Allowance */}
-                          {visibleColumns.salary && (
-                            <div className="bg-slate-50/55 p-2 rounded-2xl border border-gray-300 min-w-0 font-sans">
-                              <span className="block text-[8px] uppercase tracking-widest font-bold text-slate-400 mb-0.5">{lang === 'ar' ? 'المرتب الأساسي والبدل' : 'Base Salary'}</span>
-                              <span className="font-extrabold text-slate-800 font-mono text-[11px] block">{emp.baseSalary.toLocaleString()} EGP</span>
-                              <span className="block text-[9px] text-emerald-600 font-bold font-sans mt-0.5">+{emp.allowanceValue} Allow.</span>
-                            </div>
-                          )}
-
-                          {/* Hire Date */}
-                          {visibleColumns.hireDate && (
-                            <div className="bg-slate-50/55 p-2 rounded-2xl border border-gray-300 min-w-0 font-sans">
-                              <span className="block text-[8px] uppercase tracking-widest font-bold text-slate-400 mb-0.5">{lang === 'ar' ? 'تاريخ التعيين' : 'Hire Date'}</span>
-                              <span className="font-extrabold text-slate-600 font-mono block">{emp.hireDate || '2025-06-01'}</span>
-                              <span className="block text-[9px] text-slate-450 mt-0.5">{emp.workType || 'Full-Time'}</span>
-                            </div>
-                          )}
-
-                          {/* Shift details */}
-                          {visibleColumns.status && empShift && (
-                            <div className="md:col-span-2 bg-orange-50/30 p-2 rounded-2xl border border-orange-100 col-span-2 min-w-0 font-sans">
-                              <span className="block text-[8px] uppercase tracking-widest font-bold text-orange-400 mb-0.5 font-sans">{lang === 'ar' ? 'وردية العمل الحالية' : 'Assigned Shift'}</span>
-                              <span className="font-black text-[#0a1945] block truncate font-sans">{lang === 'ar' ? empShift.nameAr : empShift.nameEn}</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Card bottom action controls matching: عرض تعديل حذف */}
-                        <div className="flex items-center gap-2 w-full mt-auto border-t border-black pt-3">
-                          {/* Edit */}
-                          <button 
-                            onClick={() => openEditEmployeeModal(emp)}
-                            className="p-2 bg-orange-50 hover:bg-orange-100 text-[#0a1945] rounded-lg transition cursor-pointer border border-orange-100 shrink-0"
-                          >
-                            <Edit2 size={12} />
-                          </button>
-                          
-                          {/* View (Center) */}
-                          <button 
-                            onClick={() => { setActiveViewTab('job'); setViewingEmp(emp); }}
-                            className="flex-1 flex justify-center items-center gap-1.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg transition cursor-pointer border border-blue-105 text-[10px] font-black font-sans"
-                          >
-                            <Eye size={12} />
-                            <span>{lang === 'ar' ? 'عرض' : 'View'}</span>
-                          </button>
-                          
-                          {/* Delete */}
-                          <button 
-                            onClick={() => handleDeleteEmployee(emp.id)}
-                            className="p-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition cursor-pointer border border-rose-105 shrink-0"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-
-              {/* VIEW 2: PHONE KANBAN CARD BOARD (Visible on mobile/tablet screen widths only) */}
-              <div className="block md:hidden space-y-4">
-                
-                {paginatedStaff.map(emp => {
-                  const dept = departments.find(d => d.id === emp.departmentId);
-                  const sect = sections.find(s => s.id === emp.sectionId);
-                  const grp = employeeGroups.find(g => g.id === emp.groupId);
-                  const empShift = shifts.find(s => s.id === emp.shiftId);
-                  
-                  return (
-                    <motion.div 
-                      key={emp.id}
-                      layout
-                      initial={{ opacity: 0, y: 15 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="bg-white border-[3px] border-white rounded-3xl p-4 shadow-md transition-all flex flex-col gap-4 relative overflow-hidden"
-                    >
-                      {/* Top ribbon for status indicator */}
-                      <div className={cn(
-                        "absolute top-0 left-0 w-full h-1.5",
-                        emp.clockStatus === 'Checked-In' ? 'bg-emerald-500' : 'bg-rose-500'
-                      )} />
-
-                      {/* Card Header (Avatar, Name, Code ID, WorkGroup color dot) */}
-                      <div className="flex justify-between items-start pt-1 gap-3">
-                        <div className="flex items-center gap-3 rtl:flex-row-reverse text-left rtl:text-right">
-                          <div className="w-11 h-11 rounded-2xl bg-[#0a1945] text-white font-black flex items-center justify-center text-sm tracking-wider relative shrink-0 shadow-sm">
-                            {emp.name.split(' ').slice(0,2).map(n=>n[0]).join('')}
-                            <span className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-white ${grp?.color || 'bg-slate-400'}`} />
-                          </div>
-                          <div className="flex flex-col">
-                            <p className="font-black text-[15px] text-slate-800 leading-tight">{lang === 'ar' ? emp.nameAr : emp.name}</p>
-                            <div className="text-[10px] text-slate-500 mt-1 flex items-center gap-1.5 rtl:flex-row-reverse flex-wrap">
-                              <span className="bg-slate-100 text-[#0a1945] font-black px-1.5 py-0.5 rounded-md border border-gray-300">{emp.id}</span>
-                              <span className="opacity-50">•</span>
-                              <span className="truncate max-w-[140px] font-medium">{emp.email}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Clock In/Out button */}
-                        <div className="shrink-0">
-                           <button 
-                             onClick={() => handleSimulateClockIn(emp.id, emp.clockStatus === 'Checked-In' ? 'Absent' : 'Checked-In')}
-                             className={cn(
-                               "p-1.5 px-3 rounded-lg text-[10px] font-black transition cursor-pointer inline-flex items-center gap-1.5 border shadow-sm",
-                               emp.clockStatus === 'Checked-In' 
-                                 ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100" 
-                                 : "bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100"
-                             )}
-                           >
-                             <span className={`w-1.5 h-1.5 rounded-full animate-pulse ${emp.clockStatus === 'Checked-In' ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                             <span>{emp.clockStatus === 'Checked-In' ? (lang === 'ar' ? 'حاضر' : 'Clocked In') : (lang === 'ar' ? 'غائب' : 'Absent')}</span>
-                           </button>
-                        </div>
-                      </div>
-
-                      {/* Card Employment details grid list */}
-                      <div className="grid grid-cols-2 gap-3 text-[11px] text-slate-500 bg-slate-50/50 p-3 rounded-2xl border border-gray-300">
-                        {/* Role Title */}
-                        {visibleColumns.role && (
-                          <div className="flex flex-col gap-0.5">
-                            <span className="block text-[9px] font-bold text-slate-400">{lang === 'ar' ? 'المسمى التنظيمي' : 'Role Title'}</span>
-                            <span className="font-extrabold text-[#0a1945] text-xs">{lang === 'ar' ? emp.roleAr : emp.role}</span>
-                            <span className="block text-[9px] text-slate-500">{emp.grade || 'Grade 3'}</span>
-                          </div>
-                        )}
-
-                        {/* Department/Section */}
-                        {visibleColumns.department && (
-                          <div className="flex flex-col gap-0.5">
-                            <span className="block text-[9px] font-bold text-slate-400">{lang === 'ar' ? 'الإدارة والقسم' : 'Admin Dept'}</span>
-                            <span className="font-extrabold text-slate-700 text-xs truncate">{lang === 'ar' ? dept?.nameAr : dept?.nameEn}</span>
-                            <span className="block text-[9px] text-slate-500 truncate">{lang === 'ar' ? `قسم: ${sect?.nameAr}` : `Sec: ${sect?.nameEn}`}</span>
-                          </div>
-                        )}
-
-                        {/* Salary and Allowance */}
-                        {visibleColumns.salary && (
-                          <div className="flex flex-col gap-0.5">
-                            <span className="block text-[9px] font-bold text-slate-400">{lang === 'ar' ? 'المرتب والبدل' : 'Base Salary'}</span>
-                            <span className="font-extrabold text-slate-800 font-mono text-[12px]">{emp.baseSalary.toLocaleString()} <span className="text-[9px] font-sans">EGP</span></span>
-                            <span className="block text-[9px] text-emerald-600 font-bold">+{emp.allowanceValue} Allow.</span>
-                          </div>
-                        )}
-
-                        {/* Hire Date */}
-                        {visibleColumns.hireDate && (
-                          <div className="flex flex-col gap-0.5">
-                            <span className="block text-[9px] font-bold text-slate-400">{lang === 'ar' ? 'تاريخ التعيين' : 'Hire Date'}</span>
-                            <span className="font-extrabold text-slate-600 font-mono">{emp.hireDate || '2025-06-01'}</span>
-                            <span className="block text-[9px] text-slate-500">{emp.workType || 'Full-Time'}</span>
-                          </div>
-                        )}
-
-                        {/* Shift details */}
-                        {visibleColumns.status && empShift && (
-                          <div className="col-span-2 pt-2 border-t border-black mt-1 flex flex-col gap-0.5">
-                            <span className="block text-[9px] font-bold text-orange-500">{lang === 'ar' ? 'وردية العمل الحالية' : 'Assigned Shift'}</span>
-                            <span className="font-black text-[#0a1945] text-xs">{lang === 'ar' ? empShift.nameAr : empShift.nameEn}</span>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Card bottom action controls */}
-                      <div className="flex items-center gap-2 w-full mt-1">
-                        {/* Edit */}
-                        <button 
-                          onClick={() => openEditEmployeeModal(emp)}
-                          className="p-2 bg-orange-50 hover:bg-orange-100 text-orange-700 rounded-lg transition cursor-pointer border border-orange-200 shrink-0"
-                        >
-                          <Edit2 size={14} />
-                        </button>
-
-                        {/* View (Center) */}
-                        <button 
-                          onClick={() => { setActiveViewTab('job'); setViewingEmp(emp); }}
-                          className="flex-1 flex justify-center items-center gap-1.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg transition cursor-pointer border border-blue-200 text-[11px] font-black"
-                        >
-                          <Eye size={14} />
-                          <span>{lang === 'ar' ? 'عرض' : 'View'}</span>
-                        </button>
-                        
-                        {/* Delete */}
-                        <button 
-                          onClick={() => handleDeleteEmployee(emp.id)}
-                          className="p-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition cursor-pointer border border-rose-200 shrink-0"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </div>
-
-              {/* Dynamic Pagination Controls with orange/navy theme details - matches Ma7aly.com identity */}
-              <div className="mt-6 pt-[11px] md:h-[43px] border-t border-black flex flex-col md:flex-row items-center justify-between gap-4 font-sans text-xs text-slate-650">
-                {/* 1. Showing elements counter range */}
-                <div className="flex items-center gap-1.5 text-slate-500 font-bold">
-                  {lang === 'ar' ? (
-                    <>
-                      <span>عرض</span>
-                      <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                        {paginatedStaff.length}
-                      </span>
-                      <span>من أصل</span>
-                      <span className="font-extrabold text-orange-650 font-mono bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                        {filteredStaff.length}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Show</span>
-                      <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                        {paginatedStaff.length}
-                      </span>
-                      <span>of</span>
-                      <span className="font-extrabold text-orange-650 font-mono bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                        {filteredStaff.length}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                {/* 2. Numerical Pagination Items - limited strictly to pages 1, 2, 3 and previous/next arrows */}
-                <div className="flex items-center gap-1 shrink-0 select-none" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                  {/* Previous Page arrow */}
-                  <button
-                    disabled={currentPage === 1}
-                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                    className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white border border-gray-300 text-slate-650 hover:text-orange-500 hover:border-orange-400 hover:bg-orange-50/20 transition cursor-pointer h-[36px] w-[36px] flex items-center justify-center shadow-xs"
-                    title={lang === 'ar' ? 'الصفحة السابقة' : 'Previous page'}
-                  >
-                    {lang === 'ar' ? <ChevronRight size={13} strokeWidth={2.5} /> : <ChevronLeft size={13} strokeWidth={2.5} />}
-                  </button>
-
-                  {/* Calculated dynamic pages range - limited to 1, 2, 3 only as requested */}
-                  <div className="flex items-center gap-1">
-                    {Array.from({ length: Math.min(totalPages, 3) }, (_, i) => i + 1).map(page => {
-                      const isActive = page === currentPage;
-                      return (
-                        <button
-                          key={page}
-                          onClick={() => setCurrentPage(page)}
-                          className={cn(
-                            "h-[36px] min-w-[36px] px-2.5 rounded-lg font-extrabold transition cursor-pointer text-xs flex items-center justify-center border border-gray-300 font-mono bg-white hover:border-orange-400 hover:text-orange-500 shadow-xs",
-                            isActive
-                              ? "bg-orange-500 text-white border-orange-500"
-                              : "bg-white text-slate-700 border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                          )}
-                        >
-                          {page}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Next Page arrow */}
-                  <button
-                    disabled={currentPage === totalPages}
-                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                    className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white border border-gray-300 text-slate-650 hover:text-orange-500 hover:border-orange-400 hover:bg-orange-50/20 transition cursor-pointer h-[36px] w-[36px] flex items-center justify-center shadow-xs"
-                    title={lang === 'ar' ? 'الصفحة التالية' : 'Next page'}
-                  >
-                    {lang === 'ar' ? <ChevronLeft size={13} strokeWidth={2.5} /> : <ChevronRight size={13} strokeWidth={2.5} />}
-                  </button>
-                </div>
-
-                {/* 3. Page Size Dropdown Select Menu */}
-                <div className="flex items-center gap-2 text-slate-500 font-bold shrink-0">
-                  <span>{lang === 'ar' ? 'عرض' : 'Show'}</span>
-                  <select
-                    value={pageSize}
-                    onChange={(e) => {
-                      setPageSize(Number(e.target.value));
-                      setCurrentPage(1); // Reset back to first page safely
-                    }}
-                    className="bg-white border border-gray-300 text-[#0a1945] rounded-xl text-xs font-black shadow-xs outline-none focus:border-orange-400 cursor-pointer h-[27px] w-[37px] pt-0 pb-0 pr-[7px] pl-0 text-center"
-                  >
-                    {[5, 10, 20, 50, 100].map(sz => (
-                      <option key={sz} value={sz} className="font-bold">
-                        {sz}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-            </div>
+            <StaffDirectoryPanel
+              lang={lang}
+              staff={staff}
+              departments={departments}
+              sections={sections}
+              onAdd={openAddEmployeeModal}
+              onView={(emp) => { setActiveViewTab('job'); setViewingEmp(emp); }}
+              onEdit={openEditEmployeeModal}
+              onDelete={handleDeleteEmployee}
+              triggerToast={triggerHrToast}
+            />
           )}
 
           {/* TAB 3: Shifts config & weekly template periods with holidays toggle */}
@@ -5414,8 +5015,12 @@ export const EmployeesTab: React.FC<{
                   type="button"
                   onClick={() => {
                     setEditingShiftPreset(null);
-                    setShiftPresetNameEn('');
-                    setShiftPresetNameAr('');
+                    setShiftPresetName('');
+                    setShiftOtMode('monthly_hours');
+                    setShiftLateValue(1);
+                    setShiftOtValue(1.5);
+                    setShiftLateAfterMinutes(15);
+                    setShiftOtAfterMinutes(30);
                     setShiftPresetPeriodsCount(1);
                     setShiftPresetDaysLocked({ sun: false, mon: false, tue: false, wed: false, thu: false, fri: true, sat: true });
                     setShiftPresetHours({
@@ -5599,36 +5204,20 @@ export const EmployeesTab: React.FC<{
                         </button>
                       </div>
 
-                      <form onSubmit={handleSaveShiftPreset} className="space-y-5">
+                      <form onSubmit={handleSaveShiftPreset} className="space-y-5 max-h-[75vh] overflow-y-auto pe-1">
                         
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-[10px] font-black uppercase text-slate-400 mb-1 text-start no-underline">
-                              {lang === 'ar' ? 'اسم الوردية بالإنجليزية' : 'Shift Name En'}
-                            </label>
-                            <input 
-                              type="text" 
-                              value={shiftPresetNameEn} 
-                              onChange={e => setShiftPresetNameEn(e.target.value)} 
-                              placeholder="e.g. Double-Period Retail Shift" 
-                              className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:bg-white focus:border-orange-500/50 transition font-extrabold text-slate-700 font-sans text-start"
-                              required 
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-[10px] font-black uppercase text-slate-400 mb-1 text-start no-underline">
-                              {lang === 'ar' ? 'اسم الوردية بالعربية' : 'Shift Name Ar'}
-                            </label>
-                            <input 
-                              type="text" 
-                              value={shiftPresetNameAr} 
-                              onChange={e => setShiftPresetNameAr(e.target.value)} 
-                              placeholder="مثال: وردية منافذ ومبيعات فترتين" 
-                              className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:bg-white focus:border-orange-500/50 transition font-extrabold text-slate-700 text-start font-sans"
-                              required 
-                            />
-                          </div>
+                        <div>
+                          <label className="block text-[10px] font-black text-slate-400 mb-1 text-start no-underline">
+                            {lang === 'ar' ? 'اسم الوردية' : 'Shift Name'}
+                          </label>
+                          <input
+                            type="text"
+                            value={shiftPresetName}
+                            onChange={(e) => setShiftPresetName(e.target.value)}
+                            placeholder={lang === 'ar' ? 'مثال: وردية منافذ ومبيعات فترتين' : 'e.g. Double-Period Retail Shift'}
+                            className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:bg-white focus:border-orange-500/50 transition font-extrabold text-slate-700 font-sans text-start"
+                            required
+                          />
                         </div>
 
                         <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
@@ -5807,23 +5396,160 @@ export const EmployeesTab: React.FC<{
                           </div>
                         </div>
 
+                        {/* Overtime / lateness calculation for this shift */}
+                        <div className="space-y-3 border-t border-orange-200 pt-4">
+                          <h4 className="text-[12px] font-black text-[#0a1945] text-start no-underline">
+                            {lang === 'ar' ? 'طريقة احتساب الإضافي / التأخير للوردية' : 'Overtime / lateness calculation method'}
+                          </h4>
+
+                          <button
+                            type="button"
+                            onClick={() => setShiftOtMode('monthly_hours')}
+                            className={cn(
+                              'w-full text-start rounded-2xl border-2 p-3.5 space-y-3 transition cursor-pointer',
+                              shiftOtMode === 'monthly_hours'
+                                ? 'border-orange-500 bg-orange-50/40'
+                                : 'border-gray-200 bg-white hover:border-gray-300',
+                            )}
+                          >
+                            <div className="flex items-start gap-2">
+                              <span className={cn(
+                                'mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0',
+                                shiftOtMode === 'monthly_hours' ? 'bg-orange-500 border-orange-500 text-white' : 'border-slate-300 bg-white',
+                              )}>
+                                {shiftOtMode === 'monthly_hours' ? <Check size={10} strokeWidth={3} /> : null}
+                              </span>
+                              <p className="text-[11px] font-extrabold text-slate-700 leading-snug">
+                                {lang === 'ar'
+                                  ? 'احتساب العمل بالساعة والتأخير / الإضافي على إجمالي الساعات خلال الشهر'
+                                  : 'Calculate work by the hour; lateness/overtime against total monthly hours'}
+                              </p>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" onClick={(e) => e.stopPropagation()}>
+                              <label className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-600">
+                                <span>{lang === 'ar' ? 'يتم حساب ساعة التأخير بقيمة' : 'Lateness hour equals'}</span>
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  min="0"
+                                  value={shiftLateValue}
+                                  onChange={(e) => { setShiftOtMode('monthly_hours'); setShiftLateValue(parseFloat(e.target.value) || 0); }}
+                                  className="w-14 px-2 py-1.5 rounded-lg border border-gray-300 bg-white text-center font-black text-[#0a1945]"
+                                />
+                                <span>{lang === 'ar' ? 'ساعة من الوقت العادي' : 'of normal hour'}</span>
+                              </label>
+                              <label className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-600">
+                                <span>{lang === 'ar' ? 'يتم حساب ساعة الإضافي بقيمة' : 'Overtime hour equals'}</span>
+                                <input
+                                  type="number"
+                                  step="0.1"
+                                  min="0"
+                                  value={shiftOtValue}
+                                  onChange={(e) => { setShiftOtMode('monthly_hours'); setShiftOtValue(parseFloat(e.target.value) || 0); }}
+                                  className="w-14 px-2 py-1.5 rounded-lg border border-gray-300 bg-white text-center font-black text-[#0a1945]"
+                                />
+                                <span>{lang === 'ar' ? 'ساعة من الوقت العادي' : 'of normal hour'}</span>
+                              </label>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setShiftOtMode('custom')}
+                            className={cn(
+                              'w-full text-start rounded-2xl border-2 p-3.5 space-y-3 transition cursor-pointer',
+                              shiftOtMode === 'custom'
+                                ? 'border-orange-500 bg-orange-50/40'
+                                : 'border-gray-200 bg-slate-50/80 hover:border-gray-300',
+                            )}
+                          >
+                            <div className="flex items-start gap-2">
+                              <span className={cn(
+                                'mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0',
+                                shiftOtMode === 'custom' ? 'bg-orange-500 border-orange-500 text-white' : 'border-slate-300 bg-white',
+                              )}>
+                                {shiftOtMode === 'custom' ? <Check size={10} strokeWidth={3} /> : null}
+                              </span>
+                              <p className="text-[11px] font-extrabold text-slate-700 leading-snug">
+                                {lang === 'ar' ? 'حساب تأخير / إضافي مخصص' : 'Custom lateness / overtime calculation'}
+                              </p>
+                            </div>
+                            <div className="space-y-2.5" onClick={(e) => e.stopPropagation()}>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <label className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-600">
+                                  <span>{lang === 'ar' ? 'يتم احتساب التأخير بعد الحضور متأخر ب' : 'Count lateness after arriving late by'}</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={shiftLateAfterMinutes}
+                                    onChange={(e) => { setShiftOtMode('custom'); setShiftLateAfterMinutes(parseInt(e.target.value, 10) || 0); }}
+                                    className="w-14 px-2 py-1.5 rounded-lg border border-gray-300 bg-white text-center font-black text-[#0a1945]"
+                                  />
+                                  <span>{lang === 'ar' ? 'دقيقة' : 'min'}</span>
+                                </label>
+                                <label className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-600">
+                                  <span>{lang === 'ar' ? 'يتم احتساب الإضافي بعد' : 'Count overtime after'}</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={shiftOtAfterMinutes}
+                                    onChange={(e) => { setShiftOtMode('custom'); setShiftOtAfterMinutes(parseInt(e.target.value, 10) || 0); }}
+                                    className="w-14 px-2 py-1.5 rounded-lg border border-gray-300 bg-white text-center font-black text-[#0a1945]"
+                                  />
+                                  <span>{lang === 'ar' ? 'دقيقة' : 'min'}</span>
+                                </label>
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <label className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-600">
+                                  <span>{lang === 'ar' ? 'يتم حساب ساعة التأخير بقيمة' : 'Lateness hour equals'}</span>
+                                  <input
+                                    type="number"
+                                    step="0.1"
+                                    min="0"
+                                    value={shiftLateValue}
+                                    onChange={(e) => { setShiftOtMode('custom'); setShiftLateValue(parseFloat(e.target.value) || 0); }}
+                                    className="w-14 px-2 py-1.5 rounded-lg border border-gray-300 bg-white text-center font-black text-[#0a1945]"
+                                  />
+                                  <span>{lang === 'ar' ? 'ساعة من الوقت العادي' : 'of normal hour'}</span>
+                                </label>
+                                <label className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-slate-600">
+                                  <span>{lang === 'ar' ? 'يتم حساب ساعة الإضافي بقيمة' : 'Overtime hour equals'}</span>
+                                  <input
+                                    type="number"
+                                    step="0.1"
+                                    min="0"
+                                    value={shiftOtValue}
+                                    onChange={(e) => { setShiftOtMode('custom'); setShiftOtValue(parseFloat(e.target.value) || 0); }}
+                                    className="w-14 px-2 py-1.5 rounded-lg border border-gray-300 bg-white text-center font-black text-[#0a1945]"
+                                  />
+                                  <span>{lang === 'ar' ? 'ساعة من الوقت العادي' : 'of normal hour'}</span>
+                                </label>
+                              </div>
+                            </div>
+                          </button>
+                        </div>
+
                         {/* Primary save on the RIGHT in RTL */}
                         <div className="flex items-center gap-3 pt-3 border-t">
                           <button
                             type="submit"
-                            className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg transition cursor-pointer text-xs no-underline"
+                            className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg transition cursor-pointer text-xs no-underline flex items-center justify-center gap-1.5"
                           >
-                            {lang === 'ar' 
-                              ? (editingShiftPreset ? 'حفظ لجميع التوقيتات' : 'إضافة وحفظ الوردية') 
-                              : (editingShiftPreset ? 'Confirm Timings Update' : 'Apply New Shift preset')}
+                            <Check size={14} strokeWidth={3} />
+                            <span>
+                              {lang === 'ar'
+                                ? (editingShiftPreset ? 'حفظ لجميع التوقيتات' : 'إضافة وحفظ الوردية')
+                                : (editingShiftPreset ? 'Confirm Timings Update' : 'Add & save shift')}
+                            </span>
                           </button>
                           
                           <button
                             type="button"
                             onClick={() => { setEditingShiftPreset(null); setActiveShiftModal(false); }}
-                            className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-550 font-black rounded-lg transition cursor-pointer text-xs no-underline"
+                            className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-550 font-black rounded-lg transition cursor-pointer text-xs no-underline flex items-center justify-center gap-1.5"
                           >
-                            {lang === 'ar' ? 'إلغاء' : 'Cancel'}
+                            <ArrowLeft size={14} strokeWidth={2.5} />
+                            <span>{lang === 'ar' ? 'إلغاء ورجوع' : 'Cancel'}</span>
                           </button>
                         </div>
 
@@ -5837,102 +5563,55 @@ export const EmployeesTab: React.FC<{
 
           {/* TAB 4: Attendance & Biometric Data Import */}
           {activeMenu === 'attendance' && (
-            <div className="space-y-6">
+            <div className="space-y-4">
               
-              <div className="border-b border-gray-300 pb-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 w-full">
-                {/* Title Section (Right/Left automatic based on text-right/text-left and dir) */}
-                <div className="rtl:text-right text-left">
-                  <h3 className="text-md font-bold text-[#0a1945] flex items-center gap-1.5 font-sans">
-                    <ClipboardList className="text-orange-500 shrink-0" size={18} />
-                    <span>{lang === 'ar' ? 'إدارة الحضور والانصراف والبصمة' : 'Attendance & Biometrics Management'}</span>
-                  </h3>
-                  <p className="text-slate-400 text-xs mt-0.5">
-                    {lang === 'ar'
-                      ? 'سجل حضور وانصراف الموظفين يدوياً أو قم باستيراد ملفات الدوام والخصائص الحيوية لجهاز البصمة.'
-                      : 'Record staff attendance manually or import biometric logs from file.'}
-                  </p>
-                </div>
-
-                {/* Buttons and Status block */}
-                <div className="flex flex-col gap-3 w-full md:w-auto items-stretch md:items-end">
-                  {/* Row 1 Of Buttons: Clock In & Clock Out */}
-                  <div className="flex flex-row items-center gap-3 w-full sm:w-auto">
+              {/* Studio header bar */}
+              <div className="bg-white shadow-sm border border-gray-300 rounded-[8px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px] mb-5">
+                <div className="flex items-center justify-between h-full gap-4">
+                  <div className="space-y-0.5 overflow-hidden">
+                    <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate">
+                      <ClipboardList className="w-5 h-5 text-orange-500 shrink-0" />
+                      <span className="truncate">{lang === 'ar' ? 'إدارة الحضور والانصراف والبصمة' : 'Attendance & Biometrics Management'}</span>
+                    </h2>
+                    <p className="text-[10px] sm:text-xs text-slate-500 truncate">
+                      {lang === 'ar'
+                        ? 'سجل حضور وانصراف الموظفين يدوياً أو قم باستيراد ملفات الدوام والخصائص الحيوية لجهاز البصمة'
+                        : 'Record staff attendance manually or import biometric logs from file'}
+                    </p>
+                  </div>
+                  <div className="flex flex-col justify-center gap-1 shrink-0">
                     <button
                       onClick={() => {
                         setManualAttendanceType('in');
                         setManualAttendanceEmpId(staff[0]?.id || '');
+                        setManualAttendanceBranch('b1');
                         const now = new Date();
                         const hours = String(now.getHours()).padStart(2, '0');
                         const mins = String(now.getMinutes()).padStart(2, '0');
                         setManualAttendanceTime(`${hours}:${mins}`);
                         setIsManualAttendanceOpen(true);
                       }}
-                      className="py-1.5 px-4 text-xs font-black text-emerald-600 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg shadow-xs cursor-pointer flex items-center gap-1.5 h-10 transition-all focus:ring-2 focus:ring-emerald-500/20 outline-none flex-1 sm:flex-initial sm:w-[140px] justify-between"
+                      className="w-[110px] sm:w-[130px] h-[26px] sm:h-[28px] px-2 text-[10px] sm:text-[11px] font-black text-white bg-emerald-600 hover:bg-emerald-700 rounded-[5px] shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-all outline-none active:scale-95"
                     >
-                      <span className="font-bold">{lang === 'ar' ? 'تسجيل حضور' : 'Clock In'}</span>
-                      <Check size={14} className="text-emerald-500 shrink-0" />
+                      <Check size={13} className="shrink-0 stroke-[3]" />
+                      <span className="whitespace-nowrap">{lang === 'ar' ? 'تسجيل حضور' : 'Clock In'}</span>
                     </button>
-
                     <button
                       onClick={() => {
                         setManualAttendanceType('out');
                         setManualAttendanceEmpId(staff[0]?.id || '');
+                        setManualAttendanceBranch('b1');
                         const now = new Date();
                         const hours = String(now.getHours()).padStart(2, '0');
                         const mins = String(now.getMinutes()).padStart(2, '0');
                         setManualAttendanceTime(`${hours}:${mins}`);
                         setIsManualAttendanceOpen(true);
                       }}
-                      className="py-1.5 px-4 text-xs font-black text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg shadow-xs cursor-pointer flex items-center gap-1.5 h-10 transition-all focus:ring-2 focus:ring-rose-500/20 outline-none flex-1 sm:flex-initial sm:w-[140px] justify-between"
+                      className="w-[110px] sm:w-[130px] h-[26px] sm:h-[28px] px-2 text-[10px] sm:text-[11px] font-black text-white bg-rose-600 hover:bg-rose-700 rounded-[5px] shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-all outline-none active:scale-95"
                     >
-                      <span className="font-bold">{lang === 'ar' ? 'تسجيل انصراف' : 'Clock Out'}</span>
-                      <X size={14} className="text-rose-500 shrink-0" />
+                      <X size={13} className="shrink-0 stroke-[3]" />
+                      <span className="whitespace-nowrap">{lang === 'ar' ? 'تسجيل انصراف' : 'Clock Out'}</span>
                     </button>
-                  </div>
-
-                  {/* Row 2 Of Buttons: Import Biometrics & Status Box */}
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
-                    <button
-                      onClick={() => {
-                        setImportedFileText("biometric_dump_june_15.csv (42.5 KB)");
-                        triggerHrToast(lang === 'ar' ? 'تم استيراد ومعالجة البصمات آلياً لثلاث فترات بنجاح!' : 'Processed biometric dumps safely across 3 periods!');
-                        setAttendanceLogs(prev => [
-                          { id: `AL${prev.length+1}`, empId: 'EMP3', timeIn1: '08:58 AM', timeOut1: '12:00 PM', timeIn2: '01:00 PM', timeOut2: '05:01 PM', timeIn3: '05:30 PM', timeOut3: '08:00 PM', mode: 'Imported Biometrics File', status: 'Biometric Verified' },
-                          { id: `AL${prev.length+2}`, empId: 'EMP1', timeIn1: '08:45 AM', timeOut1: '12:15 PM', timeIn2: '01:15 PM', timeOut2: '04:59 PM', timeIn3: '--', timeOut3: '--', mode: 'Imported Biometrics File', status: 'Biometric Verified' },
-                          ...prev
-                        ]);
-                      }}
-                      className="py-1.5 px-4 text-xs font-black text-orange-600 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-lg shadow-xs cursor-pointer flex items-center justify-between gap-2 h-10 transition-all focus:ring-2 focus:ring-orange-500/20 outline-none w-full sm:w-[292px]"
-                    >
-                      <span className="font-bold truncate">{lang === 'ar' ? 'استيراد بيانات البصمه' : 'Import Biometrics'}</span>
-                      <Upload size={14} className="text-orange-500 shrink-0" />
-                    </button>
-
-                    {importedFileText && (
-                      <div className="p-2 px-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-emerald-700 w-full sm:w-[260px] animate-fadeIn text-[10px] font-semibold h-10" style={{ direction: lang === 'ar' ? 'rtl' : 'ltr' }}>
-                        {lang === 'ar' ? (
-                          <>
-                            <Check size={12} strokeWidth={3} className="shrink-0 text-emerald-500 ml-1" />
-                            <div className="min-w-0 flex-1 text-right mr-1">
-                              <p className="truncate font-mono leading-none text-emerald-800 text-[9px] font-bold">{importedFileText}</p>
-                              <p className="text-[7.5px] text-emerald-400 font-bold mt-0.5 leading-none">
-                                تمت المزامنة آلياً للثلاث فترات بنجاح
-                              </p>
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <div className="min-w-0 flex-1 text-left mr-1">
-                              <p className="truncate font-mono leading-none text-emerald-800 text-[9px] font-bold">{importedFileText}</p>
-                              <p className="text-[7.5px] text-emerald-400 font-bold mt-0.5 leading-none">
-                                Synchronized successfully
-                              </p>
-                            </div>
-                            <Check size={12} strokeWidth={3} className="shrink-0 text-emerald-500 ml-1" />
-                          </>
-                        )}
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>
@@ -6011,6 +5690,9 @@ export const EmployeesTab: React.FC<{
                                 
                                 <div className="space-y-2.5 max-h-68 overflow-y-auto">
                                   {Object.entries({
+                                    user: { en: 'User', ar: 'المستخدم' },
+                                    branch: { en: 'Branch', ar: 'الفرع' },
+                                    totalTime: { en: 'Total Time', ar: 'إجمالي الوقت' },
                                     period1: { en: 'Period 1 Duty', ar: 'الفترة الأولى (1)' },
                                     period2: { en: 'Period 2 Duty', ar: 'الفترة الثانية (2)' },
                                     period3: { en: 'Period 3 Duty', ar: 'الفترة الثالثة (3)' },
@@ -6035,7 +5717,7 @@ export const EmployeesTab: React.FC<{
                                 
                                 <div className="mt-3.5 pt-2.5 border-t border-black flex items-center justify-between gap-1">
                                   <button 
-                                    onClick={() => setTempAttendanceVisibleColumns({ period1: true, period2: true, period3: true, deviceType: true, actions: true })}
+                                    onClick={() => setTempAttendanceVisibleColumns({ user: true, branch: true, totalTime: true, period1: true, period2: true, period3: true, deviceType: true, actions: true })}
                                     className="px-1.5 py-1 border border-gray-300 text-slate-700 hover:text-[#0a1945] bg-white rounded-lg text-[8.5px] font-bold transition cursor-pointer uppercase tracking-tight"
                                   >
                                     {lang === 'ar' ? 'إعادة' : 'RESET'}
@@ -6104,13 +5786,29 @@ export const EmployeesTab: React.FC<{
                             }
                           </div>
                         </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImportedFileText('biometric_dump_june_15.csv (42.5 KB)');
+                        triggerHrToast(lang === 'ar' ? 'تم استيراد ومعالجة البصمات آلياً لثلاث فترات بنجاح!' : 'Processed biometric dumps safely across 3 periods!');
+                        setAttendanceLogs(prev => [
+                          { id: `AL${prev.length + 1}`, empId: 'EMP3', branchId: 'b1', timeIn1: '08:58 AM', timeOut1: '12:00 PM', timeIn2: '01:00 PM', timeOut2: '05:01 PM', timeIn3: '05:30 PM', timeOut3: '08:00 PM', mode: 'Imported Biometrics File', status: 'Biometric Verified' },
+                          { id: `AL${prev.length + 2}`, empId: 'EMP1', branchId: 'b1', timeIn1: '08:45 AM', timeOut1: '12:15 PM', timeIn2: '01:15 PM', timeOut2: '04:59 PM', timeIn3: '--', timeOut3: '--', mode: 'Imported Biometrics File', status: 'Biometric Verified' },
+                          ...prev,
+                        ]);
+                      }}
+                      className="h-[32px] px-3 text-xs font-black text-orange-600 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-[5px] shadow-none cursor-pointer flex items-center justify-center gap-1.5 transition-all outline-none shrink-0"
+                    >
+                      <Upload size={14} className="text-orange-500 shrink-0" />
+                      <span>{lang === 'ar' ? 'استيراد بيانات البصمة' : 'Import Biometrics'}</span>
+                    </button>
                     <div className="relative group/date">
                            <input 
                              type="date" 
                              value={attendanceDate} 
                              onChange={e=>setAttendanceDate(e.target.value)} 
                              style={{ height: '36px' }}
-                             className="p-1 px-2 bg-white border border-gray-300 rounded-xl text-[11px] font-bold font-mono outline-none w-full sm:w-auto min-h-[36px] hover:border-orange-400 focus:border-orange-400 transition" 
+                             className="p-1 px-2 bg-white border border-gray-300 rounded-[5px] text-[11px] font-bold font-mono outline-none w-full sm:w-auto min-h-[36px] hover:border-[#FF6900] focus:border-[#FF6900] transition-colors shadow-none text-slate-700" 
                            />
                         </div>
                   </div>
@@ -6123,7 +5821,15 @@ export const EmployeesTab: React.FC<{
                       <table className="w-full text-left rlt:text-right text-xs table-auto">
                         <thead className="bg-[#fa5a15] text-white uppercase font-sans tracking-wide border-b border-orange-600 sticky top-0 z-30 select-none">
                           <tr>
-                            <th className="py-2.5 px-3 bg-[#fa5a15] text-white text-xs font-black text-center border-l border-r border-orange-400/30" rowSpan={2}>{lang==='ar'?'الموظف':'Employee'}</th>
+                            {attendanceVisibleColumns.user !== false && (
+                              <th className="py-2.5 px-3 bg-[#fa5a15] text-white text-xs font-black text-center border-l border-r border-orange-400/30" rowSpan={2}>{lang==='ar'?'المستخدم':'User'}</th>
+                            )}
+                            {attendanceVisibleColumns.branch !== false && (
+                              <th className="py-2.5 px-3 bg-[#fa5a15] text-white text-xs font-black text-center border-l border-r border-orange-400/30" rowSpan={2}>{lang==='ar'?'الفرع':'Branch'}</th>
+                            )}
+                            {attendanceVisibleColumns.totalTime !== false && (
+                              <th className="py-2.5 px-3 bg-[#fa5a15] text-white text-xs font-black text-center border-l border-r border-orange-400/30" rowSpan={2}>{lang==='ar'?'إجمالي الوقت':'Total Time'}</th>
+                            )}
                             {attendanceVisibleColumns.period1 && (
                               <th className="py-1 px-3 bg-[#fa5a15] text-white text-[11px] font-black text-center border-l border-r border-orange-400/40" colSpan={2}>{lang==='ar'?'الفترة الأولى (1)':'Period 1'}</th>
                             )}
@@ -6166,9 +5872,21 @@ export const EmployeesTab: React.FC<{
                             const emp = staff.find(s => s.id === log.empId);
                             return (
                               <tr key={log.id} className="hover:bg-slate-50/20 text-xs">
-                                <td className="py-3 px-4 font-bold text-slate-800">
-                                  {emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Staff'}
-                                </td>
+                                {attendanceVisibleColumns.user !== false && (
+                                  <td className="py-3 px-4 font-bold text-slate-800 text-center border-r border-gray-300">
+                                    {emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Staff'}
+                                  </td>
+                                )}
+                                {attendanceVisibleColumns.branch !== false && (
+                                  <td className="py-3 px-4 font-bold text-slate-700 text-center border-r border-gray-300">
+                                    {resolveAttendanceBranchLabel((log as any).branchId, lang === 'ar')}
+                                  </td>
+                                )}
+                                {attendanceVisibleColumns.totalTime !== false && (
+                                  <td className="py-3 px-4 font-black text-slate-800 text-center border-r border-gray-300 font-mono">
+                                    {formatAttendanceTotalTime(log, lang === 'ar')}
+                                  </td>
+                                )}
                                 {attendanceVisibleColumns.period1 && (
                                   <>
                                     <td className="py-3 px-2 text-center font-mono font-bold text-blue-600 border-r border-gray-300 bg-sky-50/20">{log.timeIn1 || '--'}</td>
@@ -6251,7 +5969,17 @@ export const EmployeesTab: React.FC<{
                             <div key={log.id} className="bg-white border border-gray-300 rounded-2xl p-4 shadow-sm relative overflow-hidden transition-all hover:border-gray-300">
                               {/* Card Header with Employee Name */}
                               <div className="flex justify-between items-center border-b border-gray-300 pb-2 mb-3">
-                                <span className="font-extrabold text-slate-800 text-xs text-right w-full">{empName}</span>
+                                <div className="text-right w-full min-w-0">
+                                  <span className="font-extrabold text-slate-800 text-xs block truncate">{empName}</span>
+                                  <div className="flex items-center justify-end gap-2 mt-1 flex-wrap">
+                                    <span className="text-[10px] font-bold text-slate-600 bg-orange-50 border border-orange-100 px-1.5 py-0.5 rounded">
+                                      {resolveAttendanceBranchLabel((log as any).branchId, lang === 'ar')}
+                                    </span>
+                                    <span className="text-[10px] font-black font-mono text-[#FF6900] bg-orange-50/70 border border-orange-100 px-1.5 py-0.5 rounded">
+                                      {formatAttendanceTotalTime(log, lang === 'ar')}
+                                    </span>
+                                  </div>
+                                </div>
                                 <div className="flex items-center gap-1 shrink-0 ml-2">
                                   {attendanceVisibleColumns.actions && (
                                     <>
@@ -6435,33 +6163,53 @@ export const EmployeesTab: React.FC<{
               </div>
           )}
 
+          {/* TAB 5: Staff Leaves & Permissions (Studio Jj) */}
+          {activeMenu === 'leaves' && (
+            <StaffLeavesPanel
+              lang={lang}
+              staff={staff}
+              leaveTypes={leaveTypeCatalog}
+              permitTypes={attendancePermits.map((p) => ({
+                id: p.id,
+                nameAr: p.nameAr,
+                nameEn: p.nameEn,
+                payType: p.payMode === 'custom' ? 'custom' : p.payMode === 'unpaid' ? 'unpaid' : 'paid',
+                customPayRate: p.payMode === 'custom' ? 50 : p.payMode === 'full' ? 100 : 0,
+              }))}
+              triggerToast={triggerHrToast}
+            />
+          )}
+
           {/* TAB 6A: Employee Rewards Registrar */}
           {activeMenu === 'bonus' && (
-            <div className="space-y-6 animate-fadeIn font-sans">
+            <div className="space-y-4 animate-fadeIn font-sans">
               
-              {/* Stylish and elegant Header Section */}
-              <div className="bg-gradient-to-r from-slate-50 to-orange-50/30 p-5 rounded-2xl border border-gray-300/65 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                <div className="rtl:text-right text-left pb-1">
-                  <span className="bg-emerald-600 text-white font-extrabold text-[10px] uppercase tracking-widest px-2.5 py-1 rounded-full">
-                    {lang === 'ar' ? 'سجل المكافآت الفوري' : 'Live Reward Registrar'}
-                  </span>
-                  <h3 className="text-md md:text-lg font-black text-[#0a1945] mt-1.5 flex items-center gap-2">
-                    <Gift className="text-emerald-600 animate-pulse" size={19} />
-                    <span>{lang === 'ar' ? 'تسجيل مكافآت الموظفين' : 'Employee Rewards'}</span>
-                  </h3>
-                  <p className="text-slate-500 text-xs mt-1 max-w-xl font-medium leading-relaxed">
-                    {lang === 'ar' 
-                      ? 'قم بتسجيل البدلات والمكافأت وسوف تسجل فى مسيرات الروات تلقائياً' 
-                      : 'Reward staff members for outstanding performance and excellence. All incentives are instantly synced with payroll slips.'}
-                  </p>
+              {/* Studio header bar */}
+              <div className="bg-white shadow-sm border border-gray-300 rounded-[8px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px] mb-5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-[10px] bg-orange-50 border border-orange-200 text-[#FF6900] flex items-center justify-center font-bold shrink-0">
+                    <Gift size={22} className="text-[#FF6900]" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm sm:text-base font-black text-slate-800 flex items-center gap-1.5">
+                      {lang === 'ar' ? 'تسجيل مكافآت الموظفين' : 'Employee Rewards Registrar'}
+                    </h3>
+                    <p className="text-[11px] font-medium text-slate-500 hidden sm:block">
+                      {lang === 'ar'
+                        ? 'إثبات الحوافز والبدلات والمكافآت وإدراجها بمسيرات الرواتب تلقائياً'
+                        : 'Record performance incentives & rewards synced with payroll slips'}
+                    </p>
+                  </div>
                 </div>
-
-                {/* Total rewards + Add button inside strip */}
-                <div className="flex flex-col gap-2 shrink-0 w-full md:w-[240px]">
-                  <div className="bg-emerald-50 border border-emerald-100 p-3 px-5 rounded-2xl text-center font-sans w-full">
-                    <span className="block text-[10px] uppercase tracking-wider font-extrabold text-emerald-500">{lang === 'ar' ? 'إجمالي المكافآت' : 'Total Issued Rewards'}</span>
-                    <span className="text-base font-black text-emerald-600 font-mono mt-1 block">
-                      {bonusesList.filter(b => bonusFilterMonth === 'all' || b.date.startsWith(bonusFilterMonth)).reduce((sum, b) => sum + b.amount, 0).toLocaleString()} <span className="text-xs font-sans font-bold">{lang === 'ar' ? 'ج.م' : 'EGP'}</span>
+                <div className="flex flex-col justify-center gap-1 shrink-0">
+                  <div
+                    className="w-[125px] sm:w-[145px] h-[26px] sm:h-[28px] px-2 text-[10px] sm:text-[11px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-[5px] flex items-center justify-between shadow-none"
+                    title={lang === 'ar' ? 'إجمالي المكافآت المسجلة' : 'Total Issued Rewards'}
+                  >
+                    <span className="text-[10px] font-bold text-emerald-600">{lang === 'ar' ? 'الإجمالي:' : 'Total:'}</span>
+                    <span className="font-mono font-black text-xs">
+                      {bonusesList.filter(b => bonusFilterMonth === 'all' || b.date.startsWith(bonusFilterMonth)).reduce((sum, b) => sum + b.amount, 0).toLocaleString()}{' '}
+                      <span className="text-[9px] font-sans font-bold">{lang === 'ar' ? 'ج.م' : 'EGP'}</span>
                     </span>
                   </div>
                   <button
@@ -6474,10 +6222,11 @@ export const EmployeesTab: React.FC<{
                       setSelectedRewardType('custom');
                       setShowRewardModal(true);
                     }}
-                    className="w-full px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg shadow-xs cursor-pointer transition-all flex items-center justify-center gap-2 text-xs uppercase active:scale-[0.98]"
+                    className="w-[125px] sm:w-[145px] h-[26px] sm:h-[28px] px-2 text-[10px] sm:text-[11px] font-black text-white bg-emerald-600 hover:bg-emerald-700 rounded-[5px] shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-all outline-none active:scale-95"
+                    title={lang === 'ar' ? 'إضافة مكافأة جديدة' : 'Add New Reward'}
                   >
-                    🏆
-                    <span>{lang === 'ar' ? 'إضافة مكافأة' : 'Issue Reward'}</span>
+                    <Plus size={13} className="shrink-0 stroke-[3]" />
+                    <span className="whitespace-nowrap">{lang === 'ar' ? 'إضافة مكافأة' : 'Add Reward'}</span>
                   </button>
                 </div>
               </div>
@@ -7116,31 +6865,34 @@ export const EmployeesTab: React.FC<{
 
           {/* TAB 6B: Employee Deductions Registrar */}
           {activeMenu === 'deduct' && (
-            <div className="space-y-6 animate-fadeIn font-sans">
+            <div className="space-y-4 animate-fadeIn font-sans">
               
-              {/* Stylish and elegant Header Section */}
-              <div className="bg-gradient-to-r from-slate-50 to-orange-50/30 p-5 rounded-2xl border border-gray-300/65 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                <div className="rtl:text-right text-left pb-1">
-                  <span className="bg-rose-500 text-white font-extrabold text-[10px] uppercase tracking-widest px-2.5 py-1 rounded-full">
-                    {lang === 'ar' ? 'سجل الخصومات الفوري' : 'Live Deduction Registrar'}
-                  </span>
-                  <h3 className="text-md md:text-lg font-black text-[#0a1945] mt-1.5 flex items-center gap-2">
-                    <AlertCircle className="text-rose-550 animate-pulse" size={19} />
-                    <span>{lang === 'ar' ? 'تسجيل خصومات الموظفين' : 'Employee Deductions'}</span>
-                  </h3>
-                  <p className="text-slate-500 text-xs mt-1 max-w-xl font-medium leading-relaxed">
-                    {lang === 'ar' 
-                      ? 'قم بتقييد الخصومات الإدارية والتأخيرات وتنعكس على مسيرات الرواتب تلقائياً.' 
-                      : 'Record disciplinary deductions, delays, and offenses. All deductions are instantly processed inside payroll sheets.'}
-                  </p>
+              {/* Studio header bar */}
+              <div className="bg-white shadow-sm border border-gray-300 rounded-[8px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px] mb-5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-[10px] bg-red-50 border border-red-200 text-red-600 flex items-center justify-center font-bold shrink-0">
+                    <AlertCircle size={22} className="text-red-600" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm sm:text-base font-black text-slate-800 flex items-center gap-1.5">
+                      {lang === 'ar' ? 'تسجيل خصومات الموظفين' : 'Employee Deductions Registrar'}
+                    </h3>
+                    <p className="text-[11px] font-medium text-slate-500 hidden sm:block">
+                      {lang === 'ar'
+                        ? 'إثبات الجزاءات والاستقطاعات والخصومات وإدراجها بمسيرات الرواتب تلقائياً'
+                        : 'Record disciplinary deductions & penalties synced with payroll slips'}
+                    </p>
+                  </div>
                 </div>
-
-                {/* Total deductions + Register button inside strip */}
-                <div className="flex flex-col gap-2 shrink-0 w-full md:w-[240px]">
-                  <div className="bg-rose-50 border border-rose-100 p-3 px-5 rounded-2xl text-center font-sans w-full">
-                    <span className="block text-[10px] uppercase tracking-wider font-extrabold text-red-500">{lang === 'ar' ? 'إجمالي الخصومات' : 'Total Deductions'}</span>
-                    <span className="text-base font-black text-red-600 font-mono mt-1 block">
-                      {deductionsList.filter(d => deductFilterMonth === 'all' || d.date.startsWith(deductFilterMonth)).reduce((sum, d) => sum + d.amount, 0).toLocaleString()} <span className="text-xs font-sans font-bold">{lang === 'ar' ? 'ج.م' : 'EGP'}</span>
+                <div className="flex flex-col justify-center gap-1 shrink-0">
+                  <div
+                    className="w-[125px] sm:w-[145px] h-[26px] sm:h-[28px] px-2 text-[10px] sm:text-[11px] font-black text-red-700 bg-red-50 border border-red-200 rounded-[5px] flex items-center justify-between shadow-none"
+                    title={lang === 'ar' ? 'إجمالي الخصومات المسجلة' : 'Total Issued Deductions'}
+                  >
+                    <span className="text-[10px] font-bold text-red-600">{lang === 'ar' ? 'الإجمالي:' : 'Total:'}</span>
+                    <span className="font-mono font-black text-xs text-red-700">
+                      {deductionsList.filter(d => deductFilterMonth === 'all' || d.date.startsWith(deductFilterMonth)).reduce((sum, d) => sum + d.amount, 0).toLocaleString()}{' '}
+                      <span className="text-[9px] font-sans font-bold">{lang === 'ar' ? 'ج.م' : 'EGP'}</span>
                     </span>
                   </div>
                   <button
@@ -7153,10 +6905,11 @@ export const EmployeesTab: React.FC<{
                       setSelectedDeductType('custom');
                       setShowDeductionModal(true);
                     }}
-                    className="w-full px-5 py-2.5 bg-[#d34f4f] hover:bg-[#bd4343] text-white font-extrabold rounded-lg shadow-xs cursor-pointer transition-all flex items-center justify-center gap-2 text-xs uppercase active:scale-[0.98]"
+                    className="w-[125px] sm:w-[145px] h-[26px] sm:h-[28px] px-2 text-[10px] sm:text-[11px] font-black text-white bg-red-600 hover:bg-red-700 rounded-[5px] shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-all outline-none active:scale-95"
+                    title={lang === 'ar' ? 'إضافة خصم جديد' : 'Add New Deduction'}
                   >
-                    ⚠️
-                    <span>{lang === 'ar' ? 'تسجيل خصم' : 'Apply Deduction'}</span>
+                    <Plus size={13} className="shrink-0 stroke-[3]" />
+                    <span className="whitespace-nowrap">{lang === 'ar' ? 'إضافة خصم' : 'Add Deduction'}</span>
                   </button>
                 </div>
               </div>
@@ -8805,48 +8558,55 @@ export const EmployeesTab: React.FC<{
 
         {/* TAB: Salary Disbursals / أذونات صرف الرواتب */}
         {activeMenu === 'disbursals' && (
-          <div className="space-y-6 animate-fadeIn font-sans">
+          <div className="space-y-4 animate-fadeIn font-sans">
             
-            {/* Stylish and elegant Header Section */}
-            <div className="bg-gradient-to-r from-slate-50 to-orange-50/30 p-4 sm:p-5 rounded-2xl border border-gray-300/65 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-              <div className="rtl:text-right text-left">
-                <span className="bg-emerald-600 text-white font-extrabold text-[10px] uppercase tracking-widest px-2.5 py-1 rounded-full">
-                  {lang === 'ar' ? 'سجل أذونات الصرف الفوري' : 'Live Disbursal Registrar'}
-                </span>
-                <h3 className="text-lg md:text-xl font-black text-[#0a1945] mt-2 flex items-center gap-2">
-                  <Receipt className="text-emerald-600 animate-pulse" size={20} />
-                  <span>{lang === 'ar' ? 'أذونات صرف الرواتب والسلف' : 'Salary & Advances Disbursals'}</span>
-                </h3>
-                <p className="text-slate-500 text-xs mt-1.5 max-w-xl font-medium leading-relaxed">
-                  {lang === 'ar' 
-                    ? 'إصدار ومتابعة أذونات صرف الرواتب، الدفعات مقدمة والسلف' 
-                    : 'Issue and track salary disbursements, advance payments, and employee loans with comprehensive logs.'}
-                </p>
+            {/* Studio header bar */}
+            <div className="bg-white shadow-sm border border-gray-300 rounded-[8px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px] mb-5 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-[10px] bg-orange-50 border border-orange-200 text-[#FF6900] flex items-center justify-center font-bold shrink-0">
+                  <Receipt size={22} className="text-[#FF6900]" />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-black text-slate-800 flex items-center gap-1.5">
+                    {lang === 'ar' ? 'أذونات صرف الرواتب والسلف' : 'Salary & Advances Disbursals'}
+                  </h3>
+                  <p className="text-[11px] font-medium text-slate-500 hidden sm:block">
+                    {lang === 'ar'
+                      ? 'إصدار ومتابعة أذونات صرف الرواتب، الدفعات المقدمة والسلف مع ربط الخزائن'
+                      : 'Issue and track salary disbursements, advances, and loans linked with safes'}
+                  </p>
+                </div>
               </div>
-
-              {/* Total + Add Disbursal inside strip */}
-              <div className="flex flex-col gap-2 shrink-0 w-full md:w-[240px]">
-                <div className="bg-emerald-50 border border-emerald-100 p-3 px-5 rounded-2xl text-center font-sans w-full">
-                  <span className="block text-[10px] uppercase tracking-wider font-extrabold text-emerald-500">{lang === 'ar' ? 'إجمالي أذونات الصرف' : 'Total Disbursals'}</span>
-                  <span className="text-base font-black text-emerald-600 font-mono mt-1 block">
-                    {filteredDisbursals.reduce((sum, d) => sum + d.amount, 0).toLocaleString()} <span className="text-xs font-sans font-bold">{lang === 'ar' ? 'ج.م' : 'EGP'}</span>
+              <div className="flex flex-col justify-center gap-1 shrink-0">
+                <div
+                  className="w-[125px] sm:w-[145px] h-[26px] sm:h-[28px] px-2 text-[10px] sm:text-[11px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-[5px] flex items-center justify-between shadow-none"
+                  title={lang === 'ar' ? 'إجمالي أذونات الصرف المسجلة' : 'Total Issued Disbursals'}
+                >
+                  <span className="text-[10px] font-bold text-emerald-600">{lang === 'ar' ? 'الإجمالي:' : 'Total:'}</span>
+                  <span className="font-mono font-black text-xs">
+                    {filteredDisbursals.reduce((sum, d) => sum + d.amount, 0).toLocaleString()}{' '}
+                    <span className="text-[9px] font-sans font-bold">{lang === 'ar' ? 'ج.م' : 'EGP'}</span>
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
                     setEditingDisbursalId(null);
-                    setNewDisbursalEmp(staff[0]?.id || 'EMP1');
-                    setNewDisbursalAmount(1000);
-                    setNewDisbursalType('advance');
+                    setNewDisbursalEmp('');
+                    setNewDisbursalAmount('');
+                    setNewDisbursalType('salary');
                     setNewDisbursalSafe('الخزينة الرئيسية');
                     setNewDisbursalDate(new Date().toISOString().split('T')[0]);
+                    setNewDisbursalSalaryMonth(`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`);
+                    setNewDisbursalNotes('');
+                    setNewDisbursalWalletTransfer(false);
                     setShowDisbursalModal(true);
                   }}
-                  className="w-full h-[40px] px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg shadow-xs cursor-pointer transition-all flex items-center justify-center gap-2 text-xs uppercase active:scale-[0.98]"
+                  className="w-[70px] sm:w-[145px] h-[26px] sm:h-[28px] px-2 text-[10px] sm:text-[11px] font-black text-white bg-[#FF6900] hover:bg-[#e65c00] rounded-[5px] shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-all outline-none active:scale-95"
+                  title={lang === 'ar' ? 'إضافة إذن صرف' : 'Add Disbursal'}
                 >
-                  <span className="text-sm">💸</span>
-                  <span>{lang === 'ar' ? 'إضافة إذن صرف' : 'Add Disbursal'}</span>
+                  <Plus size={13} className="shrink-0 stroke-[3]" />
+                  <span className="hidden sm:inline whitespace-nowrap">{lang === 'ar' ? 'إضافة إذن صرف' : 'Add Disbursal'}</span>
                 </button>
               </div>
             </div>
@@ -9046,256 +8806,278 @@ export const EmployeesTab: React.FC<{
                 </div>
               </div>
               <AnimatePresence>
-                {showDisbursalModal && (
-                  <div className="fixed inset-0 bg-[#0a1945]/60 backdrop-blur-md flex items-center justify-center z-50 p-4 overflow-y-auto">
-                    <motion.div 
-                      initial={{ scale: 0.95, opacity: 0, y: -20 }}
-                      animate={{ scale: 1, opacity: 1, y: 0 }}
-                      exit={{ scale: 0.95, opacity: 0, y: -20 }}
-                      className="bg-white border border-gray-300 rounded-3xl p-6 shadow-2xl max-w-lg w-full space-y-4 text-xs select-none max-h-[95vh] overflow-y-auto my-auto relative"
+                {showDisbursalModal && (() => {
+                  const selectedDisbursalEmp = staff.find(s => s.id === newDisbursalEmp);
+                  const empLabelOptions = staff.map(emp => (lang === 'ar' ? emp.nameAr : emp.name));
+                  const empLabelValue = selectedDisbursalEmp
+                    ? (lang === 'ar' ? selectedDisbursalEmp.nameAr : selectedDisbursalEmp.name)
+                    : '';
+                  const typeOptions = [
+                    { id: 'salary' as const, labelAr: 'صرف راتب شهري', labelEn: 'Monthly Salary Disbursal' },
+                    { id: 'advance' as const, labelAr: 'سلفة مؤقتة (من الشهر الحالي)', labelEn: 'Advance (Current Month)' },
+                    { id: 'advance_carried' as const, labelAr: 'سلفة مرحلة مجدولة على أقساط', labelEn: 'Carried Over Advance (Installments)' },
+                  ];
+                  const typeLabelValue = (() => {
+                    const found = typeOptions.find(t => t.id === newDisbursalType);
+                    return found ? (lang === 'ar' ? found.labelAr : found.labelEn) : '';
+                  })();
+                  const salaryMonthOptions = [
+                    { id: '2026-11', labelAr: 'الشهر الحالي (نوفمبر 2026)', labelEn: 'Current Month (November 2026)' },
+                    { id: '2026-10', labelAr: 'أكتوبر 2026', labelEn: 'October 2026' },
+                    { id: '2026-09', labelAr: 'سبتمبر 2026', labelEn: 'September 2026' },
+                    { id: '2026-08', labelAr: 'أغسطس 2026', labelEn: 'August 2026' },
+                    { id: '2026-07', labelAr: 'يوليو 2026', labelEn: 'July 2026' },
+                    { id: '2026-06', labelAr: 'يونيو 2026', labelEn: 'June 2026' },
+                  ];
+                  const salaryMonthLabel = (() => {
+                    const found = salaryMonthOptions.find(m => m.id === newDisbursalSalaryMonth);
+                    return found ? (lang === 'ar' ? found.labelAr : found.labelEn) : '';
+                  })();
+                  const currentUserName = lang === 'ar' ? 'أحمد عبد الرحمن المنشاوي' : 'Ahmed Abdel Rahman El-Minshawi';
+
+                  return (
+                  <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-[100] p-4">
+                    <motion.div
+                      initial={{ scale: 0.95, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ scale: 0.95, opacity: 0 }}
+                      className="bg-white rounded-[8px] shadow-2xl border border-gray-200 w-full max-w-[680px] h-[580px] max-h-[90vh] flex flex-col overflow-hidden"
                     >
-                      {/* Header */}
-                      <div className="flex items-center justify-between border-b border-gray-300 pb-3">
-                        <span className="flex items-center gap-2">
-                          <span className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-                            💵
-                          </span>
-                          <div className="text-left rtl:text-right">
-                            <h3 className="text-sm font-black text-white">
-                              {editingDisbursalId 
-                                ? (lang === 'ar' ? 'تعديل إذن صرف راتب / سلفة' : 'Edit Disbursal Order')
-                                : (lang === 'ar' ? 'إصدار إذن صرف راتب / سلفة' : 'Issue Disbursal Order')
-                              }
-                            </h3>
-                            <p className="text-[10px] text-white/80 font-bold mt-0.5">
-                              {lang === 'ar' ? 'إصدار إذن وتوثيقه بالخزينة المحددة لليوم' : 'Create disbursal order and sign with safe for today'}
-                            </p>
-                          </div>
-                        </span>
-                        <button 
+                      {/* Orange header */}
+                      <div className="bg-[#FF6900] h-[45px] px-4 rounded-t-[8px] flex items-center justify-between shrink-0 text-white select-none">
+                        <div className="flex items-center gap-2">
+                          <Receipt size={17} className="text-white shrink-0" />
+                          <h3 className="font-black text-sm text-white">
+                            {editingDisbursalId
+                              ? (lang === 'ar' ? 'تعديل إذن صرف' : 'Edit Disbursal Order')
+                              : (lang === 'ar' ? 'إضافة إذن صرف جديد' : 'Add New Disbursal Order')}
+                          </h3>
+                        </div>
+                        <button
                           type="button"
                           onClick={() => setShowDisbursalModal(false)}
-                          className="text-white hover:text-orange-100 p-1.5 rounded-lg hover:bg-orange-600 transition cursor-pointer"
+                          className="w-6 h-6 rounded-[5px] bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-colors cursor-pointer"
+                          title={lang === 'ar' ? 'إغلاق' : 'Close'}
                         >
-                          <X size={16} strokeWidth={2.5} />
+                          <X size={14} />
                         </button>
                       </div>
 
-                      <div className="p-6 space-y-4">
-                      {/* Form */}
-                      <form onSubmit={handleAddDisbursal} className="space-y-4 text-left rtl:text-right">
-                        {/* Select Employee */}
-                        <div>
-                          <label className="block text-[11px] font-extrabold text-slate-505 mb-1.5">
-                            {lang === 'ar' ? 'الموظف المستفيد' : 'Beneficiary Staff'}
-                          </label>
-                          <select
-                            value={newDisbursalEmp}
-                            onChange={e => setNewDisbursalEmp(e.target.value)}
-                            className="w-full text-xs p-2.5 bg-slate-50 border border-slate-250 rounded-xl outline-none focus:border-emerald-500 font-bold text-slate-800 transition"
-                          >
-                            {staff.map(emp => (
-                              <option key={emp.id} value={emp.id}>
-                                {emp.id} - {lang === 'ar' ? emp.nameAr : emp.name} ({lang === 'ar' ? emp.roleAr : emp.role})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                      <form onSubmit={handleAddDisbursal} className="flex flex-col flex-1 overflow-hidden">
+                        <div className="p-4 overflow-y-auto overflow-x-hidden flex-1 text-left rtl:text-right">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            {/* Employee Name */}
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 mb-1">
+                                {lang === 'ar' ? 'اسم الموظف *' : 'Employee Name *'}
+                              </label>
+                              <SearchableSelect
+                                label=""
+                                placeholder={lang === 'ar' ? 'اختر اسم الموظف ...' : 'Select employee name...'}
+                                options={empLabelOptions}
+                                value={empLabelValue}
+                                onChange={(val) => {
+                                  const found = staff.find(emp => (lang === 'ar' ? emp.nameAr : emp.name) === val);
+                                  setNewDisbursalEmp(found?.id || '');
+                                }}
+                                isAr={lang === 'ar'}
+                                labelClassName="hidden"
+                                triggerClassName="h-[36px] bg-slate-50 border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 hover:bg-white focus:border-[#FF6900]"
+                                valueClassName="text-xs font-bold text-slate-800"
+                              />
+                              {selectedDisbursalEmp && (
+                                <div className="mt-1.5 px-2.5 py-1 bg-orange-50/70 border border-orange-200/80 rounded-[5px] text-[11px] text-slate-700 flex items-center justify-between">
+                                  <span className="font-bold text-slate-800 truncate">
+                                    {lang === 'ar' ? selectedDisbursalEmp.roleAr : selectedDisbursalEmp.role}
+                                  </span>
+                                  <span className="font-black text-[#FF6900] font-mono shrink-0">
+                                    {lang === 'ar' ? 'الراتب: ' : 'Salary: '}
+                                    {(selectedDisbursalEmp.baseSalary || 0).toLocaleString()}{' '}
+                                    {lang === 'ar' ? 'ج.م' : 'EGP'}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
 
-                        {/* ROW 1: Disbursal Type + Amount in the SAME row */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          {/* Disbursal Type */}
-                          <div>
-                            <label className="block text-[11px] font-extrabold text-slate-505 mb-1.5">
-                              {lang === 'ar' ? 'نوع الصرف' : 'Disbursal Type'}
-                            </label>
-                            <select
-                              value={newDisbursalType}
-                              onChange={e => {
-                                const val = e.target.value as any;
-                                setNewDisbursalType(val);
-                                // If advance or carried, date should be frozen as today
-                                if (val === 'advance' || val === 'advance_carried') {
-                                  setNewDisbursalDate('2026-06-25');
-                                }
-                              }}
-                              className="w-full text-xs p-2.5 bg-slate-50 border border-slate-250 rounded-xl outline-none focus:border-emerald-500 font-bold text-slate-800 transition"
-                            >
-                              <option value="advance">{lang === 'ar' ? 'سلفة' : 'Advance Loan'}</option>
-                              <option value="advance_carried">{lang === 'ar' ? 'سلفة مرحلة' : 'Carried Advance'}</option>
-                              <option value="salary">{lang === 'ar' ? 'راتب' : 'Salary Payment'}</option>
-                            </select>
-                          </div>
-
-                          {/* Amount Input */}
-                          <div>
-                            <label className="block text-[11px] font-extrabold text-slate-505 mb-1.5">
-                              {lang === 'ar' ? 'المبلغ المستحق صرفه' : 'Amount (EGP)'}
-                            </label>
-                            <input
-                              type="number"
-                              min="1"
-                              value={newDisbursalAmount}
-                              onChange={e => setNewDisbursalAmount(Number(e.target.value))}
-                              className="w-full text-xs p-2.5 bg-slate-50 border border-slate-250 rounded-xl outline-none focus:border-emerald-500 font-bold text-slate-800 font-mono transition"
-                              placeholder="1000"
-                              required
-                            />
-                          </div>
-                        </div>
-
-                        {/* Quick presets for amount */}
-                        <div className="bg-slate-50/50 p-2 rounded-xl border border-gray-300">
-                          <span className="block text-[9px] font-extrabold text-slate-400 uppercase tracking-wider mb-1.5">{lang === 'ar' ? 'تحديد سريع للمبلغ:' : 'Quick amount select:'}</span>
-                          <div className="flex gap-1.5 flex-wrap">
-                            {[500, 1000, 2000, 5000, 10000].map(amt => (
-                              <button
-                                type="button"
-                                key={amt}
-                                onClick={() => setNewDisbursalAmount(amt)}
-                                className={cn(
-                                  "text-[10px] font-extrabold px-3 py-1 rounded-lg border transition cursor-pointer select-none",
-                                  newDisbursalAmount === amt 
-                                    ? "bg-emerald-500 text-white border-emerald-500" 
-                                    : "bg-white text-slate-600 border-gray-300 hover:border-emerald-300 hover:text-emerald-600"
+                            {/* Disbursal Type + wallet checkbox */}
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="block text-xs font-bold text-slate-700">
+                                  {lang === 'ar' ? 'نوع إذن الصرف *' : 'Disbursal Type *'}
+                                </label>
+                                {(newDisbursalType === 'salary' || newDisbursalType === 'advance') && (
+                                  <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-orange-600 hover:text-orange-700 select-none">
+                                    <input
+                                      type="checkbox"
+                                      checked={newDisbursalWalletTransfer}
+                                      onChange={(e) => setNewDisbursalWalletTransfer(e.target.checked)}
+                                      className="accent-[#FF6900] w-3.5 h-3.5 rounded-[3px] cursor-pointer"
+                                    />
+                                    <span>{lang === 'ar' ? 'تحويل من محفظه - انستا' : 'Transfer from Wallet - InstaPay'}</span>
+                                  </label>
                                 )}
-                              >
-                                {amt}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* ROW 2: Date + Safe Name in the SAME row, both disabled */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          {/* Safe Name (Disabled) */}
-                          <div>
-                            <label className="block text-[11px] font-extrabold text-slate-400 mb-1.5">
-                              {lang === 'ar' ? 'خزنة الصرف (ثابتة)' : 'Disbursal Safe (Fixed)'}
-                            </label>
-                            <input
-                              type="text"
-                              value={lang === 'ar' ? 'الخزينة الرئيسية للمستخدم' : 'Main Treasury'}
-                              className="w-full text-xs p-2.5 bg-slate-100 border border-gray-300 rounded-xl outline-none font-bold text-slate-500 transition cursor-not-allowed"
-                              disabled
-                            />
-                          </div>
-
-                          {/* Disbursal Date (Disabled) */}
-                          <div>
-                            <label className="block text-[11px] font-extrabold text-slate-400 mb-1.5">
-                              {lang === 'ar' ? 'تاريخ الصرف (ثابت لليوم)' : 'Disbursal Date (Fixed)'}
-                            </label>
-                            <input
-                              type="text"
-                              value="2026-06-25"
-                              className="w-full text-xs p-2.5 bg-slate-100 border border-gray-300 rounded-xl outline-none font-bold text-slate-500 transition cursor-not-allowed font-mono"
-                              disabled
-                            />
-                          </div>
-                        </div>
-
-                        {/* Conditionally show Salary Month Selector only for "salary" type */}
-                        {newDisbursalType === 'salary' && (
-                          <div className="bg-emerald-50/40 p-3 rounded-2xl border border-emerald-100/60 animate-fadeIn space-y-1.5">
-                            <label className="block text-[11px] font-extrabold text-[#0a1945]">
-                              {lang === 'ar' ? 'استحقاق راتب شهر' : 'Salary Eligible Month'}
-                            </label>
-                            <select
-                              value={newDisbursalSalaryMonth}
-                              onChange={e => setNewDisbursalSalaryMonth(e.target.value)}
-                              className="w-full text-xs p-2.5 bg-white border border-slate-250 rounded-xl outline-none focus:border-emerald-500 font-bold text-slate-800 transition cursor-pointer"
-                            >
-                              <option value="2026-05">{lang === 'ar' ? 'مايو - 2026' : 'May - 2026'}</option>
-                              <option value="2026-06">{lang === 'ar' ? 'يونيو - 2026' : 'June - 2026'}</option>
-                              <option value="2026-07">{lang === 'ar' ? 'يوليو - 2026' : 'July - 2026'}</option>
-                              <option value="2026-08">{lang === 'ar' ? 'أغسطس - 2026' : 'August - 2026'}</option>
-                            </select>
-                          </div>
-                        )}
-
-                        {/* Direct view/edit of installments for carried advance */}
-                        {newDisbursalType === 'advance_carried' && (
-                          <div className="bg-orange-50/40 p-3 rounded-2xl border border-orange-100/60 space-y-2 animate-fadeIn">
-                            <div className="flex justify-between items-center">
-                              <div>
-                                <span className="block text-[11px] font-extrabold text-[#0a1945]">
-                                  {lang === 'ar' ? 'تقسيم أقساط السلفة' : 'Advance Installments Split'}
-                                </span>
-                                <span className="text-[10px] text-slate-400 block">
-                                  {installmentsDistribution && installmentsDistribution.length > 0
-                                    ? (lang === 'ar' 
-                                        ? `موزعة على ${installmentsDistribution.length} أشهر` 
-                                        : `Distributed over ${installmentsDistribution.length} months`)
-                                    : (lang === 'ar' ? 'لم يتم التقسيم بعد' : 'Not split yet')
+                              </div>
+                              <SearchableSelect
+                                label=""
+                                placeholder={lang === 'ar' ? 'اختر نوع الصرف' : 'Select Disbursal Type'}
+                                options={typeOptions.map(t => (lang === 'ar' ? t.labelAr : t.labelEn))}
+                                value={typeLabelValue}
+                                onChange={(val) => {
+                                  const found = typeOptions.find(t => (lang === 'ar' ? t.labelAr : t.labelEn) === val);
+                                  if (found) {
+                                    setNewDisbursalType(found.id);
+                                    if (found.id === 'advance_carried') setNewDisbursalWalletTransfer(false);
                                   }
+                                }}
+                                isAr={lang === 'ar'}
+                                labelClassName="hidden"
+                                triggerClassName="h-[36px] bg-slate-50 border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 hover:bg-white focus:border-[#FF6900]"
+                                valueClassName="text-xs font-bold text-slate-800"
+                              />
+                            </div>
+
+                            {/* Paying Safe */}
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="block text-xs font-bold text-slate-700">
+                                  {lang === 'ar' ? 'الخزينة المنصرف منها' : 'Paying Safe'}
+                                </label>
+                                <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
+                                  <Lock size={10} className="text-slate-400" />
+                                  {lang === 'ar' ? 'خزينة المستخدم الحالي' : 'Current User Safe'}
                                 </span>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (!installmentsDistribution || installmentsDistribution.length === 0) {
-                                    const dist = [];
-                                    const today = new Date('2026-06-25');
-                                    for (let i = 1; i <= 3; i++) {
-                                      const nextMonth = new Date(today.getFullYear(), today.getMonth() + i, 1);
-                                      const monthStr = nextMonth.toISOString().substring(0, 7); // YYYY-MM
-                                      dist.push({
-                                        month: monthStr,
-                                        amount: Math.round(newDisbursalAmount / 3)
-                                      });
-                                    }
-                                    setInstallmentsDistribution(dist);
-                                    setInstallmentMonths(3);
-                                  }
-                                  setShowInstallmentsModal(true);
-                                }}
-                                className="py-1.5 px-3 bg-orange-100 hover:bg-orange-200 text-orange-700 font-extrabold rounded-lg text-[10px] transition cursor-pointer flex items-center gap-1"
-                              >
-                                🗓️ {lang === 'ar' ? 'تعديل / عرض التقسيم' : 'View / Edit Split'}
-                              </button>
+                              <div className="w-full h-[36px] px-3 bg-slate-100 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-700 flex items-center justify-between select-none cursor-not-allowed">
+                                <div className="flex items-center gap-2">
+                                  <Building2 size={14} className="text-slate-500 shrink-0" />
+                                  <span className="font-bold text-slate-800">
+                                    {lang === 'ar' ? (newDisbursalSafe || 'الخزينة الرئيسية') : 'Main Cash Safe'}
+                                  </span>
+                                </div>
+                                <span className="text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded border border-gray-200">
+                                  {currentUserName}
+                                </span>
+                              </div>
                             </div>
-                            
-                            {installmentsDistribution && installmentsDistribution.length > 0 && (
-                              <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-orange-100/50 max-h-[80px] overflow-y-auto">
-                                {installmentsDistribution.map((inst, idx) => (
-                                  <div key={idx} className="bg-white/85 p-1 rounded-lg border border-gray-300 text-center font-mono text-[9px]">
-                                    <span className="text-slate-400 block text-[8px]">{inst.month}</span>
-                                    <span className="font-bold text-slate-700">{inst.amount} ج.م</span>
-                                  </div>
-                                ))}
+
+                            {/* Amount */}
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 mb-1">
+                                {lang === 'ar' ? 'المبلغ المنصرف (ج.م) *' : 'Disbursal Amount (EGP) *'}
+                              </label>
+                              <input
+                                type="number"
+                                min="1"
+                                value={newDisbursalAmount === '' || newDisbursalAmount == null ? '' : newDisbursalAmount}
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  setNewDisbursalAmount(v === '' ? '' : Number(v));
+                                }}
+                                className="w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-sm font-black font-mono text-emerald-600 outline-none focus:border-[#FF6900] focus:bg-white transition-colors"
+                                placeholder={lang === 'ar' ? 'أدخل المبلغ...' : 'Enter amount...'}
+                                required
+                              />
+                            </div>
+
+                            {/* Date */}
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 mb-1">
+                                {lang === 'ar' ? 'تاريخ إذن الصرف' : 'Disbursal Date'}
+                              </label>
+                              <input
+                                type="date"
+                                value={newDisbursalDate}
+                                onChange={(e) => setNewDisbursalDate(e.target.value)}
+                                className="w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 outline-none focus:border-[#FF6900] focus:bg-white transition-colors font-mono"
+                                required
+                              />
+                            </div>
+
+                            {/* Salary month (for salary type) */}
+                            {newDisbursalType === 'salary' && (
+                              <div>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">
+                                  {lang === 'ar' ? 'عن راتب شهر *' : 'For Salary Month *'}
+                                </label>
+                                <SearchableSelect
+                                  label=""
+                                  placeholder={lang === 'ar' ? 'اختر شهر الراتب' : 'Select Salary Month'}
+                                  options={salaryMonthOptions.map(m => (lang === 'ar' ? m.labelAr : m.labelEn))}
+                                  value={salaryMonthLabel}
+                                  onChange={(val) => {
+                                    const found = salaryMonthOptions.find(m => (lang === 'ar' ? m.labelAr : m.labelEn) === val);
+                                    if (found) setNewDisbursalSalaryMonth(found.id);
+                                  }}
+                                  isAr={lang === 'ar'}
+                                  labelClassName="hidden"
+                                  triggerClassName="h-[36px] bg-slate-50 border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 hover:bg-white focus:border-[#FF6900]"
+                                  valueClassName="text-xs font-bold text-slate-800"
+                                />
                               </div>
                             )}
-                          </div>
-                        )}
 
-                        {/* Submit Actions */}
-                        <div className="flex items-center gap-2 pt-2 border-t border-black">
+                            {/* Advance carried: installment months hint */}
+                            {newDisbursalType === 'advance_carried' && (
+                              <div>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">
+                                  {lang === 'ar' ? 'عدد الأقساط ( شهور ) *' : 'Installment Months *'}
+                                </label>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max="60"
+                                  value={installmentMonths || ''}
+                                  onChange={(e) => setInstallmentMonths(Math.max(1, Math.min(60, parseInt(e.target.value) || 1)))}
+                                  className="w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold font-mono text-slate-800 outline-none focus:border-[#FF6900] focus:bg-white transition-colors"
+                                  placeholder="3"
+                                  required
+                                />
+                              </div>
+                            )}
+
+                            {/* Notes - full width */}
+                            <div className="col-span-1 sm:col-span-2">
+                              <label className="block text-xs font-bold text-slate-700 mb-1">
+                                {lang === 'ar' ? 'البيان / ملاحظات الصرف' : 'Disbursal Statement / Notes'}
+                              </label>
+                              <input
+                                type="text"
+                                value={newDisbursalNotes}
+                                onChange={(e) => setNewDisbursalNotes(e.target.value)}
+                                placeholder={lang === 'ar' ? 'البيان والسبب...' : 'Statement / Notes...'}
+                                className="w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 outline-none focus:border-[#FF6900] focus:bg-white transition-colors"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="bg-[#f3f4f6] h-[45px] px-4 border-t border-gray-200 flex items-center justify-between gap-3 shrink-0 rounded-b-[8px]">
+                          <button
+                            type="submit"
+                            className="h-[34px] px-4 rounded-[5px] font-black text-xs text-white bg-[#FF6900] hover:bg-[#e65c00] flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                          >
+                            <Check size={14} className="stroke-[3]" />
+                            <span>
+                              {editingDisbursalId
+                                ? (lang === 'ar' ? 'حفظ التعديلات' : 'Save Changes')
+                                : (lang === 'ar' ? 'اعتماد وصرف الإذن' : 'Approve & Issue Disbursal')}
+                            </span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => setShowDisbursalModal(false)}
-                            className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold rounded-lg cursor-pointer transition text-xs uppercase"
+                            className="h-[34px] px-3.5 rounded-[5px] font-bold text-xs bg-white text-slate-700 border border-gray-300 hover:bg-gray-100 flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
-                            {lang === 'ar' ? 'إلغاء' : 'Cancel'}
-                          </button>
-                          <button
-                            type="submit"
-                            className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-lg shadow-md cursor-pointer transition text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 active:scale-[0.98]"
-                          >
-                            <Plus size={15} />
-                            <span>{editingDisbursalId 
-                              ? (lang === 'ar' ? 'حفظ التعديلات' : 'Save Changes')
-                              : (newDisbursalType === 'advance_carried' 
-                                  ? (lang === 'ar' ? 'الانتقال لتقسيم السلفة' : 'Proceed to Installments Split')
-                                  : (lang === 'ar' ? 'إعتماد وصرف فوري' : 'Approve & Disburse'))
-                            }</span>
+                            {lang === 'ar' ? <ArrowRight size={13} /> : <ArrowLeft size={13} />}
+                            <span>{lang === 'ar' ? 'إلغاء ورجوع' : 'Cancel & Back'}</span>
                           </button>
                         </div>
                       </form>
-                      </div>
                     </motion.div>
                   </div>
-                )}
+                  );
+                })()}
               </AnimatePresence>
 
               {/* Installments Split Modal Popup for Carried Advances */}
@@ -9594,6 +9376,11 @@ export const EmployeesTab: React.FC<{
                             setNewDisbursalSafe(viewingDisbursal.safeName);
                             setNewDisbursalAmount(viewingDisbursal.amount);
                             setNewDisbursalDate(viewingDisbursal.date);
+                            setNewDisbursalNotes(viewingDisbursal.notes || '');
+                            setNewDisbursalWalletTransfer(!!viewingDisbursal.walletTransfer);
+                            if (viewingDisbursal.salaryMonth) {
+                              setNewDisbursalSalaryMonth(viewingDisbursal.salaryMonth);
+                            }
                             
                             const existingInstallments = viewingDisbursal.installments || [];
                             if (existingInstallments.length > 0) {
@@ -10028,3851 +9815,17 @@ export const EmployeesTab: React.FC<{
             </div>
           )}
 
-          {/* TAB 8: Staff Reports / معالج تقارير الموظفين */}
+          {/* TAB 8: Staff Reports — Studio-exact StaffReportsTab */}
           {activeMenu === 'reports' && (
-            <div className={cn("space-y-6 flex-1", lang === 'ar' ? "rtl font-[Cairo]" : "ltr")} dir={lang === 'ar' ? "rtl" : "ltr"}>
-              
-              {/* Main Content Pane representing selected report state */}
-              {activeReport === null ? (
-                <>
-                  {/* Header */}
-                  <div className="bg-white shadow-sm border border-gray-300 rounded-[12px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px]">
-                    <div className="flex items-center justify-between h-full gap-4">
-                      <div className="space-y-0.5 overflow-hidden text-left rtl:text-right">
-                        <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate">
-                          <FileBarChart2 className="w-5 h-5 text-orange-500 shrink-0" />
-                          <span className="truncate">{lang === 'ar' ? 'تقارير الموظفين' : 'Staff Reports'}</span>
-                        </h2>
-                        <p className="text-[10px] sm:text-xs text-slate-500 truncate">
-                          {lang === 'ar' ? 'التقارير والإحصائيات والتحليلات لملفات وحضور الموظفين' : 'Reports, statistics and analysis for staff profiles and attendance'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-8 flex-1 -mx-[8px]">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Report 1: Staff Profiles */}
-                    <button
-                      onClick={() => setActiveReport('profile')}
-                      className="bg-white border border-gray-300 hover:border-orange-300 rounded-[8px] p-5 text-left rtl:text-right flex items-start gap-4 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 group"
-                    >
-                      <div className="p-3 bg-orange-50 text-orange-500 rounded-[8px] shrink-0 group-hover:bg-orange-500 group-hover:text-white transition-colors">
-                        <Users size={22} />
-                      </div>
-                      <div className="space-y-1 flex-1 min-w-0">
-                        <h4 className="text-sm font-black text-[#0a1945] font-sans truncate">
-                          {lang === 'ar' ? 'تقرير بيانات ومظاهر طاقم العمل' : 'Staff Profiles Report'}
-                        </h4>
-                        <p className="text-[11px] text-slate-450 leading-relaxed font-sans whitespace-normal line-clamp-2">
-                          {lang === 'ar' 
-                            ? 'عرض شامل لبيانات الموظفين، تواريخ التعيين، الرواتب والبدلات الأساسية.' 
-                            : 'Comprehensive registry displaying employee metadata, hire dates, salaries, and allowances.'}
-                        </p>
-                      </div>
-                    </button>
-
-                    {/* Report 2: Commissions */}
-                    <button
-                      onClick={() => setActiveReport('commission')}
-                      className="bg-white border border-gray-300 hover:border-orange-300 rounded-[8px] p-5 text-left rtl:text-right flex items-start gap-4 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 group"
-                    >
-                      <div className="p-3 bg-orange-50 text-orange-500 rounded-[8px] shrink-0 group-hover:bg-orange-500 group-hover:text-white transition-colors">
-                        <BadgePercent size={22} />
-                      </div>
-                      <div className="space-y-1 flex-1 min-w-0">
-                        <h4 className="text-sm font-black text-[#0a1945] font-sans truncate">
-                          {lang === 'ar' ? 'تقرير عمولات ومبيعات الموظفين' : 'Employee Commissions Report'}
-                        </h4>
-                        <p className="text-[11px] text-slate-450 leading-relaxed font-sans whitespace-normal line-clamp-2">
-                          {lang === 'ar' 
-                            ? 'متابعة تفصيلية لنسب مبيعات البائعين وقيمة العمولات المستحقة لكل موظف.' 
-                            : 'Track sales percentage ratios and calculated commissions dues for retail floor reps.'}
-                        </p>
-                      </div>
-                    </button>
-
-                    {/* Report 3: Attendance */}
-                    <button
-                      onClick={() => setActiveReport('attendance')}
-                      className="bg-white border border-gray-300 hover:border-orange-300 rounded-[8px] p-5 text-left rtl:text-right flex items-start gap-4 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 group"
-                    >
-                      <div className="p-3 bg-orange-50 text-orange-500 rounded-[8px] shrink-0 group-hover:bg-orange-500 group-hover:text-white transition-colors">
-                        <Clock size={22} />
-                      </div>
-                      <div className="space-y-1 flex-1 min-w-0">
-                        <h4 className="text-sm font-black text-[#0a1945] font-sans truncate">
-                          {lang === 'ar' ? 'تقرير حضور وانصراف طاقم العمل' : 'Employee Attendance Report'}
-                        </h4>
-                        <p className="text-[11px] text-slate-450 leading-relaxed font-sans whitespace-normal line-clamp-2">
-                          {lang === 'ar' 
-                            ? 'مراجعة وتتبع سجلات تسجيل الدخول والإنصراف اليومي وساعات الحضور الإجمالية.' 
-                            : 'Audit checklist tracking staff check-in/out, daily delays, and total productive hours.'}
-                        </p>
-                      </div>
-                    </button>
-
-                    {/* Report 4: Saving & Rewards */}
-                    <button
-                      onClick={() => setActiveReport('bonus_deduct')}
-                      className="bg-white border border-gray-300 hover:border-orange-300 rounded-[8px] p-5 text-left rtl:text-right flex items-start gap-4 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 group"
-                    >
-                      <div className="p-3 bg-orange-50 text-orange-500 rounded-[8px] shrink-0 group-hover:bg-orange-500 group-hover:text-white transition-colors">
-                        <DollarSign size={22} />
-                      </div>
-                      <div className="space-y-1 flex-1 min-w-0">
-                        <h4 className="text-sm font-black text-[#0a1945] font-sans truncate">
-                          {lang === 'ar' ? 'تقرير مكافآت وخصومات الموظفين' : 'Rewards & Deductions Report'}
-                        </h4>
-                        <p className="text-[11px] text-slate-450 leading-relaxed font-sans whitespace-normal line-clamp-2">
-                          {lang === 'ar' 
-                            ? 'كشف تفصيلي بجميع الحوافز، المكافآت الاستثنائية والخصومات المطبقة.' 
-                            : 'Audit history logging extra allowances, custom payroll penalties, and savings.'}
-                        </p>
-                      </div>
-                    </button>
-
-                    {/* Report 5: Salary Disbursals */}
-                    <button
-                      onClick={() => {
-                        // Reset search/filters if needed
-                        setDisbursalsSearchReport('');
-                        setDisbursalsStartDateReport('');
-                        setDisbursalsEndDateReport('');
-                        setSelectedDisbursalsBranchesReport(['all']);
-                        setReportMonthDisbursals('all');
-                        setActiveReport('disbursals');
-                      }}
-                      className="bg-white border border-gray-300 hover:border-orange-300 rounded-[8px] p-5 text-left rtl:text-right flex items-start gap-4 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 md:col-span-2 group"
-                    >
-                      <div className="p-3 bg-orange-50 text-orange-500 rounded-[8px] shrink-0 group-hover:bg-orange-500 group-hover:text-white transition-colors">
-                        <Receipt size={22} />
-                      </div>
-                      <div className="space-y-1 flex-1 min-w-0">
-                        <h4 className="text-sm font-black text-[#0a1945] font-sans truncate">
-                          {lang === 'ar' ? 'تقرير أذونات صرف رواتب وسلف الموظفين' : 'Employee Salary & Advances Disbursals Report'}
-                        </h4>
-                        <p className="text-[11px] text-slate-450 leading-relaxed font-sans whitespace-normal line-clamp-2">
-                          {lang === 'ar' 
-                            ? 'تقرير تفصيلي وشامل لأذونات صرف الرواتب والسلف العادية والمرحّلة مع تصفية بالشهر والتاريخ والفروع.' 
-                            : 'Comprehensive report tracking salary, advance, and carried advance disbursement orders with robust filters.'}
-                        </p>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-                </>
-              ) : (
-                <>
-                  {/* Active Report Header container style */}
-                  <div className="bg-white shadow-sm border border-gray-300 rounded-[12px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px] mb-6">
-                    <div className="flex items-center justify-between h-full gap-4">
-                      <div className="space-y-0.5 overflow-hidden text-left rtl:text-right">
-                        <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate">
-                          <FileBarChart2 className="w-5 h-5 text-orange-500 shrink-0" />
-                          <span className="truncate">
-                            {activeReport === 'profile' ? (lang === 'ar' ? 'تقرير بيانات طاقم العمل' : 'Staff Profiles') :
-                             activeReport === 'commission' ? (lang === 'ar' ? 'تقرير العمولات' : 'Commissions Report') :
-                             activeReport === 'attendance' ? (lang === 'ar' ? 'تقرير الحضور' : 'Attendance Report') :
-                             activeReport === 'bonus_deduct' ? (lang === 'ar' ? 'تقرير المكافآت والخصومات' : 'Rewards & Deductions') :
-                             activeReport === 'disbursals' ? (lang === 'ar' ? 'تقرير صرف الرواتب' : 'Salary Disbursals') : ''}
-                          </span>
-                        </h2>
-                        <div className="flex flex-col items-start gap-0.5">
-                          <button 
-                            onClick={() => setActiveReport(null)}
-                            className="text-[10px] sm:text-xs text-orange-600 hover:underline flex items-center gap-1"
-                          >
-                            {lang === 'ar' ? <ArrowRight size={12} /> : <ArrowLeft size={12} />}
-                            {lang === 'ar' ? 'العودة لقائمة التقارير' : 'Back to reports list'}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button 
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 border border-gray-300 rounded-lg text-slate-600 text-[11px] font-black hover:bg-slate-100 hover:border-orange-300 hover:text-orange-600 transition-all duration-200 cursor-pointer shadow-xs active:scale-[0.98]"
-                          onClick={() => {
-                            triggerHrToast(lang === 'ar' ? 'شاشة معاملات التقرير ستتوفر قريباً' : 'Report parameters screen coming soon');
-                          }}
-                        >
-                          <Settings2 size={13} className="text-orange-500" />
-                          <span>{lang === 'ar' ? 'عرض معاملات التقرير' : 'Show Report Parameters'}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex-1">
-                    {(() => {
-                      switch(activeReport) {
-                        case 'commission': return (
-                          <div className="space-y-6 animate-fadeIn">
-                        {/* Specific Filters for commission */}
-                        <div className="border-b border-gray-300 pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 text-left rtl:text-right">
-                          <div className="rtl:text-right text-left flex flex-col shrink-0">
-                            <div className="flex items-center gap-2.5">
-                              <span className="text-[12px] leading-[16px] text-center bg-slate-100 text-slate-600 font-bold px-2 py-0.5 rounded-full border border-gray-300 font-mono">
-                                {lang === 'ar' ? `${staff.length} موظف` : `${staff.length} staff`}
-                              </span>
-                            </div>
-                            
-                            {/* Month filter select right below title */}
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-2 mt-2 w-full max-w-sm">
-                              <span className="text-xs font-bold text-slate-500 shrink-0">{lang === 'ar' ? 'تصفية بالشهر:' : 'Filter by Month:'}</span>
-                              <div className="relative w-full sm:w-44">
-                                <select
-                                  value={reportMonthCommission}
-                                  onChange={(e) => setReportMonthCommission(e.target.value)}
-                                  className="w-full text-xs p-2 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-400 font-bold text-[#0a1945] cursor-pointer appearance-none pr-8 pl-8 rtl:pr-8 rtl:pl-8"
-                                >
-                                  <option value="all">{lang === 'ar' ? 'كل الأشهر' : 'All Months'}</option>
-                                  <option value="2026-05">{lang === 'ar' ? 'مايو - 2026' : 'May - 2026'}</option>
-                                  <option value="2026-06">{lang === 'ar' ? 'يونيو - 2026' : 'June - 2026'}</option>
-                                  <option value="2026-07">{lang === 'ar' ? 'يوليو - 2026' : 'July - 2026'}</option>
-                                  <option value="2026-08">{lang === 'ar' ? 'أغسطس - 2026' : 'August - 2026'}</option>
-                                </select>
-                                <div className="absolute top-1/2 right-3 rtl:left-3 rtl:right-auto -translate-y-1/2 pointer-events-none text-slate-500">
-                                  <ChevronDown size={12} />
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                    
-                    <button
-                      type="button"
-                      onClick={() => setActiveReport(null)}
-                      className="hidden"
-                    >
-                      {lang === 'ar' ? <ArrowRight size={16} className="shrink-0" /> : <ArrowLeft size={16} className="shrink-0" />}
-                      <span>{lang === 'ar' ? 'الرجوع' : 'Back'}</span>
-                    </button>
-                  
-
-                  {/* Advanced Controls Toolbar */}
-                  <div className="bg-white border-4 border-white rounded-2xl overflow-visible shadow-md relative mb-4">
-                    <div className="p-3.5 bg-slate-50/50 flex flex-col sm:flex-row justify-between items-start sm:items-center rtl:flex-row-reverse gap-3.5 min-h-[48px] h-auto">
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 w-full sm:w-auto flex-1 max-w-md" style={{ direction: 'ltr' }}>
-                        <div className="relative flex-1 flex items-center min-w-0">
-                          <Search size={14} className="absolute left-3 rtl:right-3 rtl:left-auto text-slate-400 pointer-events-none" />
-                          <input
-                            type="text"
-                            value={commissionSearch}
-                            onChange={e => setCommissionSearch(e.target.value)}
-                            placeholder={lang === 'ar' ? 'البحث بالاسم أو كود الموظف...' : 'Search by name or code...'}
-                            style={{ height: '36px' }}
-                            className="w-full text-xs p-2 pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-xl outline-none focus:border-orange-400 transition h-[36px]"
-                          />
-                          {commissionSearch && (
-                            <button
-                              onClick={() => setCommissionSearch('')}
-                              className="absolute right-3 rtl:left-3 rtl:right-auto top-1/2 -translate-y-1/2 p-0.5 text-slate-450 hover:text-orange-500 rounded-lg hover:bg-slate-100 transition cursor-pointer"
-                              title={lang === 'ar' ? 'مسح البحث' : 'Clear search'}
-                            >
-                              <X size={13} />
-                            </button>
-                          )}
-                        </div>
-                        <div className="relative group/filter shrink-0">
-                          <button
-                            onClick={() => setIsComColumnFiltersOpen(!isComColumnFiltersOpen)}
-                            style={{ height: '36px' }}
-                            className={cn(
-                              "p-2 px-3 text-xs font-black rounded-lg border transition flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap min-h-[36px]",
-                              isComColumnFiltersOpen
-                                ? "bg-[#0a1945] text-white border-[#0a1945]"
-                                : "bg-white text-black border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                            )}
-                          >
-                            <Filter size={13} className="text-orange-500" />
-                          </button>
-                          <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/filter:block bg-slate-800 text-white text-[10px] py-1 px-2 rounded shadow-lg whitespace-nowrap z-50 font-bold font-sans pointer-events-none">
-                            {lang === 'ar' ? 'بحث متقدم' : 'Advanced Search'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 w-full justify-between sm:w-auto sm:justify-start flex-wrap" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                        <div className="relative group/settings shrink-0">
-                                                  <button
-                                                    style={{ height: '36px' }} 
-                                                    onClick={() => {
-                                                      setTempComVisibleColumns({ ...comVisibleColumns });
-                                                      setComColumnSettingsOpen(!comColumnSettingsOpen);
-                                                    }}
-                                                    className="flex items-center justify-center p-2 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-650 transition cursor-pointer select-none min-h-[36px] w-[36px]"
-                                                  >
-                                                    <Settings size={14} className="text-orange-500 animate-spin-hover" />
-                                                  </button>
-                                                  
-                                                  {/* Choose Columns Popover */}
-                                                  <AnimatePresence>
-                                                    {comColumnSettingsOpen && (
-                                                      <div className="absolute right-0 rtl:left-0 rtl:right-auto mt-2 w-56 bg-white rounded-2xl border border-gray-300 shadow-2xl p-3.5 text-xs z-50 animate-fadeIn text-left rtl:text-right">
-                                                        {/* Title */}
-                                                        <div className="pb-2 border-b border-slate-100 mb-2.5">
-                                                          <h5 className="font-extrabold text-slate-800 text-[12px] text-left rtl:text-right">{lang === 'ar' ? 'اختر الأعمدة' : 'Choose Columns'}</h5>
-                                                        </div>
-                                                        
-                                                        {/* Columns List with Drag Indicators & Checkboxes */}
-                                                        <div className="space-y-2.5 max-h-72 overflow-y-auto">
-                                                          {Object.entries({
-                                                            empId: { en: 'Emp ID', ar: 'كود الموظف' },
-                                                            name: { en: 'Staff & Role', ar: 'اسم الموظف' },
-                                                            dept: { en: 'Department', ar: 'الإدارة' },
-                                                            section: { en: 'Section', ar: 'القسم' },
-                                                            branch: { en: 'Bank Branch', ar: 'الفرع البنكي' },
-                                                            consumerSales: { en: 'Sales (Consumer)', ar: 'مبيعات بسعر المستهلك' },
-                                                            purchaseSales: { en: 'Sales (Purchase)', ar: 'مبيعات بسعر الشراء' },
-                                                            rate: { en: 'Sales Rate', ar: 'نسبة المبيعات' },
-                                                            commission: { en: 'Net Commission', ar: 'صافي العمولة' }
-                                                          }).map(([key, label]) => (
-                                                            <div key={key} className="flex items-center gap-2 py-0.5 select-none text-left rtl:text-right">
-                                                              {/* Grip Drag indicator */}
-                                                              <GripVertical size={13} className="text-slate-400 shrink-0" />
-                                                              <label className="flex items-center gap-2 w-full cursor-pointer select-none font-bold text-slate-700">
-                                                                <input 
-                                                                  type="checkbox" 
-                                                                  checked={tempComVisibleColumns[key]} 
-                                                                  onChange={(e) => setTempComVisibleColumns(prev => ({ ...prev, [key]: e.target.checked }))}
-                                                                  className="w-4 h-4 rounded border border-slate-300 text-orange-500 focus:ring-orange-500 cursor-pointer transition shrink-0"
-                                                                />
-                                                                <span className="text-[11px] font-medium text-slate-700 truncate">{lang === 'ar' ? label.ar : label.en}</span>
-                                                              </label>
-                                                            </div>
-                                                          ))}
-                                                        </div>
-                                                        
-                                                        {/* Actions */}
-                                                        <div className="mt-3.5 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1">
-                                                          <button 
-                                                            onClick={() => setTempComVisibleColumns({
-                                                              empId: true,
-                                                              name: true,
-                                                              dept: true,
-                                                              section: true,
-                                                              branch: true,
-                                                              consumerSales: true,
-                                                              purchaseSales: true,
-                                                              rate: true,
-                                                              commission: true,
-                                                            })}
-                                                            className="px-1.5 py-1 border border-gray-300 text-slate-700 hover:text-[#0a1945] bg-white rounded-lg text-[9px] font-bold transition cursor-pointer uppercase tracking-tight"
-                                                          >
-                                                            {lang === 'ar' ? 'إعادة' : 'RESET'}
-                                                          </button>
-                                                          <div className="flex items-center gap-1">
-                                                            <button 
-                                                              onClick={() => setComColumnSettingsOpen(false)}
-                                                              className="px-1.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[9px] font-bold transition cursor-pointer uppercase tracking-tight"
-                                                            >
-                                                              {lang === 'ar' ? 'إلغاء' : 'CANCEL'}
-                                                            </button>
-                                                            <button 
-                                                              onClick={() => {
-                                                                setComVisibleColumns({ ...tempComVisibleColumns });
-                                                                setComColumnSettingsOpen(false);
-                                                                triggerHrToast(lang === 'ar' ? 'تم تطبيق تفضيلات أعمدة جدول العمولات' : 'Commissions layout filter applied!');
-                                                              }}
-                                                              className="px-2 py-1 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-[9px] font-bold hover:shadow-xs transition cursor-pointer uppercase tracking-tight"
-                                                            >
-                                                              {lang === 'ar' ? 'تطبيق' : 'APPLY'}
-                                                            </button>
-                                                          </div>
-                                                        </div>
-                                                      </div>
-                                                    )}
-                                                  </AnimatePresence>
-                                                </div>
-                        <div className="relative shrink-0" style={{ height: '36px', width: '36px' }} title={lang === 'ar' ? 'تحميل / تصدير' : 'Download / Export'}>
-                          <ExportDataButton
-                            lang={lang}
-                            hideText
-                            onToast={triggerHrToast}
-                            onCopy={() => triggerHrToast(lang === 'ar' ? 'تم نسخ بيانات العمولات إلى الحافظة' : 'Commissions report copied to clipboard!')}
-                            onPrint={() => triggerHrToast(lang === 'ar' ? 'تم فتح خيارات الطباعة لجدول العمولات' : 'Print dialog opened for commissions!')}
-                            className="w-full h-full block"
-                            buttonClassName="!w-[36px] !h-[36px] !min-h-[36px]"
-                          />
-                        </div>
-                        <div className="relative group/toggle shrink-0">
-                                                  <button
-                                                    style={{ height: '36px' }}
-                                                    onClick={() => setComViewMode(comViewMode === 'table' ? 'kanban' : 'table')}
-                                                    className="flex items-center justify-center gap-1.5 p-2 px-3 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-650 transition cursor-pointer select-none min-h-[36px] text-[11px] font-black"
-                                                  >
-                                                    {comViewMode === 'table' ? (
-                                                      <>
-                                                        <LayoutGrid size={14} className="text-orange-500" />
-                                                        <span className="text-[11px] font-bold font-sans">
-                                                          {lang === 'ar' ? 'بطاقات' : 'Cards'}
-                                                        </span>
-                                                      </>
-                                                    ) : (
-                                                      <>
-                                                        <List size={14} className="text-orange-500" />
-                                                        <span className="text-[11px] font-bold font-sans">
-                                                          {lang === 'ar' ? 'جدول' : 'Table'}
-                                                        </span>
-                                                      </>
-                                                    )}
-                                                  </button>
-                                                  
-                                                  {/* Tooltip on Hover */}
-                                                  <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/toggle:block bg-slate-800 text-white text-[10px] py-1 px-2 rounded shadow-lg whitespace-nowrap z-50 font-bold font-sans">
-                                                    {comViewMode === 'table' 
-                                                      ? (lang === 'ar' ? 'تحويل لجدول بطاقات كانبان' : 'Switch to Kanban Card layout')
-                                                      : (lang === 'ar' ? 'تحويل للجدول الكلاسيكي' : 'Switch to Classic Table view')
-                                                    }
-                                                  </div>
-                                                </div>
-                        <div className="flex items-center gap-1 bg-white border border-gray-300 rounded-xl px-2.5 shadow-xs select-none h-[36px] w-auto max-w-[220px] font-bold leading-6 text-base shrink-0">
-                          <Calendar size={13} className="text-orange-500 shrink-0" />
-                          <div className="flex items-center gap-0.5 min-w-0 flex-1">
-                            <span className="text-[9px] font-extrabold text-slate-400 uppercase shrink-0">{lang === 'ar' ? 'من' : 'From'}</span>
-                            <input type="date" value={comStartDate} onChange={e => setComStartDate(e.target.value)} className="text-[10px] font-sans font-bold text-slate-700 bg-transparent outline-none border-none w-full cursor-pointer focus:text-orange-600 p-0" />
-                          </div>
-                          <div className="w-[1px] h-3.5 bg-slate-200 shrink-0 mx-1" />
-                          <div className="flex items-center gap-0.5 min-w-0 flex-1">
-                            <span className="text-[9px] font-extrabold text-slate-400 uppercase shrink-0">{lang === 'ar' ? 'إلى' : 'To'}</span>
-                            <input type="date" value={comEndDate} onChange={e => setComEndDate(e.target.value)} className="text-[10px] font-sans font-bold text-slate-700 bg-transparent outline-none border-none w-full cursor-pointer focus:text-orange-600 p-0" />
-                          </div>
-                          {(comStartDate || comEndDate) && (
-                            <button onClick={() => { setComStartDate(''); setComEndDate('');  }} className="p-1 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-red-500 transition cursor-pointer shrink-0" title={lang === 'ar' ? 'مسح التاريخ' : 'Clear dates'}>
-                              <X size={11} />
-                            </button>
-                          )}
-                        </div>
-                        <div className="relative shrink-0">
-                                                <div className="relative w-full">
-                                                  <button
-                                                    onClick={() => setComBranchDropdownOpen(!comBranchDropdownOpen)}
-                                                    className="flex items-center justify-between gap-2 px-3 py-2 max-w-[160px] bg-white border border-gray-300/90 hover:border-slate-300 text-slate-700 rounded-lg shadow-xs transition duration-150 cursor-pointer text-xs font-semibold select-none h-[36px] min-h-[36px]"
-                                                  >
-                                                    <div className="flex items-center gap-2">
-                                                      <Building2 className="w-4 h-4 text-orange-500 hover:scale-110 transition" />
-                                                      <span className={lang === 'ar' ? 'font-sans text-[12px]' : ''}>
-                                                        {selectedComBranches.includes('all')
-                                                          ? (lang === 'ar' ? 'كل الفروع' : 'All Branches')
-                                                          : selectedComBranches.length === 1
-                                                          ? (lang === 'ar'
-                                                              ? comBranches.find(b => b.id === selectedComBranches[0])?.labelAr
-                                                              : comBranches.find(b => b.id === selectedComBranches[0])?.labelEn)
-                                                          : (lang === 'ar'
-                                                              ? `محدّد (${selectedComBranches.length}) فروع`
-                                                              : `Selected (${selectedComBranches.length}) branches`
-                                                            )
-                                                        }
-                                                      </span>
-                                                    </div>
-                                                    <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${comBranchDropdownOpen ? 'rotate-180' : ''}`} />
-                                                  </button>
-                        
-                                                  {comBranchDropdownOpen && (
-                                                    <>
-                                                      <div 
-                                                        className="fixed inset-0 z-10" 
-                                                        onClick={() => setComBranchDropdownOpen(false)} 
-                                                      />
-                                                      
-                                                      <div className="absolute end-0 mt-2 w-56 bg-white border border-gray-300/90 rounded-2xl shadow-xl z-20 overflow-hidden divide-y divide-slate-100 p-1.5 animate-in fade-in slide-in-from-top-2 duration-150 text-xs text-left rtl:text-right">
-                                                        <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                                                          {lang === 'ar' ? 'تصفية حسب الفرع' : 'Filter by Branch'}
-                                                        </div>
-                                                        <div className="space-y-0.5 pt-1.5">
-                                                          {comBranches.map((branch) => {
-                                                            const isSelected = selectedComBranches.includes(branch.id);
-                                                            return (
-                                                              <button
-                                                                key={branch.id}
-                                                                onClick={() => handleComBranchToggle(branch.id)}
-                                                                className={`w-full flex items-center justify-between px-3 py-2 text-xs rounded-lg transition-colors duration-150 cursor-pointer ${
-                                                                  isSelected
-                                                                    ? 'bg-slate-50 text-orange-600 font-bold'
-                                                                    : 'text-slate-600 hover:bg-slate-50/60 hover:text-slate-900'
-                                                                } flex-row rtl:flex-row-reverse`}
-                                                              >
-                                                                <span className={lang === 'ar' ? 'font-sans' : ''}>
-                                                                  {lang === 'ar' ? branch.labelAr : branch.labelEn}
-                                                                </span>
-                                                                {isSelected ? (
-                                                                  <Check className="w-4 h-4 text-orange-500 shrink-0" />
-                                                                ) : (
-                                                                  <div className="w-4 h-4 border border-slate-300 rounded-md shrink-0" />
-                                                                )}
-                                                              </button>
-                                                            );
-                                                          })}
-                                                        </div>
-                                                      </div>
-                                                    </>
-                                                  )}
-                                                </div>
-                                              </div>
-                      </div>
-                    </div>
-                  </div>
-
-{/* KPI Summaries and Data Table */}
-                  {(() => {
-                    const filteredEmps = staff.filter(emp => {
-                      const query = commissionSearch.toLowerCase().trim();
-                      let matchesQuery = true;
-                      if (query) {
-                        matchesQuery = emp.id.toLowerCase().includes(query) || 
-                                       emp.name.toLowerCase().includes(query) || 
-                                       (emp.nameAr && emp.nameAr.toLowerCase().includes(query));
-                      }
-                      if (!matchesQuery) return false;
-
-                      if (comStartDate || comEndDate) {
-                        const itemDateStr = emp.hireDate || '2025-01-01';
-                        if (comStartDate && itemDateStr < comStartDate) return false;
-                        if (comEndDate && itemDateStr > comEndDate) return false;
-                      }
-                      if (reportMonthCommission !== 'all') {
-                        const itemDateStr = emp.hireDate || '2026-06-15';
-                        if (!itemDateStr.startsWith(reportMonthCommission)) return false;
-                      }
-                      return true;
-                    });
-
-                    const computedDataAllMapped = filteredEmps.map(emp => {
-                      const empNum = parseInt(emp.id.replace(/\D/g, '')) || 1;
-                      
-                      // Map employees to dashboard branches dynamically
-                      let branchId = empNum % 3 === 0 ? 'mamar' : empNum % 3 === 1 ? 'theater' : 'zaghloul';
-                      if (emp.bankBranchEn === 'Al-Mamar Branch') branchId = 'mamar';
-                      else if (emp.bankBranchEn === 'Roman Theater Branch') branchId = 'theater';
-                      else if (emp.bankBranchEn === 'Saad Zaghloul Branch') branchId = 'zaghloul';
-
-                      const branchLabelEn = branchId === 'mamar' ? 'Al-Mamar Branch' : branchId === 'theater' ? 'Roman Theater Branch' : 'Saad Zaghloul Branch';
-                      const branchLabelAr = branchId === 'mamar' ? 'فرع الممر' : branchId === 'theater' ? 'فرع المسرح الروماني' : 'فرع سعد زغلول';
-
-                      // Deterministic sales calculation
-                      const finalSales = emp.baseSalary * (emp.departmentId === 'D2' ? 15 : emp.departmentId === 'D1' ? 6 : 3) + (empNum * 4500) % 35000;
-                      const purchaseSales = finalSales * 0.75;
-                      const rate = emp.commRate || 0;
-                      const commission = (finalSales * rate) / 100;
-                      return { emp, finalSales, purchaseSales, rate, commission, branchId, branchLabelEn, branchLabelAr };
-                    });
-
-                    const computedData = computedDataAllMapped.filter(row => {
-                      if (!selectedComBranches.includes('all') && !selectedComBranches.includes(row.branchId)) {
-                        return false;
-                      }
-
-                      // Column filter - Employee ID
-                      if (comColSearchEmpId) {
-                        const val = row.emp.id.toLowerCase();
-                        const q = comColSearchEmpId.toLowerCase().trim();
-                        if (!val.includes(q)) return false;
-                      }
-
-                      // Column filter - Staff Name
-                      if (comColSearchName) {
-                        const q = comColSearchName.toLowerCase().trim();
-                        const nameEn = row.emp.name.toLowerCase();
-                        const nameAr = (row.emp.nameAr || '').toLowerCase();
-                        const roleEn = (row.emp.role || '').toLowerCase();
-                        const roleAr = (row.emp.roleAr || '').toLowerCase();
-                        if (!nameEn.includes(q) && !nameAr.includes(q) && !roleEn.includes(q) && !roleAr.includes(q)) {
-                          return false;
-                        }
-                      }
-
-                      // Column filter - Department
-                      if (comColSearchDept) {
-                        const q = comColSearchDept.toLowerCase().trim();
-                        const dept = departments.find(d => d.id === row.emp.departmentId);
-                        const deptEn = dept ? dept.nameEn.toLowerCase() : '';
-                        const deptAr = dept ? dept.nameAr.toLowerCase() : '';
-                        if (!deptEn.includes(q) && !deptAr.includes(q)) {
-                          return false;
-                        }
-                      }
-
-                      // Column filter - Section
-                      if (comColSearchSection) {
-                        const q = comColSearchSection.toLowerCase().trim();
-                        const sect = sections.find(s => s.id === row.emp.sectionId);
-                        const sectEn = sect ? sect.nameEn.toLowerCase() : '';
-                        const sectAr = sect ? sect.nameAr.toLowerCase() : '';
-                        if (!sectEn.includes(q) && !sectAr.includes(q)) {
-                          return false;
-                        }
-                      }
-
-                      // Column filter - Branch
-                      if (comColSearchBranch) {
-                        const q = comColSearchBranch.toLowerCase().trim();
-                        const bEn = row.branchLabelEn.toLowerCase();
-                        const bAr = row.branchLabelAr.toLowerCase();
-                        if (!bEn.includes(q) && !bAr.includes(q)) {
-                          return false;
-                        }
-                      }
-
-                      // Column filter - Consumer Sales
-                      if (comColSearchConsumerSales) {
-                        const q = comColSearchConsumerSales.toLowerCase().trim();
-                        const salesStr = row.finalSales.toString().toLowerCase();
-                        const formattedSalesStr = row.finalSales.toLocaleString(undefined, { minimumFractionDigits: 1 }).toLowerCase();
-                        if (!salesStr.includes(q) && !formattedSalesStr.includes(q)) return false;
-                      }
-
-                      // Column filter - Purchase Sales
-                      if (comColSearchPurchaseSales) {
-                        const q = comColSearchPurchaseSales.toLowerCase().trim();
-                        const purchaseStr = row.purchaseSales.toString().toLowerCase();
-                        const formattedPurchaseStr = row.purchaseSales.toLocaleString(undefined, { minimumFractionDigits: 1 }).toLowerCase();
-                        if (!purchaseStr.includes(q) && !formattedPurchaseStr.includes(q)) return false;
-                      }
-
-                      // Column filter - Sales Rate
-                      if (comColSearchRate) {
-                        const q = comColSearchRate.toLowerCase().trim();
-                        const rateStr = row.rate.toString().toLowerCase();
-                        if (!rateStr.includes(q)) return false;
-                      }
-
-                      // Column filter - Net Commission
-                      if (comColSearchCommission) {
-                        const q = comColSearchCommission.toLowerCase().trim();
-                        const commStr = row.commission.toString().toLowerCase();
-                        const formattedCommStr = row.commission.toLocaleString(undefined, { minimumFractionDigits: 1 }).toLowerCase();
-                        if (!commStr.includes(q) && !formattedCommStr.includes(q)) return false;
-                      }
-
-                      return true;
-                    });
-
-                    const totalSales = computedData.reduce((acc, d) => acc + d.finalSales, 0);
-                    const totalPurchaseSales = computedData.reduce((acc, d) => acc + d.purchaseSales, 0);
-                    const totalCommission = computedData.reduce((acc, d) => acc + d.commission, 0);
-
-                    const totalComPages = Math.ceil(computedData.length / comPageSize);
-                    const comStartIndex = (comCurrentPage - 1) * comPageSize;
-                    const paginatedComData = computedData.slice(comStartIndex, comStartIndex + comPageSize);
-
-                    return (
-                      <>
-                        {/* Bento Grid Analytics Cards */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                          {/* Card 1: Net Sales (Consumer) */}
-                          <div className="p-4 bg-[#0a1945] rounded-2xl text-white shadow-sm border border-[#0a1945]/60 flex items-center justify-between min-h-[96px] text-right">
-                            <div>
-                              <span className="text-[10px] text-slate-300 font-extrabold uppercase tracking-wider block mb-1">
-                                {lang === 'ar' ? 'صافي المبيعات بسعر المستهلك' : 'Net Sales at Consumer Price'}
-                              </span>
-                              <span className="text-lg font-black font-mono tracking-tight text-white font-sans">
-                                {totalSales.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} EGP
-                              </span>
-                            </div>
-                            <div className="h-9 w-9 bg-white/10 rounded-xl flex items-center justify-center text-orange-400">
-                              <DollarSign size={18} />
-                            </div>
-                          </div>
-
-                          {/* Card 2: Net Sales (Purchase) */}
-                          <div className="p-4 bg-orange-500 rounded-2xl text-white shadow-sm border border-orange-400 flex items-center justify-between min-h-[96px] text-right">
-                            <div>
-                              <span className="text-[10px] text-orange-100 font-extrabold uppercase tracking-wider block mb-1">
-                                {lang === 'ar' ? 'صافي المبيعات بسعر الشراء الحالي' : 'Net Sales at Current Purchase Price'}
-                              </span>
-                              <span className="text-lg font-black font-mono tracking-tight text-white">
-                                 {totalPurchaseSales.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} EGP
-                              </span>
-                            </div>
-                            <div className="h-9 w-9 bg-white/15 rounded-xl flex items-center justify-center text-white">
-                              <ArrowUpRight size={18} />
-                            </div>
-                          </div>
-
-                          {/* Card 3: Total Commission Payable */}
-                          <div className="p-4 bg-emerald-600 rounded-2xl text-white shadow-sm border border-emerald-500 flex items-center justify-between min-h-[96px] text-right">
-                            <div>
-                              <span className="text-[10px] text-emerald-100 font-extrabold uppercase tracking-wider block mb-1">
-                                {lang === 'ar' ? 'إجمالي صافي العمولات المستحقة' : 'Total Payable Commissions'}
-                              </span>
-                              <span className="text-lg font-black font-mono tracking-tight text-white">
-                                 {totalCommission.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} EGP
-                              </span>
-                            </div>
-                            <div className="h-9 w-9 bg-white/15 rounded-xl flex items-center justify-center text-emerald-100">
-                              <DollarSign size={18} />
-                            </div>
-                          </div>
-                        </div>
-
-                        {comViewMode === 'table' ? (
-                          <>
-                            {/* Report Table - Web View */}
-                            <div className="relative hidden sm:block border border-gray-300 rounded-2xl bg-white shadow-sm overflow-visible">
-                              <div className="overflow-x-auto max-h-[500px] overflow-y-auto">
-                                <table className="w-full text-left rtl:text-right text-xs table-auto">
-                                  <thead className="bg-[#f97316] text-white sticky top-0 z-10 font-bold select-none border-b border-orange-600">
-                                  <tr>
-                                    {comVisibleColumns.empId && <th className="py-3 px-4 text-center w-20 text-white">{lang === 'ar' ? 'كود الموظف' : 'Emp ID'}</th>}
-                                    {comVisibleColumns.name && <th className="py-3 px-4 text-white">{lang === 'ar' ? 'اسم الموظف' : 'Staff Member'}</th>}
-                                    {comVisibleColumns.dept && <th className="py-3 px-4 text-white">{lang === 'ar' ? 'الإدارة' : 'Department'}</th>}
-                                    {comVisibleColumns.section && <th className="py-3 px-4 text-white">{lang === 'ar' ? 'القسم' : 'Section'}</th>}
-                                    {comVisibleColumns.branch && <th className="py-3 px-4 text-white">{lang === 'ar' ? 'الفرع البنكي' : 'Registered Branch'}</th>}
-                                    {comVisibleColumns.consumerSales && <th className="py-3 px-4 text-right font-mono text-white">{lang === 'ar' ? 'صافي المبيعات (سعر المستهلك)' : 'Net Sales (Consumer)'}</th>}
-                                    {comVisibleColumns.purchaseSales && <th className="py-3 px-4 text-right font-mono text-white">{lang === 'ar' ? 'صافي المبيعات (سعر الشراء)' : 'Net Sales (Purchase)'}</th>}
-                                    {comVisibleColumns.rate && <th className="py-3 px-4 text-center text-white">{lang === 'ar' ? 'نسبة المبيعات' : 'Sales Rate'}</th>}
-                                    {comVisibleColumns.commission && <th className="py-3 px-4 text-right font-mono text-white bg-[#ea580c]">{lang === 'ar' ? 'صافي العمولة' : 'Net Commission'}</th>}
-                                  </tr>
-                                  {isComColumnFiltersOpen && (
-                                    <tr className="bg-slate-100 border-b border-gray-300">
-                                      {comVisibleColumns.empId && (
-                                        <td className="py-1.5 px-2">
-                                          <div className="relative">
-                                            <input
-                                              type="text"
-                                              value={comColSearchEmpId}
-                                              onChange={(e) => setComColSearchEmpId(e.target.value)}
-                                              placeholder={lang === 'ar' ? 'تصفية...' : 'Filter...'}
-                                              className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-sans text-slate-850"
-                                            />
-                                            {comColSearchEmpId && (
-                                              <button onClick={() => setComColSearchEmpId('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                                <X size={10} />
-                                              </button>
-                                            )}
-                                          </div>
-                                        </td>
-                                      )}
-                                      {comVisibleColumns.name && (
-                                        <td className="py-1.5 px-2">
-                                          <div className="relative">
-                                            <input
-                                              type="text"
-                                              value={comColSearchName}
-                                              onChange={(e) => setComColSearchName(e.target.value)}
-                                              placeholder={lang === 'ar' ? 'تصفية...' : 'Filter...'}
-                                              className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-sans text-slate-850"
-                                            />
-                                            {comColSearchName && (
-                                              <button onClick={() => setComColSearchName('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                                <X size={10} />
-                                              </button>
-                                            )}
-                                          </div>
-                                        </td>
-                                      )}
-                                      {comVisibleColumns.dept && (
-                                        <td className="py-1.5 px-2">
-                                          <div className="relative">
-                                            <input
-                                              type="text"
-                                              value={comColSearchDept}
-                                              onChange={(e) => setComColSearchDept(e.target.value)}
-                                              placeholder={lang === 'ar' ? 'تصفية...' : 'Filter...'}
-                                              className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-sans text-slate-850"
-                                            />
-                                            {comColSearchDept && (
-                                              <button onClick={() => setComColSearchDept('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                                <X size={10} />
-                                              </button>
-                                            )}
-                                          </div>
-                                        </td>
-                                      )}
-                                      {comVisibleColumns.section && (
-                                        <td className="py-1.5 px-2">
-                                          <div className="relative">
-                                            <input
-                                              type="text"
-                                              value={comColSearchSection}
-                                              onChange={(e) => setComColSearchSection(e.target.value)}
-                                              placeholder={lang === 'ar' ? 'تصفية...' : 'Filter...'}
-                                              className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-sans text-slate-850"
-                                            />
-                                            {comColSearchSection && (
-                                              <button onClick={() => setComColSearchSection('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                                <X size={10} />
-                                              </button>
-                                            )}
-                                          </div>
-                                        </td>
-                                      )}
-                                      {comVisibleColumns.branch && (
-                                        <td className="py-1.5 px-2">
-                                          <div className="relative">
-                                            <input
-                                              type="text"
-                                              value={comColSearchBranch}
-                                              onChange={(e) => setComColSearchBranch(e.target.value)}
-                                              placeholder={lang === 'ar' ? 'تصفية...' : 'Filter...'}
-                                              className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-sans text-slate-850"
-                                            />
-                                            {comColSearchBranch && (
-                                              <button onClick={() => setComColSearchBranch('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                                <X size={10} />
-                                              </button>
-                                            )}
-                                          </div>
-                                        </td>
-                                      )}
-                                      {comVisibleColumns.consumerSales && (
-                                        <td className="py-1.5 px-2">
-                                          <div className="relative">
-                                            <input
-                                              type="text"
-                                              value={comColSearchConsumerSales}
-                                              onChange={(e) => setComColSearchConsumerSales(e.target.value)}
-                                              placeholder={lang === 'ar' ? 'تصفية...' : 'Filter...'}
-                                              className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-sans text-slate-850 text-right font-mono"
-                                            />
-                                            {comColSearchConsumerSales && (
-                                              <button onClick={() => setComColSearchConsumerSales('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                                <X size={10} />
-                                              </button>
-                                            )}
-                                          </div>
-                                        </td>
-                                      )}
-                                      {comVisibleColumns.purchaseSales && (
-                                        <td className="py-1.5 px-2">
-                                          <div className="relative">
-                                            <input
-                                              type="text"
-                                              value={comColSearchPurchaseSales}
-                                              onChange={(e) => setComColSearchPurchaseSales(e.target.value)}
-                                              placeholder={lang === 'ar' ? 'تصفية...' : 'Filter...'}
-                                              className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-sans text-slate-850 text-right font-mono"
-                                            />
-                                            {comColSearchPurchaseSales && (
-                                              <button onClick={() => setComColSearchPurchaseSales('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                                <X size={10} />
-                                              </button>
-                                            )}
-                                          </div>
-                                        </td>
-                                      )}
-                                      {comVisibleColumns.rate && (
-                                        <td className="py-1.5 px-2">
-                                          <div className="relative">
-                                            <input
-                                              type="text"
-                                              value={comColSearchRate}
-                                              onChange={(e) => setComColSearchRate(e.target.value)}
-                                              placeholder={lang === 'ar' ? 'تصفية...' : 'Filter...'}
-                                              className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-sans text-slate-850 text-center font-mono"
-                                            />
-                                            {comColSearchRate && (
-                                              <button onClick={() => setComColSearchRate('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                                <X size={10} />
-                                              </button>
-                                            )}
-                                          </div>
-                                        </td>
-                                      )}
-                                      {comVisibleColumns.commission && (
-                                        <td className="py-1.5 px-2">
-                                          <div className="relative">
-                                            <input
-                                              type="text"
-                                              value={comColSearchCommission}
-                                              onChange={(e) => setComColSearchCommission(e.target.value)}
-                                              placeholder={lang === 'ar' ? 'تصفية...' : 'Filter...'}
-                                              className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-sans text-slate-850 text-right font-mono bg-orange-50/50"
-                                            />
-                                            {comColSearchCommission && (
-                                              <button onClick={() => setComColSearchCommission('')} className="absolute right-1.5 rtl:left-1.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500">
-                                                <X size={10} />
-                                              </button>
-                                            )}
-                                          </div>
-                                        </td>
-                                      )}
-                                    </tr>
-                                  )}
-                                  </thead>
-                                  <tbody className="divide-y divide-gray-300">
-                                    {paginatedComData.length === 0 ? (
-                                      <tr>
-                                        <td colSpan={9} className="py-12 text-center text-slate-400 font-bold italic bg-slate-50/50">
-                                          {lang === 'ar' ? 'لا توجد نتائج مطابقة لبحثك' : 'No staff profiles match this filter.'}
-                                        </td>
-                                      </tr>
-                                    ) : (
-                                      paginatedComData.map(row => {
-                                        const dept = departments.find(d => d.id === row.emp.departmentId);
-                                        const sect = sections.find(s => s.id === row.emp.sectionId);
-                                        return (
-                                          <tr key={row.emp.id} className="hover:bg-slate-50/60 transition-colors">
-                                            {comVisibleColumns.empId && <td className="py-3 px-4 text-center font-mono font-bold text-slate-500 bg-slate-50/40">{row.emp.id}</td>}
-                                            {comVisibleColumns.name && (
-                                              <td className="py-3 px-4">
-                                                <div className="text-left rtl:text-right">
-                                                  <p className="font-extrabold text-slate-800">{lang === 'ar' ? row.emp.nameAr : row.emp.name}</p>
-                                                  <p className="text-[10px] text-white/80 font-bold mt-0.5">{lang === 'ar' ? row.emp.roleAr : row.emp.role}</p>
-                                                </div>
-                                              </td>
-                                            )}
-                                            {comVisibleColumns.dept && (
-                                              <td className="py-3 px-4 font-bold text-slate-600">
-                                                {dept ? (lang === 'ar' ? dept.nameAr : dept.nameEn) : '--'}
-                                              </td>
-                                            )}
-                                            {comVisibleColumns.section && (
-                                              <td className="py-3 px-4 font-semibold text-slate-500">
-                                                {sect ? (lang === 'ar' ? sect.nameAr : sect.nameEn) : '--'}
-                                              </td>
-                                            )}
-                                            {comVisibleColumns.branch && (
-                                              <td className="py-3 px-4 font-semibold text-slate-600">
-                                                {lang === 'ar' ? (row.emp.bankBranchAr || 'الفرع الرئيسي') : (row.emp.bankBranchEn || 'HQ Main Branch')}
-                                              </td>
-                                            )}
-                                            {comVisibleColumns.consumerSales && (
-                                              <td className="py-3 px-4 text-right font-mono font-bold text-[#0a1945]">
-                                                {row.finalSales.toLocaleString(undefined, { minimumFractionDigits: 1 })} EGP
-                                              </td>
-                                            )}
-                                            {comVisibleColumns.purchaseSales && (
-                                              <td className="py-3 px-4 text-right font-mono font-bold text-orange-600">
-                                                {row.purchaseSales.toLocaleString(undefined, { minimumFractionDigits: 1 })} EGP
-                                              </td>
-                                            )}
-                                            {comVisibleColumns.rate && (
-                                              <td className="py-3 px-4 text-center">
-                                                <span className="inline-flex items-center gap-1 bg-orange-50 text-orange-650 font-black font-mono text-[10.5px] px-2.5 py-1 rounded-lg border border-orange-100">
-                                                  {row.rate}%
-                                                </span>
-                                              </td>
-                                            )}
-                                            {comVisibleColumns.commission && (
-                                              <td className="py-3 px-4 text-right font-mono font-extrabold text-emerald-700 bg-emerald-50/20">
-                                                {row.commission.toLocaleString(undefined, { minimumFractionDigits: 1 })} EGP
-                                              </td>
-                                            )}
-                                          </tr>
-                                        );
-                                      })
-                                    )}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </div>
-
-                            {/* Mobile View Cards - Auto Card Fallback for Phone Screens */}
-                            <div className="block sm:hidden space-y-4">
-                              {paginatedComData.length === 0 ? (
-                                <div className="py-8 text-center text-slate-400 font-bold italic bg-slate-50/50 rounded-2xl border border-dashed border-gray-300">
-                                  {lang === 'ar' ? 'لا توجد نتائج مطابقة لبحثك' : 'No staff profiles match this filter.'}
-                                </div>
-                              ) : (
-                                paginatedComData.map(row => {
-                                  const dept = departments.find(d => d.id === row.emp.departmentId);
-                                  const sect = sections.find(s => s.id === row.emp.sectionId);
-                                  return (
-                                    <div key={row.emp.id} className="bg-white border border-gray-300 rounded-2xl p-4 shadow-xs space-y-3 text-right rtl:text-right">
-                                      <div className="flex justify-between items-center border-b border-gray-300 pb-2 flex-row rtl:flex-row-reverse">
-                                        <div className="text-left rtl:text-right">
-                                          <h4 className="font-extrabold text-[#0a1945] text-sm">{lang === 'ar' ? row.emp.nameAr : row.emp.name}</h4>
-                                          <p className="text-[10px] text-slate-400 font-semibold">{lang === 'ar' ? row.emp.roleAr : row.emp.role}</p>
-                                        </div>
-                                        <div>
-                                          <span className="text-xs font-black text-slate-400 font-mono bg-slate-100 px-2 py-0.5 rounded-md">{row.emp.id}</span>
-                                        </div>
-                                      </div>
-                                      <div className="grid grid-cols-2 gap-2 text-xs text-right rtl:text-right">
-                                        <div>
-                                          <span className="text-slate-400 block text-[9px]">{lang === 'ar' ? 'الإدارة' : 'Department'}</span>
-                                          <span className="font-bold text-slate-700">{dept ? (lang === 'ar' ? dept.nameAr : dept.nameEn) : '--'}</span>
-                                        </div>
-                                        <div>
-                                          <span className="text-slate-400 block text-[9px]">{lang === 'ar' ? 'الفرع البنكي' : 'Branch'}</span>
-                                          <span className="font-bold text-slate-700">{lang === 'ar' ? (row.emp.bankBranchAr || 'الفرع الرئيسي') : (row.emp.bankBranchEn || 'HQ')}</span>
-                                        </div>
-                                      </div>
-                                      <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-gray-300 text-right rtl:text-right">
-                                        <div>
-                                          <span className="text-slate-500 block text-[9px]">{lang === 'ar' ? 'صافي المبيعات' : 'Net Sales'}</span>
-                                          <span className="font-bold text-[#0a1945] font-mono">{row.finalSales.toLocaleString()} EGP</span>
-                                        </div>
-                                        <div>
-                                          <span className="text-slate-500 block text-[9px]">{lang === 'ar' ? 'نسبة المبيعات' : 'Rate'}</span>
-                                          <span className="font-bold text-slate-700 font-mono">{row.rate}%</span>
-                                        </div>
-                                      </div>
-                                      <div className="flex justify-between items-center pt-2 border-t border-black flex-row rtl:flex-row-reverse">
-                                        <span className="text-xs font-bold text-slate-500">{lang === 'ar' ? 'صافي العمولة:' : 'Net Commission:'}</span>
-                                        <span className="text-sm font-black text-emerald-600 font-mono">{row.commission.toLocaleString()} EGP</span>
-                                      </div>
-                                    </div>
-                                  );
-                                })
-                              )}
-                            </div>
-                          </>
-                        ) : (
-                          /* Mobile Kanban View Mode or Grouped card listing */
-                          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start text-right rtl:text-right">
-                            {comBranches.filter(b => b.id !== 'all').map(branch => {
-                              const branchRows = computedData.filter(row => row.branchId === branch.id);
-                              const isFilteredOut = !selectedComBranches.includes('all') && !selectedComBranches.includes(branch.id);
-                              
-                              if (isFilteredOut) return null;
-
-                              const branchSales = branchRows.reduce((acc, d) => acc + d.finalSales, 0);
-                              const branchCom = branchRows.reduce((acc, d) => acc + d.commission, 0);
-
-                              return (
-                                <div key={branch.id} className="bg-slate-50 border border-gray-300/85 rounded-2xl p-4 flex flex-col gap-4 shadow-xs transition-all duration-200">
-                                  {/* Branch Header block with status stats */}
-                                  <div className="flex justify-between items-center bg-white p-3.5 rounded-xl border border-gray-300/70 shadow-xs">
-                                    <div className="text-left rtl:text-right">
-                                      <h4 className="font-black text-[#0a1945] text-xs flex items-center gap-1.5 leading-tight font-sans">
-                                        <Building2 className="w-4 h-4 text-orange-500 shrink-0" />
-                                        <span>{lang === 'ar' ? branch.labelAr : branch.labelEn}</span>
-                                      </h4>
-                                      <span className="text-[10px] text-slate-400 font-bold block mt-1 font-sans">
-                                        {branchRows.length} {lang === 'ar' ? 'موظفين' : 'employees'}
-                                      </span>
-                                    </div>
-                                    <div className="text-right rtl:text-left">
-                                      <span className="text-[11px] text-emerald-650 font-black block leading-none font-mono">
-                                        +{branchCom.toLocaleString(undefined, { maximumFractionDigits: 1 })} EGP
-                                      </span>
-                                      <span className="text-[9px] text-slate-400 font-extrabold block mt-1 uppercase tracking-wider font-sans">
-                                        {lang === 'ar' ? 'عمولات' : 'COMMS'}
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  {/* Cards List with scrolling */}
-                                  <div className="space-y-3.5 max-h-[500px] overflow-y-auto pr-1 text-right">
-                                    {branchRows.length === 0 ? (
-                                      <div className="py-12 text-center text-slate-400 font-bold bg-white/40 border border-dashed border-gray-300 rounded-2xl text-xs font-sans">
-                                        {lang === 'ar' ? 'لا يوجد موظفون في هذا الفرع' : 'No employees in this branch'}
-                                      </div>
-                                    ) : (
-                                      branchRows.map(row => {
-                                        const dept = departments.find(d => d.id === row.emp.departmentId);
-                                        const sect = sections.find(s => s.id === row.emp.sectionId);
-                                        const initials = row.emp.name.split(' ').slice(0, 2).map(n => n[0]).join('');
-
-                                        return (
-                                          <motion.div
-                                            key={row.emp.id}
-                                            layout
-                                            initial={{ opacity: 0, scale: 0.95 }}
-                                            animate={{ opacity: 1, scale: 1 }}
-                                            className="bg-white border border-gray-300/95 hover:border-orange-300 rounded-2xl p-4 shadow-xs hover:shadow-md transition-all flex flex-col gap-3.5 group relative text-right"
-                                          >
-                                            {/* Avatar, Name & Code ID */}
-                                            <div className="flex items-center gap-3 rtl:flex-row-reverse text-left rtl:text-right border-b border-dashed border-gray-300 pb-3">
-                                              <div className="w-9 h-9 rounded-xl bg-[#0a1945] text-white font-mono font-bold flex items-center justify-center text-xs shrink-0 select-none border-2 border-orange-100">
-                                                {initials}
-                                              </div>
-                                              <div className="min-w-0 flex-1">
-                                                <h4 className="font-extrabold text-[#0a1945] text-[12px] leading-tight group-hover:text-orange-500 transition truncate font-sans">
-                                                  {lang === 'ar' ? row.emp.nameAr : row.emp.name}
-                                                </h4>
-                                                <p className="text-[10px] text-slate-400 font-medium truncate mt-0.5 font-sans">
-                                                  {lang === 'ar' ? row.emp.roleAr : row.emp.role} • <span className="font-mono text-[9px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">{row.emp.id}</span>
-                                                </p>
-                                              </div>
-                                            </div>
-
-                                            {/* Org unit badges */}
-                                            <div className="flex flex-wrap gap-1 justify-end">
-                                              {dept && (
-                                                <span className="text-[10px] font-bold text-slate-600 bg-slate-100/70 border border-gray-300/20 px-2 py-0.5 rounded-lg font-sans">
-                                                  {lang === 'ar' ? dept.nameAr : dept.nameEn}
-                                                </span>
-                                              )}
-                                              {sect && (
-                                                <span className="text-[9.5px] font-semibold text-slate-500 bg-slate-50 border border-gray-300/10 px-2 py-0.5 rounded-lg font-sans">
-                                                  {lang === 'ar' ? sect.nameAr : sect.nameEn}
-                                                </span>
-                                              )}
-                                            </div>
-
-                                            {/* Sales details (Consumer vs Purchase) */}
-                                            <div className="grid grid-cols-2 gap-2 bg-slate-50/50 p-2.5 rounded-xl text-[10.5px] border border-gray-300">
-                                              <div className="text-left rtl:text-right">
-                                                <span className="text-slate-400 font-bold block mb-0.5 font-sans">{lang === 'ar' ? 'سعر المستهلك' : 'Consumer Price'}</span>
-                                                <span className="font-black font-sans text-slate-800 text-[11px] font-mono">{row.finalSales.toLocaleString(undefined, { maximumFractionDigits: 0 })} EGP</span>
-                                              </div>
-                                              <div className="text-right rtl:text-left border-l rtl:border-l-0 rtl:border-r border-gray-300 pl-2 rtl:pl-0 rtl:pr-2">
-                                                <span className="text-slate-400 font-bold block mb-0.5 font-sans">{lang === 'ar' ? 'سعر الشراء' : 'Purchase Price'}</span>
-                                                <span className="font-bold text-orange-500 font-sans text-[11px] font-mono">{row.purchaseSales.toLocaleString(undefined, { maximumFractionDigits: 0 })} EGP</span>
-                                              </div>
-                                            </div>
-
-                                            {/* Bottom section: Rate Badge and calculated commission */}
-                                            <div className="flex justify-between items-center bg-emerald-500/5 hover:bg-emerald-500/10 border border-emerald-500/10 px-3 py-2.5 rounded-xl transition-colors text-[11px] font-bold">
-                                              <div className="flex items-center gap-1.5">
-                                                <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shrink-0" />
-                                                <span className="text-emerald-800 text-[11px] font-sans">{lang === 'ar' ? 'العمولة المستحقة' : 'Net Commission'}</span>
-                                              </div>
-                                              <div className="text-right flex items-center gap-1 flex-row rtl:flex-row-reverse">
-                                                <span className="text-[9.5px] font-extrabold text-slate-440 font-mono bg-white border border-gray-300 px-1.5 py-0.5 rounded-md">
-                                                  {row.rate}%
-                                                </span>
-                                                <span className="font-black text-emerald-600 font-mono text-[12.5px]">
-                                                  {row.commission.toLocaleString(undefined, { maximumFractionDigits: 1 })} EGP
-                                                </span>
-                                              </div>
-                                            </div>
-                                          </motion.div>
-                                        );
-                                      })
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {/* Dynamic Pagination Controls with orange/navy theme details */}
-                        <div className="mt-6 pt-5 border-t border-black flex flex-col md:flex-row items-center justify-between gap-4 font-sans text-xs text-slate-655">
-                          {/* 1. Showing elements counter range */}
-                          <div className="flex items-center gap-1.5 text-slate-500 font-bold">
-                            {lang === 'ar' ? (
-                              <>
-                                <span>عرض</span>
-                                <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {paginatedComData.length}
-                                </span>
-                                <span>من أصل</span>
-                                <span className="font-extrabold text-orange-650 font-mono bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {computedData.length}
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <span>Show</span>
-                                <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {paginatedComData.length}
-                                </span>
-                                <span>of</span>
-                                <span className="font-extrabold text-orange-655 font-mono bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {computedData.length}
-                                </span>
-                              </>
-                            )}
-                          </div>
-
-                          {/* 2. Numerical Pagination Items */}
-                          <div className="flex items-center gap-1 shrink-0 select-none" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                            {/* Previous Page arrow */}
-                            <button
-                              type="button"
-                              disabled={comCurrentPage === 1}
-                              onClick={() => setComCurrentPage(prev => Math.max(1, prev - 1))}
-                              className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-655 hover:text-orange-500 hover:bg-orange-50/20 transition cursor-pointer h-8 w-8 flex items-center justify-center shadow-xs"
-                              title={lang === 'ar' ? 'الصفحة السابقة' : 'Previous page'}
-                            >
-                              {lang === 'ar' ? <ChevronRight size={13} strokeWidth={2.5} /> : <ChevronLeft size={13} strokeWidth={2.5} />}
-                            </button>
-
-                            {/* Pages links */}
-                            <div className="flex items-center gap-1">
-                              {Array.from({ length: Math.min(totalComPages, 3) }, (_, i) => i + 1).map(page => {
-                                const isActive = page === comCurrentPage;
-                                return (
-                                  <button
-                                    key={page}
-                                    type="button"
-                                    onClick={() => setComCurrentPage(page)}
-                                    className={cn(
-                                      "h-[36px] min-w-[36px] px-2.5 rounded-lg font-extrabold transition cursor-pointer text-xs flex items-center justify-center border border-gray-300 font-mono bg-white hover:border-orange-400 hover:text-orange-500 shadow-xs",
-                                      isActive
-                                        ? "bg-orange-500 text-white border-orange-500"
-                                        : "bg-white text-slate-700 border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                                    )}
-                                  >
-                                    {page}
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            {/* Next Page arrow */}
-                            <button
-                              type="button"
-                              disabled={comCurrentPage === totalComPages}
-                              onClick={() => setComCurrentPage(prev => Math.min(totalComPages, prev + 1))}
-                              className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-655 hover:text-orange-500 hover:bg-orange-50/20 transition cursor-pointer h-8 w-8 flex items-center justify-center shadow-xs"
-                              title={lang === 'ar' ? 'الصفحة التالية' : 'Next page'}
-                            >
-                              {lang === 'ar' ? <ChevronLeft size={13} strokeWidth={2.5} /> : <ChevronRight size={13} strokeWidth={2.5} />}
-                            </button>
-                          </div>
-
-                          {/* 3. Page Size Dropdown */}
-                          <div className="flex items-center gap-2 text-slate-500 font-bold shrink-0">
-                            <span>{lang === 'ar' ? 'عرض' : 'Show'}</span>
-                            <select
-                              value={comPageSize}
-                              onChange={(e) => {
-                                setComPageSize(Number(e.target.value));
-                                setComCurrentPage(1);
-                              }}
-                              className="bg-white border border-gray-300 text-[#0a1945] rounded-xl text-xs font-black shadow-xs outline-none focus:border-orange-400 cursor-pointer h-[27px] w-[37px] pt-0 pb-0 pr-[7px] pl-0 text-center"
-                            >
-                              {[5, 10, 20, 50, 100].map(sz => (
-                                <option key={sz} value={sz} className="font-bold">
-                                  {sz}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                              </>
-                            );
-                          })()}
-                        </div>
-                      );
-                      case 'profile': return (
-                          <div className="space-y-6 animate-fadeIn text-left rtl:text-right">
-                  {/* Header Box (simplified) */}
-                  <div className="border-b border-gray-300 pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 text-left rtl:text-right">
-                    <div className="rtl:text-right text-left flex items-center gap-2.5 shrink-0">
-                      <span className="text-[12px] leading-[16px] text-center bg-slate-100 text-slate-600 font-bold px-2 py-0.5 rounded-full border border-gray-300 font-mono">
-                        {lang === 'ar' ? `${staff.length} موظف` : `${staff.length} staff`}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Advanced Controls Toolbar */}
-                  <div className="bg-white border-4 border-white rounded-2xl overflow-visible shadow-md relative mb-4">
-                    <div className="p-3.5 bg-slate-50/50 flex flex-col sm:flex-row justify-between items-start sm:items-center rtl:flex-row-reverse gap-3.5 min-h-[48px] h-auto">
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 w-full sm:w-auto flex-1 max-w-md" style={{ direction: 'ltr' }}>
-                        <div className="relative flex-1 flex items-center min-w-0">
-                          <Search size={14} className="absolute left-3 rtl:right-3 rtl:left-auto text-slate-400 pointer-events-none" />
-                          <input
-                            type="text"
-                            value={profileSearch}
-                            onChange={e => setProfileSearch(e.target.value)}
-                            placeholder={lang === 'ar' ? 'البحث بالاسم أو كود الموظف...' : 'Search by name or code...'}
-                            style={{ height: '36px' }}
-                            className="w-full text-xs p-2 pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-xl outline-none focus:border-orange-400 transition h-[36px]"
-                          />
-                          {profileSearch && (
-                            <button
-                              onClick={() => setProfileSearch('')}
-                              className="absolute right-3 rtl:left-3 rtl:right-auto top-1/2 -translate-y-1/2 p-0.5 text-slate-450 hover:text-orange-500 rounded-lg hover:bg-slate-100 transition cursor-pointer"
-                              title={lang === 'ar' ? 'مسح البحث' : 'Clear search'}
-                            >
-                              <X size={13} />
-                            </button>
-                          )}
-                        </div>
-                        <div className="relative group/filter shrink-0">
-                          <button
-                            onClick={() => setIsProfileColumnFiltersOpen(!isProfileColumnFiltersOpen)}
-                            style={{ height: '36px' }}
-                            className={cn(
-                              "p-2 px-3 text-xs font-black rounded-lg border transition flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap min-h-[36px]",
-                              isProfileColumnFiltersOpen
-                                ? "bg-[#0a1945] text-white border-[#0a1945]"
-                                : "bg-white text-black border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                            )}
-                          >
-                            <Filter size={13} className="text-orange-500" />
-                          </button>
-                          <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/filter:block bg-slate-800 text-white text-[10px] py-1 px-2 rounded shadow-lg whitespace-nowrap z-50 font-bold font-sans pointer-events-none">
-                            {lang === 'ar' ? 'بحث متقدم' : 'Advanced Search'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 w-full justify-between sm:w-auto sm:justify-start flex-wrap" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                        <div className="relative group/settings shrink-0">
-                                                  <button
-                                                    style={{ height: '36px' }} 
-                                                    onClick={() => { setTempProfileVisibleColumns({ ...profileVisibleColumns }); setProfileColumnSettingsOpen(!profileColumnSettingsOpen); }}
-                                                    className="flex items-center justify-center p-2 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-650 transition cursor-pointer select-none min-h-[36px] w-[36px]"
-                                                  >
-                                                    <Settings size={14} className="text-orange-500 animate-spin-hover" />
-                                                  </button>
-                                                  
-                                                  {profileColumnSettingsOpen && (
-                                                    <>
-                                                      <div className="fixed inset-0 z-10" onClick={() => setProfileColumnSettingsOpen(false)} />
-                                                      <div className="absolute right-0 rtl:left-0 rtl:right-auto mt-2 w-56 bg-white rounded-2xl border border-gray-300 shadow-2xl p-3.5 text-xs z-50 animate-fadeIn text-left rtl:text-right">
-                                                        <div className="pb-2 border-b border-slate-100 mb-2.5">
-                                                          <h5 className="font-extrabold text-slate-800 text-[12px] text-left rtl:text-right">{lang === 'ar' ? 'اختر الأعمدة' : 'Choose Columns'}</h5>
-                                                        </div>
-                                                        <div className="space-y-2.5 max-h-72 overflow-y-auto">
-                                                          {Object.entries({
-                                                            empId: { en: 'Emp ID', ar: 'كود الموظف' },
-                                                            name: { en: 'Staff & Role', ar: 'اسم الموظف' },
-                                                            dept: { en: 'Department', ar: 'الإدارة' },
-                                                            section: { en: 'Section', ar: 'القسم' },
-                                                            branch: { en: 'Branch', ar: 'الفرع' },
-                                                            hireDate: { en: 'Hiring Date', ar: 'تاريخ التعيين' },
-                                                            baseSalary: { en: 'Salary', ar: 'الراتب الأساسي' },
-                                                            status: { en: 'Status', ar: 'حالة الدوام' }
-                                                          }).map(([key, label]) => (
-                                                            <label key={key} className="flex items-center gap-2 cursor-pointer py-0.5 hover:text-slate-900 text-slate-600 flex-row rtl:flex-row-reverse justify-between">
-                                                              <span className={lang === 'ar' ? 'font-sans' : ''}>{lang === 'ar' ? label.ar : label.en}</span>
-                                                              <input 
-                                                                type="checkbox" 
-                                                                checked={tempProfileVisibleColumns[key]} 
-                                                                onChange={(e) => setTempProfileVisibleColumns(prev => ({ ...prev, [key]: e.target.checked }))}
-                                                                className="rounded border border-slate-300 text-orange-500 focus:ring-orange-500 w-3.5 h-3.5"
-                                                              />
-                                                            </label>
-                                                          ))}
-                                                        </div>
-                                                        <div className="mt-3.5 pt-2 border-t border-slate-100 flex items-center justify-end gap-1.5">
-                                                          <button onClick={() => setProfileColumnSettingsOpen(false)} className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[10px] font-bold uppercase transition">{lang === 'ar' ? 'إلغاء' : 'Cancel'}</button>
-                                                          <button 
-                                                            onClick={() => { setProfileVisibleColumns({ ...tempProfileVisibleColumns }); setProfileColumnSettingsOpen(false); triggerHrToast(lang === 'ar' ? 'تم تطبيق اختيار الأعمدة بنجاح' : 'Columns selection applied!'); }}
-                                                            className="px-2.5 py-1 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-[10px] font-bold transition shadow-xs cursor-pointer uppercase"
-                                                          >
-                                                            {lang === 'ar' ? 'تطبيق' : 'Apply'}
-                                                          </button>
-                                                        </div>
-                                                      </div>
-                                                    </>
-                                                  )}
-                                                </div>
-                        <div className="relative shrink-0" style={{ height: '36px', width: '36px' }} title={lang === 'ar' ? 'تحميل / تصدير' : 'Download / Export'}>
-                          <ExportDataButton
-                            lang={lang}
-                            hideText
-                            onToast={triggerHrToast}
-                            onCopy={() => triggerHrToast(lang === 'ar' ? 'تم نسخ التقرير لحافظتك' : 'Report copied to clipboard!')}
-                            onPrint={() => triggerHrToast(lang === 'ar' ? 'فتح شاشة الطباعة لتقرير الموظفين' : 'Opening profiles print setup!')}
-                            className="w-full h-full block"
-                            buttonClassName="!w-[36px] !h-[36px] !min-h-[36px]"
-                          />
-                        </div>
-                        <div className="relative group/toggle shrink-0">
-                                                  <button
-                                                    style={{ height: '36px' }}
-                                                    onClick={() => setProfileViewMode(profileViewMode === 'table' ? 'kanban' : 'table')}
-                                                    className="flex items-center justify-center gap-1.5 p-2 px-3 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-650 transition cursor-pointer select-none min-h-[36px] text-[11px] font-black"
-                                                  >
-                                                    {profileViewMode === 'table' ? (
-                                                      <>
-                                                        <LayoutGrid size={14} className="text-orange-500" />
-                                                        <span className="text-[11px] font-bold font-sans">
-                                                          {lang === 'ar' ? 'بطاقات' : 'Cards'}
-                                                        </span>
-                                                      </>
-                                                    ) : (
-                                                      <>
-                                                        <List size={14} className="text-orange-500" />
-                                                        <span className="text-[11px] font-bold font-sans">
-                                                          {lang === 'ar' ? 'جدول' : 'Table'}
-                                                        </span>
-                                                      </>
-                                                    )}
-                                                  </button>
-                                                </div>
-                        <div className="flex items-center gap-1 bg-white border border-gray-300 rounded-xl px-2.5 shadow-xs select-none h-[36px] w-auto max-w-[220px] font-bold leading-6 text-base shrink-0">
-                          <Calendar size={13} className="text-orange-500 shrink-0" />
-                          <div className="flex items-center gap-0.5 min-w-0 flex-1">
-                            <span className="text-[9px] font-extrabold text-slate-400 uppercase shrink-0">{lang === 'ar' ? 'من' : 'From'}</span>
-                            <input type="date" value={profileStartDate} onChange={e => setProfileStartDate(e.target.value)} className="text-[10px] font-sans font-bold text-slate-700 bg-transparent outline-none border-none w-full cursor-pointer focus:text-orange-600 p-0" />
-                          </div>
-                          <div className="w-[1px] h-3.5 bg-slate-200 shrink-0 mx-1" />
-                          <div className="flex items-center gap-0.5 min-w-0 flex-1">
-                            <span className="text-[9px] font-extrabold text-slate-400 uppercase shrink-0">{lang === 'ar' ? 'إلى' : 'To'}</span>
-                            <input type="date" value={profileEndDate} onChange={e => setProfileEndDate(e.target.value)} className="text-[10px] font-sans font-bold text-slate-700 bg-transparent outline-none border-none w-full cursor-pointer focus:text-orange-600 p-0" />
-                          </div>
-                          {(profileStartDate || profileEndDate) && (
-                            <button onClick={() => { setProfileStartDate(''); setProfileEndDate('');  }} className="p-1 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-red-500 transition cursor-pointer shrink-0" title={lang === 'ar' ? 'مسح التاريخ' : 'Clear dates'}>
-                              <X size={11} />
-                            </button>
-                          )}
-                        </div>
-                        <div className="relative shrink-0">
-                                                <button
-                                                  onClick={() => setProfileBranchDropdownOpen(!profileBranchDropdownOpen)}
-                                                  className="flex items-center justify-between gap-2 px-3 py-2 max-w-[160px] bg-white border border-gray-300/90 hover:border-slate-300 text-slate-700 rounded-lg shadow-xs transition duration-150 cursor-pointer text-xs font-semibold select-none h-[36px] min-h-[36px]"
-                                                >
-                                                  <div className="flex items-center gap-2 truncate">
-                                                    <Building2 className="w-4 h-4 text-orange-500 hover:scale-110 transition" />
-                                                    <span className={lang === 'ar' ? 'font-sans text-[12px] truncate' : 'truncate'}>
-                                                      {selectedProfileBranches.includes('all')
-                                                        ? (lang === 'ar' ? 'كل الفروع' : 'All Branches')
-                                                        : selectedProfileBranches.length === 1
-                                                        ? (lang === 'ar'
-                                                            ? comBranches.find(b => b.id === selectedProfileBranches[0])?.labelAr
-                                                            : comBranches.find(b => b.id === selectedProfileBranches[0])?.labelEn)
-                                                        : (lang === 'ar'
-                                                            ? `محدّد (${selectedProfileBranches.length}) فروع`
-                                                            : `Selected (${selectedProfileBranches.length}) branches`
-                                                          )
-                                                      }
-                                                    </span>
-                                                  </div>
-                                                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${profileBranchDropdownOpen ? 'rotate-180' : ''}`} />
-                                                </button>
-                        
-                                                {profileBranchDropdownOpen && (
-                                                  <>
-                                                    <div 
-                                                      className="fixed inset-0 z-10" 
-                                                      onClick={() => setProfileBranchDropdownOpen(false)} 
-                                                    />
-                                                    
-                                                    <div className="absolute end-0 mt-2 w-56 bg-white border border-gray-300/90 rounded-2xl shadow-xl z-20 overflow-hidden divide-y divide-slate-100 p-1.5 animate-in fade-in slide-in-from-top-2 duration-150 text-xs text-left rtl:text-right">
-                                                      <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider font-sans">
-                                                        {lang === 'ar' ? 'تصفية حسب الفرع' : 'Filter by Branch'}
-                                                      </div>
-                                                      <div className="space-y-0.5 pt-1.5">
-                                                        {comBranches.map((branch) => {
-                                                          const isSelected = selectedProfileBranches.includes(branch.id);
-                                                          return (
-                                                            <button
-                                                              key={branch.id}
-                                                              onClick={() => {
-                                                                let updated = [...selectedProfileBranches].filter(id => id !== 'all');
-                                                                if (isSelected) updated = updated.filter(id => id !== branch.id);
-                                                                else updated.push(branch.id);
-                                                                if (updated.length === 0) updated = ['all'];
-                                                                setSelectedProfileBranches(updated);
-                                                              }}
-                                                              className={`w-full flex items-center justify-between px-3 py-2 text-xs rounded-lg transition-colors duration-150 cursor-pointer ${
-                                                                isSelected
-                                                                  ? 'bg-slate-50 text-orange-600 font-bold'
-                                                                  : 'text-slate-600 hover:bg-slate-50/60 hover:text-slate-900'
-                                                              } flex-row rtl:flex-row-reverse`}
-                                                            >
-                                                              <span className={lang === 'ar' ? 'font-sans' : ''}>
-                                                                {lang === 'ar' ? branch.labelAr : branch.labelEn}
-                                                              </span>
-                                                              {isSelected ? (
-                                                                <Check className="w-4 h-4 text-orange-500 shrink-0" />
-                                                              ) : (
-                                                                <div className="w-4 h-4 border border-slate-300 rounded-md shrink-0" />
-                                                              )}
-                                                            </button>
-                                                          );
-                                                        })}
-                                                      </div>
-                                                    </div>
-                                                  </>
-                                                )}
-                                              </div>
-                      </div>
-                    </div>
-                  </div>
-
-{/* KPIs & Results Grid */}
-                  {(() => {
-                    const filteredEmps = staff.filter(emp => {
-                      const query = profileSearch.toLowerCase().trim();
-                      if (query) {
-                        const hasMatch = emp.id.toLowerCase().includes(query) || emp.name.toLowerCase().includes(query) || (emp.nameAr || '').toLowerCase().includes(query);
-                        if (!hasMatch) return false;
-                      }
-                      if (profileStartDate || profileEndDate) {
-                        const hire = emp.hireDate || '2025-01-01';
-                        if (profileStartDate && hire < profileStartDate) return false;
-                        if (profileEndDate && hire > profileEndDate) return false;
-                      }
-                      return true;
-                    });
-
-                    const computedData = filteredEmps.filter(row => {
-                      const empNum = parseInt(row.id.replace(/\D/g, '')) || 1;
-                      const branchId = empNum % 3 === 0 ? 'mamar' : empNum % 3 === 1 ? 'theater' : 'zaghloul';
-
-                      if (!selectedProfileBranches.includes('all') && !selectedProfileBranches.includes(branchId)) return false;
-
-                      // Column-level advanced search filters
-                      if (profColSearchEmpId && !row.id.toLowerCase().includes(profColSearchEmpId.toLowerCase().trim())) return false;
-                      if (profColSearchName) {
-                        const q = profColSearchName.toLowerCase().trim();
-                        const match = row.name.toLowerCase().includes(q) || (row.nameAr || '').toLowerCase().includes(q);
-                        if (!match) return false;
-                      }
-                      if (profColSearchDept) {
-                        const d = departments.find(dep => dep.id === row.departmentId);
-                        const depText = d ? (lang === 'ar' ? d.nameAr : d.nameEn) : '';
-                        if (!depText.toLowerCase().includes(profColSearchDept.toLowerCase().trim())) return false;
-                      }
-                      if (profColSearchSection) {
-                        const s = sections.find(sec => sec.id === row.sectionId);
-                        const secText = s ? (lang === 'ar' ? s.nameAr : s.nameEn) : '';
-                        if (!secText.toLowerCase().includes(profColSearchSection.toLowerCase().trim())) return false;
-                      }
-                      if (profColSearchBranch) {
-                        const bLabel = branchId === 'mamar' ? 'Al-Mamar' : branchId === 'theater' ? 'Roman Theater' : 'Saad Zaghloul';
-                        if (!bLabel.toLowerCase().includes(profColSearchBranch.toLowerCase().trim())) return false;
-                      }
-                      if (profColSearchStatus && !(row.status || '').toLowerCase().includes(profColSearchStatus.toLowerCase().trim())) return false;
-
-                      return true;
-                    });
-
-                    // KPIs
-                    const totalEmployees = computedData.length;
-                    const totalSalarySum = computedData.reduce((acc, r) => acc + r.baseSalary, 0);
-                    const avgSalary = Math.round(totalSalarySum / (totalEmployees || 1));
-                    const activeEmployees = computedData.filter(r => r.status === 'On-Duty' || r.status === 'Active' || !r.status).length;
-
-                    // Pagination
-                    const profPageSize = profilePageSize;
-                    const totalProfPages = Math.ceil(computedData.length / profPageSize) || 1;
-                    const activeProfPage = Math.min(profileCurrentPage, totalProfPages);
-                    const startIndex = (activeProfPage - 1) * profPageSize;
-                    const paginatedProfData = computedData.slice(startIndex, startIndex + profPageSize);
-
-                    return (
-                      <>
-                        {/* Bento Grid Analytics */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full select-none text-left rtl:text-right">
-                          <div className="bg-[#0a1945] rounded-[24px] p-5 text-white border border-slate-800 shadow-xs relative overflow-hidden flex flex-col justify-between min-h-[120px]">
-                            <div className="flex items-center justify-between">
-                              <span className="text-slate-300 text-xs font-bold font-sans uppercase tracking-wider">{lang === 'ar' ? 'إجمالي عدد الموظفين' : 'Total Employees'}</span>
-                              <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center text-orange-400 shrink-0"><Users size={15} /></div>
-                            </div>
-                            <div className="mt-3">
-                              <span className="text-2xl font-black font-mono tracking-tight text-white block leading-none">{totalEmployees}</span>
-                              <span className="text-[10px] text-slate-300 font-semibold block mt-1.5">{lang === 'ar' ? 'ملفات كاملة على النظام' : 'Complete synchronized files'}</span>
-                            </div>
-                          </div>
-
-                          <div className="bg-white rounded-[24px] p-5 border border-gray-300 shadow-xs flex flex-col justify-between min-h-[120px]">
-                            <div className="flex items-center justify-between">
-                              <span className="text-slate-400 text-xs font-bold font-sans uppercase tracking-wider">{lang === 'ar' ? 'متوسط الراتب الأساسي' : 'Average Base Salary'}</span>
-                              <div className="w-8 h-8 rounded-xl bg-orange-50 flex items-center justify-center text-orange-500 shrink-0"><DollarSign size={15} /></div>
-                            </div>
-                            <div className="mt-3">
-                              <span className="text-2xl font-black font-mono tracking-tight text-[#0a1945] block leading-none">{avgSalary.toLocaleString()} <span className="text-xs">{lang === 'ar' ? 'ج.م' : 'EGP'}</span></span>
-                              <p className="text-[10px] text-slate-450 font-bold block mt-1.5">{lang === 'ar' ? 'حسب العقود المسجلة' : 'Based on registered contracts'}</p>
-                            </div>
-                          </div>
-
-                          <div className="bg-white rounded-[24px] p-5 border border-gray-300 shadow-xs flex flex-col justify-between min-h-[120px]">
-                            <div className="flex items-center justify-between">
-                              <span className="text-slate-400 text-xs font-bold font-sans uppercase tracking-wider">{lang === 'ar' ? 'على رأس العمل' : 'On-Duty Employees'}</span>
-                              <div className="w-8 h-8 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-500 shrink-0"><Check size={15} /></div>
-                            </div>
-                            <div className="mt-3">
-                              <div className="flex items-baseline gap-2">
-                                <span className="text-2xl font-black font-mono tracking-tight text-[#0a1945] block leading-none">{activeEmployees}</span>
-                                <span className="text-xs text-emerald-600 font-extrabold">({Math.round((activeEmployees / (totalEmployees || 1)) * 100)}%)</span>
-                              </div>
-                              <p className="text-[10px] text-slate-455 font-bold block mt-1.5">{lang === 'ar' ? 'في الدورة التشغيلية الحالية' : 'Within active duty rosters'}</p>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Layout rendering */}
-                        {profileViewMode === 'table' ? (
-                          <>
-                            {/* Desktop Web View Table */}
-                            <div className="hidden md:block bg-white border border-gray-300 rounded-2xl shadow-xs overflow-hidden w-full">
-                              <div className="overflow-x-auto w-full">
-                                <table className="w-full text-left rtl:text-right border-collapse">
-                                  <thead className="bg-[#f97316] text-[11px] font-sans text-white font-bold uppercase tracking-wider whitespace-nowrap h-10 border-b border-orange-600">
-                                    <tr>
-                                      {profileVisibleColumns.empId && <th className="py-2.5 px-4 text-center text-white">{lang === 'ar' ? 'كود الموظف' : 'Emp ID'}</th>}
-                                      {profileVisibleColumns.name && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'اسم الموظف' : 'Staff Member'}</th>}
-                                      {profileVisibleColumns.dept && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'الإدارة' : 'Department'}</th>}
-                                      {profileVisibleColumns.section && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'القسم' : 'Section'}</th>}
-                                      {profileVisibleColumns.branch && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'الفرع' : 'Branch'}</th>}
-                                      {profileVisibleColumns.hireDate && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'التعيين' : 'Hiring Date'}</th>}
-                                      {profileVisibleColumns.baseSalary && <th className="py-2.5 px-4 text-right text-white">{lang === 'ar' ? 'الراتب' : 'Salary'}</th>}
-                                      {profileVisibleColumns.status && <th className="py-2.5 px-4 text-center text-white bg-[#ea580c]">{lang === 'ar' ? 'حالة الدوام' : 'Status'}</th>}
-                                    </tr>
-                                    {isProfileColumnFiltersOpen && (
-                                      <tr className="bg-slate-50 border-t border-black h-9 font-sans">
-                                        {profileVisibleColumns.empId && <td className="p-1 px-2.5"><input type="text" value={profColSearchEmpId} onChange={e => setProfColSearchEmpId(e.target.value)} placeholder="ID..." className="w-full p-1 text-[10px] bg-white border border-gray-300 rounded outline-none" /></td>}
-                                        {profileVisibleColumns.name && <td className="p-1 px-2.5"><input type="text" value={profColSearchName} onChange={e => setProfColSearchName(e.target.value)} placeholder="Name..." className="w-full p-1 text-[10px] bg-white border border-gray-300 rounded outline-none" /></td>}
-                                        {profileVisibleColumns.dept && <td className="p-1 px-2.5"><input type="text" value={profColSearchDept} onChange={e => setProfColSearchDept(e.target.value)} placeholder="Dept..." className="w-full p-1 text-[10px] bg-white border border-gray-300 rounded outline-none" /></td>}
-                                        {profileVisibleColumns.section && <td className="p-1 px-2.5"><input type="text" value={profColSearchSection} onChange={e => setProfColSearchSection(e.target.value)} placeholder="Sect..." className="w-full p-1 text-[10px] bg-white border border-gray-300 rounded outline-none" /></td>}
-                                        {profileVisibleColumns.branch && <td className="p-1 px-2.5"><input type="text" value={profColSearchBranch} onChange={e => setProfColSearchBranch(e.target.value)} placeholder="Branch..." className="w-full p-1 text-[10px] bg-white border border-gray-300 rounded outline-none" /></td>}
-                                        {profileVisibleColumns.hireDate && <td className="p-1 px-2.5"></td>}
-                                        {profileVisibleColumns.baseSalary && <td className="p-1 px-2.5"></td>}
-                                        {profileVisibleColumns.status && <td className="p-1 px-2.5 bg-slate-100"><input type="text" value={profColSearchStatus} onChange={e => setProfColSearchStatus(e.target.value)} placeholder="Status..." className="w-full p-1 text-[10px] bg-white border border-gray-300 rounded outline-none" /></td>}
-                                      </tr>
-                                    )}
-                                  </thead>
-                                  <tbody className="divide-y divide-gray-300 text-slate-700 text-xs font-sans">
-                                    {paginatedProfData.map(row => {
-                                      const dept = departments.find(d => d.id === row.departmentId);
-                                      const sect = sections.find(s => s.id === row.sectionId);
-                                      const empNum = parseInt(row.id.replace(/\D/g, '')) || 1;
-                                      const branchId = empNum % 3 === 0 ? 'mamar' : empNum % 3 === 1 ? 'theater' : 'zaghloul';
-                                      const branchLabel = branchId === 'mamar' ? (lang === 'ar' ? 'الممر' : 'Al-Mamar') : branchId === 'theater' ? (lang === 'ar' ? 'المسرح الروماني' : 'Roman Theater') : (lang === 'ar' ? 'سعد زغلول' : 'Saad Zaghloul');
-
-                                      return (
-                                        <tr key={row.id} className="hover:bg-slate-50/40 transition">
-                                          {profileVisibleColumns.empId && <td className="py-2.5 px-4 text-center font-mono font-bold text-slate-500 bg-slate-50/30">{row.id}</td>}
-                                          {profileVisibleColumns.name && (
-                                            <td className="py-2.5 px-4 font-extrabold text-slate-800">
-                                              <div>{lang === 'ar' ? (row.nameAr || row.name) : row.name}</div>
-                                              <div className="text-[10px] text-orange-500 font-sans font-semibold mt-0.5">{row.role || 'Officer'}</div>
-                                            </td>
-                                          )}
-                                          {profileVisibleColumns.dept && <td className="py-2.5 px-4 text-slate-600">{dept ? (lang === 'ar' ? dept.nameAr : dept.nameEn) : '--'}</td>}
-                                          {profileVisibleColumns.section && <td className="py-2.5 px-4 text-slate-600">{sect ? (lang === 'ar' ? sect.nameAr : sect.nameEn) : '--'}</td>}
-                                          {profileVisibleColumns.branch && <td className="py-2.5 px-4 font-semibold text-slate-600">{branchLabel}</td>}
-                                          {profileVisibleColumns.hireDate && <td className="py-2.5 px-4 font-mono text-slate-500">{row.hireDate || '2025-01-10'}</td>}
-                                          {profileVisibleColumns.baseSalary && <td className="py-2.5 px-4 text-right font-mono font-extrabold text-slate-700">{row.baseSalary.toLocaleString()} EGP</td>}
-                                          {profileVisibleColumns.status && (
-                                            <td className="py-2.5 px-4 text-center bg-orange-50/10">
-                                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">
-                                                {row.status || (lang === 'ar' ? 'على رأس العمل' : 'On-Duty')}
-                                              </span>
-                                            </td>
-                                          )}
-                                        </tr>
-                                      );
-                                    })}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </div>
-
-                            {/* Mobile Phone Screen Cards Fallback */}
-                            <div className="block md:hidden space-y-4">
-                              {paginatedProfData.map(row => {
-                                const dept = departments.find(d => d.id === row.departmentId);
-                                const sect = sections.find(s => s.id === row.sectionId);
-                                const empNum = parseInt(row.id.replace(/\D/g, '')) || 1;
-                                const branchId = empNum % 3 === 0 ? 'mamar' : empNum % 3 === 1 ? 'theater' : 'zaghloul';
-                                const branchLabel = branchId === 'mamar' ? (lang === 'ar' ? 'الممر' : 'Al-Mamar') : branchId === 'theater' ? (lang === 'ar' ? 'المسرح الروماني' : 'Roman Theater') : (lang === 'ar' ? 'سعد زغلول' : 'Saad Zaghloul');
-
-                                return (
-                                  <div key={row.id} className="bg-white border border-gray-300 rounded-2xl p-4 shadow-xs space-y-3 text-right rtl:text-right">
-                                    <div className="flex justify-between items-center border-b border-gray-300 pb-2 flex-row rtl:flex-row-reverse">
-                                      <div className="text-left rtl:text-right">
-                                        <h4 className="font-extrabold text-[#0a1945] text-sm">{lang === 'ar' ? (row.nameAr || row.name) : row.name}</h4>
-                                        <p className="text-[10px] text-orange-500 font-semibold">{row.role || 'Officer'}</p>
-                                      </div>
-                                      <span className="text-xs font-black text-slate-400 font-mono bg-slate-100 px-2 py-0.5 rounded-md">{row.id}</span>
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-2 text-xs text-right rtl:text-right">
-                                      <div>
-                                        <span className="text-slate-400 block text-[9px]">{lang === 'ar' ? 'الإدارة' : 'Department'}</span>
-                                        <span className="font-bold text-slate-700">{dept ? (lang === 'ar' ? dept.nameAr : dept.nameEn) : '--'}</span>
-                                      </div>
-                                      <div>
-                                        <span className="text-slate-400 block text-[9px]">{lang === 'ar' ? 'الفرع' : 'Branch'}</span>
-                                        <span className="font-bold text-slate-700">{branchLabel}</span>
-                                      </div>
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-2 text-xs text-right rtl:text-right">
-                                      <div>
-                                        <span className="text-slate-400 block text-[9px]">{lang === 'ar' ? 'تاريخ التعيين' : 'Hiring Date'}</span>
-                                        <span className="font-semibold text-slate-600 font-mono">{row.hireDate || '2025-01-10'}</span>
-                                      </div>
-                                      <div>
-                                        <span className="text-slate-400 block text-[9px]">{lang === 'ar' ? 'حالة الدوام' : 'Status'}</span>
-                                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">
-                                          {row.status || (lang === 'ar' ? 'على رأس العمل' : 'On-Duty')}
-                                        </span>
-                                      </div>
-                                    </div>
-                                    <div className="flex justify-between items-center pt-2 border-t border-black flex-row rtl:flex-row-reverse">
-                                      <span className="text-xs font-bold text-slate-500">{lang === 'ar' ? 'الراتب الأساسي:' : 'Base Salary:'}</span>
-                                      <span className="text-sm font-black text-slate-800 font-mono">{row.baseSalary.toLocaleString()} EGP</span>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </>
-                        ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {paginatedProfData.map(row => (
-                              <div key={row.id} className="bg-white border border-gray-300 p-4 rounded-xl flex flex-col justify-between hover:shadow-sm transition">
-                                <div className="flex justify-between items-start">
-                                  <div>
-                                    <span className="text-[9px] font-mono text-slate-400 font-bold">{row.id}</span>
-                                    <h4 className="text-xs font-black text-[#0a1945] leading-tight mt-0.5">{lang === 'ar' ? (row.nameAr || row.name) : row.name}</h4>
-                                    <p className="text-[10px] text-slate-450 mt-0.5 font-bold">{row.role || 'Specialist'}</p>
-                                  </div>
-                                  <span className="px-2 py-0.5 bg-slate-50 border text-[9px] text-slate-500 font-bold rounded">{row.status || (lang === 'ar' ? 'نشط' : 'On-Duty')}</span>
-                                </div>
-                                <div className="border-t border-black pt-2.5 mt-3 flex items-center justify-between font-mono text-xs font-extrabold text-[#0a1945]">
-                                  <span className="text-[10px] font-sans font-medium text-slate-400">{lang === 'ar' ? 'الراتب الأساسي' : 'Base Salary'}</span>
-                                  <span>{row.baseSalary.toLocaleString()} EGP</span>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {/* Dynamic Pagination Controls with orange/navy theme details */}
-                        <div className="mt-6 pt-5 border-t border-black flex flex-col md:flex-row items-center justify-between gap-4 font-sans text-xs text-slate-655">
-                          {/* 1. Showing elements counter range */}
-                          <div className="flex items-center gap-1.5 text-slate-500 font-bold">
-                            {lang === 'ar' ? (
-                              <>
-                                <span>عرض</span>
-                                <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {paginatedProfData.length}
-                                </span>
-                                <span>من أصل</span>
-                                <span className="font-extrabold text-orange-650 font-mono bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {computedData.length}
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <span>Show</span>
-                                <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {paginatedProfData.length}
-                                </span>
-                                <span>of</span>
-                                <span className="font-extrabold text-orange-655 font-mono bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {computedData.length}
-                                </span>
-                              </>
-                            )}
-                          </div>
-
-                          {/* 2. Numerical Pagination Items */}
-                          <div className="flex items-center gap-1 shrink-0 select-none" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                            {/* Previous Page arrow */}
-                            <button
-                              type="button"
-                              disabled={activeProfPage === 1}
-                              onClick={() => setProfileCurrentPage(prev => Math.max(1, prev - 1))}
-                              className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-655 hover:text-orange-500 hover:bg-orange-50/20 transition cursor-pointer h-8 w-8 flex items-center justify-center shadow-xs"
-                              title={lang === 'ar' ? 'الصفحة السابقة' : 'Previous page'}
-                            >
-                              {lang === 'ar' ? <ChevronRight size={13} strokeWidth={2.5} /> : <ChevronLeft size={13} strokeWidth={2.5} />}
-                            </button>
-
-                            {/* Pages links */}
-                            <div className="flex items-center gap-1">
-                              {Array.from({ length: Math.min(totalProfPages, 3) }, (_, i) => i + 1).map(page => {
-                                const isActive = page === activeProfPage;
-                                return (
-                                  <button
-                                    key={page}
-                                    type="button"
-                                    onClick={() => setProfileCurrentPage(page)}
-                                    className={cn(
-                                      "h-[36px] min-w-[36px] px-2.5 rounded-lg font-extrabold transition cursor-pointer text-xs flex items-center justify-center border border-gray-300 font-mono bg-white hover:border-orange-400 hover:text-orange-500 shadow-xs",
-                                      isActive
-                                        ? "bg-orange-500 text-white border-orange-500"
-                                        : "bg-white text-slate-700 border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                                    )}
-                                  >
-                                    {page}
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            {/* Next Page arrow */}
-                            <button
-                              type="button"
-                              disabled={activeProfPage === totalProfPages}
-                              onClick={() => setProfileCurrentPage(prev => Math.min(totalProfPages, prev + 1))}
-                              className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-655 hover:text-orange-500 hover:bg-orange-50/20 transition cursor-pointer h-8 w-8 flex items-center justify-center shadow-xs"
-                              title={lang === 'ar' ? 'الصفحة التالية' : 'Next page'}
-                            >
-                              {lang === 'ar' ? <ChevronLeft size={13} strokeWidth={2.5} /> : <ChevronRight size={13} strokeWidth={2.5} />}
-                            </button>
-                          </div>
-
-                          {/* 3. Page Size Dropdown */}
-                          <div className="flex items-center gap-2 text-slate-500 font-bold shrink-0">
-                            <span>{lang === 'ar' ? 'عرض' : 'Show'}</span>
-                            <select
-                              value={profilePageSize}
-                              onChange={(e) => {
-                                setProfilePageSize(Number(e.target.value));
-                                setProfileCurrentPage(1);
-                              }}
-                              className="bg-white border border-gray-300 text-[#0a1945] rounded-xl text-xs font-black shadow-xs outline-none focus:border-orange-400 cursor-pointer h-[27px] w-[37px] pt-0 pb-0 pr-[7px] pl-0 text-center"
-                            >
-                              {[5, 10, 20, 50, 100].map(sz => (
-                                <option key={sz} value={sz} className="font-bold">
-                                  {sz}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                              </>
-                            );
-                          })()}
-                        </div>
-                    );
-                    case 'attendance': return (
-                          <div className="space-y-6 animate-fadeIn text-left rtl:text-right">
-                  {/* Header Box (simplified) */}
-                  <div className="border-b border-gray-300 pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 text-left rtl:text-right">
-                    <div className="rtl:text-right text-left flex flex-col shrink-0">
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-[12px] leading-[16px] text-center bg-slate-100 text-slate-600 font-bold px-2 py-0.5 rounded-full border border-gray-300 font-mono">
-                          {lang === 'ar' ? `${staff.length} موظف` : `${staff.length} staff`}
-                        </span>
-                      </div>
-                      
-                      {/* Month filter select right below title */}
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 mt-2 w-full max-w-sm">
-                        <span className="text-xs font-bold text-slate-500 shrink-0">{lang === 'ar' ? 'تصفية بالشهر:' : 'Filter by Month:'}</span>
-                        <div className="relative w-full sm:w-44">
-                          <select
-                            value={reportMonthAttendance}
-                            onChange={(e) => setReportMonthAttendance(e.target.value)}
-                            className="w-full text-xs p-2 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-400 font-bold text-[#0a1945] cursor-pointer appearance-none pr-8 pl-8 rtl:pr-8 rtl:pl-8"
-                          >
-                            <option value="all">{lang === 'ar' ? 'كل الأشهر' : 'All Months'}</option>
-                            <option value="2026-05">{lang === 'ar' ? 'مايو - 2026' : 'May - 2026'}</option>
-                            <option value="2026-06">{lang === 'ar' ? 'يونيو - 2026' : 'June - 2026'}</option>
-                            <option value="2026-07">{lang === 'ar' ? 'يوليو - 2026' : 'July - 2026'}</option>
-                            <option value="2026-08">{lang === 'ar' ? 'أغسطس - 2026' : 'August - 2026'}</option>
-                          </select>
-                          <div className="absolute top-1/2 right-3 rtl:left-3 rtl:right-auto -translate-y-1/2 pointer-events-none text-slate-500">
-                            <ChevronDown size={12} />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <button
-                      type="button"
-                      onClick={() => setActiveReport(null)}
-                      className="hidden"
-                    >
-                      {lang === 'ar' ? <ArrowRight size={16} className="shrink-0" /> : <ArrowLeft size={16} className="shrink-0" />}
-                      <span>{lang === 'ar' ? 'الرجوع' : 'Back'}</span>
-                    </button>
-                  </div>
-
-                  {/* Advanced Controls Toolbar */}
-                  <div className="bg-white border-4 border-white rounded-2xl overflow-visible shadow-md relative mb-4">
-                    <div className="p-3.5 bg-slate-50/50 flex flex-col sm:flex-row justify-between items-start sm:items-center rtl:flex-row-reverse gap-3.5 min-h-[48px] h-auto">
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 w-full sm:w-auto flex-1 max-w-md" style={{ direction: 'ltr' }}>
-                        <div className="relative flex-1 flex items-center min-w-0">
-                          <Search size={14} className="absolute left-3 rtl:right-3 rtl:left-auto text-slate-400 pointer-events-none" />
-                          <input
-                            type="text"
-                            value={attendanceSearchReport}
-                            onChange={e => setAttendanceSearchReport(e.target.value)}
-                            placeholder={lang === 'ar' ? 'البحث بالاسم أو كود الموظف...' : 'Search by name or code...'}
-                            style={{ height: '36px' }}
-                            className="w-full text-xs p-2 pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-xl outline-none focus:border-orange-400 transition h-[36px]"
-                          />
-                          {attendanceSearchReport && (
-                            <button
-                              onClick={() => setAttendanceSearchReport('')}
-                              className="absolute right-3 rtl:left-3 rtl:right-auto top-1/2 -translate-y-1/2 p-0.5 text-slate-450 hover:text-orange-500 rounded-lg hover:bg-slate-100 transition cursor-pointer"
-                              title={lang === 'ar' ? 'مسح البحث' : 'Clear search'}
-                            >
-                              <X size={13} />
-                            </button>
-                          )}
-                        </div>
-                        <div className="relative group/filter shrink-0">
-                          <button
-                            onClick={() => setIsAttendanceColumnFiltersOpenReport(!isAttendanceColumnFiltersOpenReport)}
-                            style={{ height: '36px' }}
-                            className={cn(
-                              "p-2 px-3 text-xs font-black rounded-lg border transition flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap min-h-[36px]",
-                              isAttendanceColumnFiltersOpenReport
-                                ? "bg-[#0a1945] text-white border-[#0a1945]"
-                                : "bg-white text-black border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                            )}
-                          >
-                            <Filter size={13} className="text-orange-500" />
-                          </button>
-                          <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/filter:block bg-slate-800 text-white text-[10px] py-1 px-2 rounded shadow-lg whitespace-nowrap z-50 font-bold font-sans pointer-events-none">
-                            {lang === 'ar' ? 'بحث متقدم' : 'Advanced Search'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 w-full justify-between sm:w-auto sm:justify-start flex-wrap" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                        <div className="relative group/settings shrink-0">
-                                                  <button
-                                                    style={{ height: '36px' }} 
-                                                    onClick={() => { setTempAttendanceVisibleColumnsReport({ ...attendanceVisibleColumnsReport }); setAttendanceColumnSettingsOpenReport(!attendanceColumnSettingsOpenReport); }}
-                                                    className="flex items-center justify-center p-2 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-650 transition cursor-pointer select-none min-h-[36px] w-[36px]"
-                                                  >
-                                                    <Settings size={14} className="text-orange-500 animate-spin-hover" />
-                                                  </button>
-                                                  
-                                                  {attendanceColumnSettingsOpenReport && (
-                                                    <>
-                                                      <div className="fixed inset-0 z-10" onClick={() => setAttendanceColumnSettingsOpenReport(false)} />
-                                                      <div className="absolute right-0 rtl:left-0 rtl:right-auto mt-2 w-56 bg-white rounded-2xl border border-gray-300 shadow-2xl p-3.5 text-xs z-50 animate-fadeIn text-left rtl:text-right">
-                                                        <div className="pb-2 border-b border-slate-100 mb-2.5">
-                                                          <h5 className="font-extrabold text-slate-800 text-[12px] text-left rtl:text-right">{lang === 'ar' ? 'اختر الأعمدة' : 'Choose Columns'}</h5>
-                                                        </div>
-                                                        <div className="space-y-2.5 max-h-72 overflow-y-auto">
-                                                          {Object.entries({
-                                                            empId: { en: 'Emp ID', ar: 'كود الموظف' },
-                                                            name: { en: 'Staff Member', ar: 'اسم الموظف' },
-                                                            date: { en: 'Date', ar: 'التاريخ' },
-                                                            timeIn: { en: 'Clock In', ar: 'حضور الموظف' },
-                                                            timeOut: { en: 'Clock Out', ar: 'انصراف الموظف' },
-                                                            mode: { en: 'Device Mode', ar: 'وسيلة الدوّام' },
-                                                            status: { en: 'Duty Status', ar: 'الانضباط' }
-                                                          }).map(([key, label]) => (
-                                                            <label key={key} className="flex items-center gap-2 cursor-pointer py-0.5 hover:text-slate-900 text-slate-600 flex-row rtl:flex-row-reverse justify-between">
-                                                              <span className={lang === 'ar' ? 'font-sans' : ''}>{lang === 'ar' ? label.ar : label.en}</span>
-                                                              <input 
-                                                                type="checkbox" 
-                                                                checked={tempAttendanceVisibleColumnsReport[key]} 
-                                                                onChange={(e) => setTempAttendanceVisibleColumnsReport(prev => ({ ...prev, [key]: e.target.checked }))}
-                                                                className="rounded border border-slate-300 text-orange-500 focus:ring-orange-500 w-3.5 h-3.5"
-                                                              />
-                                                            </label>
-                                                          ))}
-                                                        </div>
-                                                        <div className="mt-3.5 pt-2 border-t border-slate-100 flex items-center justify-end gap-1.5">
-                                                          <button onClick={() => setAttendanceColumnSettingsOpenReport(false)} className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[10px] font-bold uppercase transition">{lang === 'ar' ? 'إلغاء' : 'Cancel'}</button>
-                                                          <button 
-                                                            onClick={() => { setAttendanceVisibleColumnsReport({ ...tempAttendanceVisibleColumnsReport }); setAttendanceColumnSettingsOpenReport(false); triggerHrToast(lang === 'ar' ? 'تم تطبيق خيارات أعمدة الحضور بنجاح' : 'Attendance layout filter applied!'); }}
-                                                            className="px-2.5 py-1 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-[10px] font-bold transition shadow-xs cursor-pointer uppercase"
-                                                          >
-                                                            {lang === 'ar' ? 'تطبيق' : 'Apply'}
-                                                          </button>
-                                                        </div>
-                                                      </div>
-                                                    </>
-                                                  )}
-                                                </div>
-                        <div className="relative shrink-0" style={{ height: '36px', width: '36px' }} title={lang === 'ar' ? 'تحميل / تصدير' : 'Download / Export'}>
-                          <ExportDataButton
-                            lang={lang}
-                            hideText
-                            onToast={triggerHrToast}
-                            onCopy={() => triggerHrToast(lang === 'ar' ? 'تم نسخ التقرير لحافظتك' : 'Report copied to clipboard!')}
-                            onPrint={() => triggerHrToast(lang === 'ar' ? 'فتح شاشة الطباعة لتقرير الحضور' : 'Opening attendance print setup!')}
-                            className="w-full h-full block"
-                            buttonClassName="!w-[36px] !h-[36px] !min-h-[36px]"
-                          />
-                        </div>
-                        <div className="relative group/toggle shrink-0">
-                                                  <button
-                                                    style={{ height: '36px' }}
-                                                    onClick={() => setAttendanceViewModeReport(attendanceViewModeReport === 'table' ? 'kanban' : 'table')}
-                                                    className="flex items-center justify-center gap-1.5 p-2 px-3 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-650 transition cursor-pointer select-none min-h-[36px] text-[11px] font-black"
-                                                  >
-                                                    {attendanceViewModeReport === 'table' ? (
-                                                      <>
-                                                        <LayoutGrid size={14} className="text-orange-500" />
-                                                        <span className="text-[11px] font-bold font-sans">
-                                                          {lang === 'ar' ? 'بطاقات' : 'Cards'}
-                                                        </span>
-                                                      </>
-                                                    ) : (
-                                                      <>
-                                                        <List size={14} className="text-orange-500" />
-                                                        <span className="text-[11px] font-bold font-sans">
-                                                          {lang === 'ar' ? 'جدول' : 'Table'}
-                                                        </span>
-                                                      </>
-                                                    )}
-                                                  </button>
-                                                </div>
-                        <div className="flex items-center gap-1 bg-white border border-gray-300 rounded-xl px-2.5 shadow-xs select-none h-[36px] w-auto max-w-[220px] font-bold leading-6 text-base shrink-0">
-                          <Calendar size={13} className="text-orange-500 shrink-0" />
-                          <div className="flex items-center gap-0.5 min-w-0 flex-1">
-                            <span className="text-[9px] font-extrabold text-slate-400 uppercase shrink-0">{lang === 'ar' ? 'من' : 'From'}</span>
-                            <input type="date" value={attendanceStartDateReport} onChange={e => setAttendanceStartDateReport(e.target.value)} className="text-[10px] font-sans font-bold text-slate-700 bg-transparent outline-none border-none w-full cursor-pointer focus:text-orange-600 p-0" />
-                          </div>
-                          <div className="w-[1px] h-3.5 bg-slate-200 shrink-0 mx-1" />
-                          <div className="flex items-center gap-0.5 min-w-0 flex-1">
-                            <span className="text-[9px] font-extrabold text-slate-400 uppercase shrink-0">{lang === 'ar' ? 'إلى' : 'To'}</span>
-                            <input type="date" value={attendanceEndDateReport} onChange={e => setAttendanceEndDateReport(e.target.value)} className="text-[10px] font-sans font-bold text-slate-700 bg-transparent outline-none border-none w-full cursor-pointer focus:text-orange-600 p-0" />
-                          </div>
-                          {(attendanceStartDateReport || attendanceEndDateReport) && (
-                            <button onClick={() => { setAttendanceStartDateReport(''); setAttendanceEndDateReport('');  }} className="p-1 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-red-500 transition cursor-pointer shrink-0" title={lang === 'ar' ? 'مسح التاريخ' : 'Clear dates'}>
-                              <X size={11} />
-                            </button>
-                          )}
-                        </div>
-                        <div className="relative shrink-0">
-                                                <button
-                                                  onClick={() => setAttendanceBranchDropdownOpenReport(!attendanceBranchDropdownOpenReport)}
-                                                  className="flex items-center justify-between gap-2 px-3 py-2 max-w-[160px] bg-white border border-gray-300/90 hover:border-slate-300 text-slate-700 rounded-lg shadow-xs transition duration-150 cursor-pointer text-xs font-semibold select-none h-[36px] min-h-[36px]"
-                                                >
-                                                  <div className="flex items-center gap-2 truncate">
-                                                    <Building2 className="w-4 h-4 text-orange-500 hover:scale-110 transition" />
-                                                    <span className={lang === 'ar' ? 'font-sans text-[12px] truncate' : 'truncate'}>
-                                                      {selectedAttendanceBranchesReport.includes('all')
-                                                        ? (lang === 'ar' ? 'كل الفروع' : 'All Branches')
-                                                        : selectedAttendanceBranchesReport.length === 1
-                                                        ? (lang === 'ar'
-                                                            ? comBranches.find(b => b.id === selectedAttendanceBranchesReport[0])?.labelAr
-                                                            : comBranches.find(b => b.id === selectedAttendanceBranchesReport[0])?.labelEn)
-                                                        : (lang === 'ar'
-                                                            ? `محدّد (${selectedAttendanceBranchesReport.length}) فروع`
-                                                            : `Selected (${selectedAttendanceBranchesReport.length}) branches`
-                                                          )
-                                                      }
-                                                    </span>
-                                                  </div>
-                                                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${attendanceBranchDropdownOpenReport ? 'rotate-180' : ''}`} />
-                                                </button>
-                        
-                                                {attendanceBranchDropdownOpenReport && (
-                                                  <>
-                                                    <div 
-                                                      className="fixed inset-0 z-10" 
-                                                      onClick={() => setAttendanceBranchDropdownOpenReport(false)} 
-                                                    />
-                                                    
-                                                    <div className="absolute end-0 mt-2 w-56 bg-white border border-gray-300/90 rounded-2xl shadow-xl z-20 overflow-hidden divide-y divide-slate-100 p-1.5 animate-in fade-in slide-in-from-top-2 duration-150 text-xs text-left rtl:text-right">
-                                                      <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider font-sans">
-                                                        {lang === 'ar' ? 'تصفية حسب الفرع' : 'Filter by Branch'}
-                                                      </div>
-                                                      <div className="space-y-0.5 pt-1.5">
-                                                        {comBranches.map((branch) => {
-                                                          const isSelected = selectedAttendanceBranchesReport.includes(branch.id);
-                                                          return (
-                                                            <button
-                                                              key={branch.id}
-                                                              onClick={() => {
-                                                                let updated = [...selectedAttendanceBranchesReport].filter(id => id !== 'all');
-                                                                if (isSelected) updated = updated.filter(id => id !== branch.id);
-                                                                else updated.push(branch.id);
-                                                                if (updated.length === 0) updated = ['all'];
-                                                                setSelectedAttendanceBranchesReport(updated);
-                                                              }}
-                                                              className={`w-full flex items-center justify-between px-3 py-2 text-xs rounded-lg transition-colors duration-150 cursor-pointer ${
-                                                                isSelected
-                                                                  ? 'bg-slate-50 text-orange-600 font-bold'
-                                                                  : 'text-slate-600 hover:bg-slate-50/60 hover:text-slate-900'
-                                                              } flex-row rtl:flex-row-reverse`}
-                                                            >
-                                                              <span className={lang === 'ar' ? 'font-sans' : ''}>
-                                                                {lang === 'ar' ? branch.labelAr : branch.labelEn}
-                                                              </span>
-                                                              {isSelected ? (
-                                                                <Check className="w-4 h-4 text-orange-500 shrink-0" />
-                                                              ) : (
-                                                                <div className="w-4 h-4 border border-slate-300 rounded-md shrink-0" />
-                                                              )}
-                                                            </button>
-                                                          );
-                                                        })}
-                                                      </div>
-                                                    </div>
-                                                  </>
-                                                )}
-                                              </div>
-                      </div>
-                    </div>
-                  </div>
-
-
-                  {(() => {
-                    const computedLogsAll = attendanceLogs.map(log => {
-                      const emp = staff.find(s => s.id === log.empId) || staff[0];
-                      const empNum = emp ? (parseInt(emp.id.replace(/\D/g, '')) || 1) : 1;
-                      const branchId = empNum % 3 === 0 ? 'mamar' : empNum % 3 === 1 ? 'theater' : 'zaghloul';
-                      return { log, emp, branchId };
-                    });
-
-                    const filteredLogs = computedLogsAll.filter(row => {
-                      const query = attendanceSearchReport.toLowerCase().trim();
-                      if (query) {
-                        const hasMatch = row.log.empId.toLowerCase().includes(query) || 
-                                         (row.emp && row.emp.name.toLowerCase().includes(query)) || 
-                                         (row.emp && row.emp.nameAr && row.emp.nameAr.toLowerCase().includes(query));
-                        if (!hasMatch) return false;
-                      }
-
-                      const logNum = parseInt(row.log.id.replace(/\D/g, '')) || 1;
-                      const simMonth = logNum % 3 === 0 ? '05' : logNum % 3 === 1 ? '06' : '07';
-                      const simDay = (10 + (logNum * 3) % 18).toString().padStart(2, '0');
-                      const logDate = `2026-${simMonth}-${simDay}`;
-
-                      if (attendanceStartDateReport || attendanceEndDateReport) {
-                        if (attendanceStartDateReport && logDate < attendanceStartDateReport) return false;
-                        if (attendanceEndDateReport && logDate > attendanceEndDateReport) return false;
-                      }
-
-                      if (reportMonthAttendance !== 'all') {
-                        if (!logDate.startsWith(reportMonthAttendance)) return false;
-                      }
-
-                      if (!selectedAttendanceBranchesReport.includes('all') && !selectedAttendanceBranchesReport.includes(row.branchId)) return false;
-
-                      // Advanced grid-column live search filters
-                      if (attColSearchEmpId && !row.log.empId.toLowerCase().includes(attColSearchEmpId.toLowerCase().trim())) return false;
-                      if (attColSearchName) {
-                        const q = attColSearchName.toLowerCase().trim();
-                        const match = row.emp && (row.emp.name.toLowerCase().includes(q) || (row.emp.nameAr || '').toLowerCase().includes(q));
-                        if (!match) return false;
-                      }
-                      if (attColSearchStatus && !(row.log.status || '').toLowerCase().includes(attColSearchStatus.toLowerCase().trim())) return false;
-
-                      return true;
-                    });
-
-                    // KPIs
-                    const totalLogs = filteredLogs.length;
-                    const onTimeLogs = filteredLogs.filter(f => f.log.status === 'On-Time').length;
-                    const exceptionLogs = totalLogs - onTimeLogs;
-
-                    // Pagination
-                    const pageSize = attendancePageSizeReport;
-                    const totalPages = Math.ceil(filteredLogs.length / pageSize) || 1;
-                    const activePage = Math.min(attendanceCurrentPageReport, totalPages);
-                    const idxSt = (activePage - 1) * pageSize;
-                    const paginatedLogs = filteredLogs.slice(idxSt, idxSt + pageSize);
-
-                    return (
-                      <>
-                        {/* Bento KPI widgets */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full select-none text-left rtl:text-right">
-                          <div className="bg-[#0a1945] rounded-[24px] p-5 text-white shadow-xs flex flex-col justify-between min-h-[120px]">
-                            <div className="flex items-center justify-between">
-                              <span className="text-slate-300 text-xs font-bold uppercase tracking-wider">{lang === 'ar' ? 'إجمالي قيود الدوام اليومية' : 'Total Shifts Logs'}</span>
-                              <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center text-orange-400 shrink-0"><Clock size={15} /></div>
-                            </div>
-                            <div className="mt-3">
-                              <span className="text-2xl font-black font-mono tracking-tight text-white block leading-none">{totalLogs}</span>
-                              <p className="text-[10px] text-slate-300 mt-1.5 font-sans font-bold">{lang === 'ar' ? 'حركات مسجلة بالبصمة الحيوية' : 'Recorded biometric shifts transactions'}</p>
-                            </div>
-                          </div>
-
-                          <div className="bg-white rounded-[24px] p-5 border border-gray-300 shadow-xs flex flex-col justify-between min-h-[120px]">
-                            <div className="flex items-center justify-between">
-                              <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">{lang === 'ar' ? 'حضور انضباطي كامل' : 'On-Time Check-Ins'}</span>
-                              <div className="w-8 h-8 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-500 shrink-0"><Check size={15} /></div>
-                            </div>
-                            <div className="mt-3">
-                              <span className="text-2xl font-black text-emerald-600 block leading-none font-mono">{onTimeLogs} <span className="text-xs text-slate-500">({Math.round((onTimeLogs / (totalLogs || 1)) * 100)}%)</span></span>
-                              <p className="text-[10px] text-slate-450 mt-1.5 font-bold">{lang === 'ar' ? 'حضور ضمن النافذة المسموحة' : 'Duty arrival within graceful buffer'}</p>
-                            </div>
-                          </div>
-
-                          <div className="bg-white rounded-[24px] p-5 border border-gray-300 shadow-xs flex flex-col justify-between min-h-[120px]">
-                            <div className="flex items-center justify-between">
-                              <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">{lang === 'ar' ? 'ساعات تأخير أو دورات استثنائية' : 'Late Clock-Ins'}</span>
-                              <div className="w-8 h-8 rounded-xl bg-rose-50 flex items-center justify-center text-rose-500 shrink-0"><X size={15} /></div>
-                            </div>
-                            <div className="mt-3">
-                              <span className="text-2xl font-black text-rose-600 block leading-none font-mono">{exceptionLogs} <span className="text-xs text-slate-500">({100 - Math.round((onTimeLogs / (totalLogs || 1)) * 100)}%)</span></span>
-                              <p className="text-[10px] text-slate-455 mt-1.5 font-bold">{lang === 'ar' ? 'تستوجب تبريراً إدارياً' : 'Awaiting admin justification'}</p>
-                            </div>
-                          </div>
-                        </div>
-
-                        {attendanceViewModeReport === 'table' ? (
-                          <>
-                            {/* Desktop View Table */}
-                            <div className="hidden md:block bg-white border border-gray-300 rounded-2xl shadow-xs overflow-hidden w-full">
-                              <div className="overflow-x-auto w-full">
-                                <table className="w-full text-left rtl:text-right border-collapse">
-                                  <thead className="bg-[#f97316] text-[11px] text-white font-bold uppercase tracking-wider h-10 border-b border-orange-600">
-                                    <tr>
-                                      {attendanceVisibleColumnsReport.empId && <th className="py-2.5 px-4 text-center text-white">{lang === 'ar' ? 'كود الموظف' : 'Emp ID'}</th>}
-                                      {attendanceVisibleColumnsReport.name && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'اسم الموظف' : 'Staff Member'}</th>}
-                                      {attendanceVisibleColumnsReport.date && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'التاريخ' : 'Date'}</th>}
-                                      {attendanceVisibleColumnsReport.timeIn && <th className="py-2.5 px-4 text-center text-white">{lang === 'ar' ? 'الحضور' : 'Clock In'}</th>}
-                                      {attendanceVisibleColumnsReport.timeOut && <th className="py-2.5 px-4 text-center text-white">{lang === 'ar' ? 'الانصراف' : 'Clock Out'}</th>}
-                                      {attendanceVisibleColumnsReport.mode && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'الجهاز' : 'Device'}</th>}
-                                      {attendanceVisibleColumnsReport.status && <th className="py-2.5 px-4 text-center text-white bg-[#ea580c]">{lang === 'ar' ? 'الحالة' : 'Status'}</th>}
-                                    </tr>
-                                    {isAttendanceColumnFiltersOpenReport && (
-                                      <tr className="bg-slate-50 border-t border-black h-9 font-sans">
-                                        {attendanceVisibleColumnsReport.empId && <td className="p-1 px-2.5"><input type="text" value={attColSearchEmpId} onChange={e => setAttColSearchEmpId(e.target.value)} placeholder="ID..." className="w-full p-1 text-[10px] bg-white border border-gray-300 rounded outline-none" /></td>}
-                                        {attendanceVisibleColumnsReport.name && <td className="p-1 px-2.5"><input type="text" value={attColSearchName} onChange={e => setAttColSearchName(e.target.value)} placeholder="Search..." className="w-full p-1 text-[10px] bg-white border border-gray-300 rounded outline-none" /></td>}
-                                        {attendanceVisibleColumnsReport.date && <td className="p-1 px-2.5"></td>}
-                                        {attendanceVisibleColumnsReport.timeIn && <td className="p-1 px-2.5"></td>}
-                                        {attendanceVisibleColumnsReport.timeOut && <td className="p-1 px-2.5"></td>}
-                                        {attendanceVisibleColumnsReport.mode && <td className="p-1 px-2.5"></td>}
-                                        {attendanceVisibleColumnsReport.status && <td className="p-1 px-2.5 bg-slate-100"><input type="text" value={attColSearchStatus} onChange={e => setAttColSearchStatus(e.target.value)} placeholder="Status..." className="w-full p-1 text-[10px] bg-white border border-gray-300 rounded outline-none" /></td>}
-                                      </tr>
-                                    )}
-                                  </thead>
-                                  <tbody className="divide-y divide-gray-300 text-slate-700 text-xs font-sans">
-                                    {paginatedLogs.map(row => {
-                                      const branchLabel = row.branchId === 'mamar' ? (lang === 'ar' ? 'الممر' : 'Al-Mamar') : row.branchId === 'theater' ? (lang === 'ar' ? 'المسرح الروماني' : 'Roman Theater') : (lang === 'ar' ? 'سعد زغلول' : 'Saad Zaghloul');
-                                      const logNum = parseInt(row.log.id.replace(/\D/g, '')) || 1;
-                                      const simMonth = logNum % 3 === 0 ? '05' : logNum % 3 === 1 ? '06' : '07';
-                                      const simDay = (10 + (logNum * 3) % 18).toString().padStart(2, '0');
-                                      const logDate = `2026-${simMonth}-${simDay}`;
-
-                                      return (
-                                        <tr key={row.log.id} className="hover:bg-slate-50/40 transition">
-                                          {attendanceVisibleColumnsReport.empId && <td className="py-2.5 px-4 text-center font-mono font-bold text-slate-500 bg-slate-50/30">{row.log.empId}</td>}
-                                          {attendanceVisibleColumnsReport.name && (
-                                            <td className="py-2.5 px-4 font-extrabold text-slate-800">
-                                              <div>{row.emp ? (lang === 'ar' ? (row.emp.nameAr || row.emp.name) : row.emp.name) : 'Biometric ID'}</div>
-                                              <div className="text-[10px] text-orange-500 mt-0.5 font-sans font-semibold">{branchLabel}</div>
-                                            </td>
-                                          )}
-                                          {attendanceVisibleColumnsReport.date && <td className="py-2.5 px-4 font-mono text-slate-500">{logDate}</td>}
-                                          {attendanceVisibleColumnsReport.timeIn && <td className="py-2.5 px-4 text-center font-mono font-bold text-blue-600">{row.log.timeIn1 || '--'}</td>}
-                                          {attendanceVisibleColumnsReport.timeOut && <td className="py-2.5 px-4 text-center font-mono text-slate-500">{row.log.timeOut1 || '--'}</td>}
-                                          {attendanceVisibleColumnsReport.mode && <td className="py-2.5 px-4 font-semibold text-slate-600">{row.log.mode}</td>}
-                                          {attendanceVisibleColumnsReport.status && (
-                                            <td className="py-2.5 px-4 text-center bg-orange-50/10">
-                                              <span className={cn("inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black", row.log.status === 'On-Time' ? 'bg-emerald-100 text-emerald-800' : 'bg-[#e0f2fe] text-blue-800')}>
-                                                {row.log.status || 'Active'}
-                                              </span>
-                                            </td>
-                                          )}
-                                        </tr>
-                                      );
-                                    })}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </div>
-
-                            {/* Mobile View Cards */}
-                            <div className="block md:hidden space-y-4">
-                              {paginatedLogs.map(row => {
-                                const branchLabel = row.branchId === 'mamar' ? (lang === 'ar' ? 'الممر' : 'Al-Mamar') : row.branchId === 'theater' ? (lang === 'ar' ? 'المسرح الروماني' : 'Roman Theater') : (lang === 'ar' ? 'سعد زغلول' : 'Saad Zaghloul');
-                                const logNum = parseInt(row.log.id.replace(/\D/g, '')) || 1;
-                                const simMonth = logNum % 3 === 0 ? '05' : logNum % 3 === 1 ? '06' : '07';
-                                const simDay = (10 + (logNum * 3) % 18).toString().padStart(2, '0');
-                                const logDate = `2026-${simMonth}-${simDay}`;
-
-                                return (
-                                  <div key={row.log.id} className="bg-white border border-gray-300 rounded-2xl p-4 shadow-xs space-y-3 text-right rtl:text-right">
-                                    <div className="flex justify-between items-center border-b border-gray-300 pb-2 flex-row rtl:flex-row-reverse">
-                                      <div className="text-left rtl:text-right">
-                                        <h4 className="font-extrabold text-[#0a1945] text-sm">{row.emp ? (lang === 'ar' ? (row.emp.nameAr || row.emp.name) : row.emp.name) : 'Biometric ID'}</h4>
-                                        <p className="text-[10px] text-orange-500 font-semibold">{branchLabel}</p>
-                                      </div>
-                                      <span className="text-xs font-black text-slate-400 font-mono bg-slate-100 px-2 py-0.5 rounded-md">{row.log.empId}</span>
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-2 text-xs text-right rtl:text-right">
-                                      <div>
-                                        <span className="text-slate-400 block text-[9px]">{lang === 'ar' ? 'التاريخ' : 'Date'}</span>
-                                        <span className="font-bold text-slate-700 font-mono">{logDate}</span>
-                                      </div>
-                                      <div>
-                                        <span className="text-slate-400 block text-[9px]">{lang === 'ar' ? 'وسيلة الدوّام' : 'Device Mode'}</span>
-                                        <span className="font-bold text-slate-700">{row.log.mode}</span>
-                                      </div>
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-gray-300 text-right rtl:text-right">
-                                      <div>
-                                        <span className="text-slate-500 block text-[9px]">{lang === 'ar' ? 'حضور' : 'Clock In'}</span>
-                                        <span className="font-bold text-blue-600 font-mono">{row.log.timeIn1 || '--'}</span>
-                                      </div>
-                                      <div>
-                                        <span className="text-slate-500 block text-[9px]">{lang === 'ar' ? 'انصراف' : 'Clock Out'}</span>
-                                        <span className="font-bold text-slate-600 font-mono">{row.log.timeOut1 || '--'}</span>
-                                      </div>
-                                    </div>
-                                    <div className="flex justify-between items-center pt-2 border-t border-black flex-row rtl:flex-row-reverse">
-                                      <span className="text-xs font-bold text-slate-500">{lang === 'ar' ? 'حالة الانضباط:' : 'Duty Status:'}</span>
-                                      <span className={cn("text-xs font-black px-2.5 py-0.5 rounded-full", row.log.status === 'On-Time' ? 'bg-emerald-100 text-emerald-800' : 'bg-[#e0f2fe] text-blue-800')}>
-                                        {row.log.status || 'Active'}
-                                      </span>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </>
-                        ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {paginatedLogs.map(row => {
-                              const branchLabel = row.branchId === 'mamar' ? (lang === 'ar' ? 'فرع الممر' : 'Al-Mamar') : row.branchId === 'theater' ? (lang === 'ar' ? 'فرع المسرح الروماني' : 'Roman Theater') : (lang === 'ar' ? 'فرع سعد زغلول' : 'Saad Zaghloul');
-                              return (
-                                <div key={row.log.id} className="bg-white border border-gray-300 p-4 rounded-xl flex flex-col justify-between hover:shadow-xs transition">
-                                  <div className="flex justify-between items-start">
-                                    <div>
-                                      <span className="text-[9px] font-mono text-slate-400 font-bold">{row.log.empId}</span>
-                                      <h4 className="text-xs font-black text-[#0a1945] leading-tight mt-0.5">{row.emp ? (lang === 'ar' ? (row.emp.nameAr || row.emp.name) : row.emp.name) : 'Staff Member'}</h4>
-                                      <p className="text-[10px] text-slate-450 mt-0.5 font-bold">{branchLabel}</p>
-                                    </div>
-                                    <span className="px-2 py-0.5 bg-slate-50 border text-[9px] text-slate-500 font-bold rounded">{row.log.status}</span>
-                                  </div>
-                                  <div className="border-t border-black pt-2.5 mt-3 flex items-center justify-between font-mono text-xs text-slate-500">
-                                    <span>{row.log.timeIn1 || '--'}</span>
-                                    <span>{row.log.timeOut1 || '--'}</span>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {/* Dynamic Pagination Controls with orange/navy theme details */}
-                        <div className="mt-6 pt-5 border-t border-black flex flex-col md:flex-row items-center justify-between gap-4 font-sans text-xs text-slate-655">
-                          {/* 1. Showing elements counter range */}
-                          <div className="flex items-center gap-1.5 text-slate-500 font-bold">
-                            {lang === 'ar' ? (
-                              <>
-                                <span>عرض</span>
-                                <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {paginatedLogs.length}
-                                </span>
-                                <span>من أصل</span>
-                                <span className="font-extrabold text-orange-655 font-mono bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {computedLogsAll.length}
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <span>Show</span>
-                                <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {paginatedLogs.length}
-                                </span>
-                                <span>of</span>
-                                <span className="font-extrabold text-orange-655 font-mono bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {computedLogsAll.length}
-                                </span>
-                              </>
-                            )}
-                          </div>
-
-                          {/* 2. Numerical Pagination Items */}
-                          <div className="flex items-center gap-1 shrink-0 select-none" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                            {/* Previous Page arrow */}
-                            <button
-                              type="button"
-                              disabled={activePage === 1}
-                              onClick={() => setAttendanceCurrentPageReport(prev => Math.max(1, prev - 1))}
-                              className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-655 hover:text-orange-500 hover:bg-orange-50/20 transition cursor-pointer h-8 w-8 flex items-center justify-center shadow-xs"
-                              title={lang === 'ar' ? 'الصفحة السابقة' : 'Previous page'}
-                            >
-                              {lang === 'ar' ? <ChevronRight size={13} strokeWidth={2.5} /> : <ChevronLeft size={13} strokeWidth={2.5} />}
-                            </button>
-
-                            {/* Pages links */}
-                            <div className="flex items-center gap-1">
-                              {Array.from({ length: Math.min(totalPages, 3) }, (_, i) => i + 1).map(page => {
-                                const isActive = page === activePage;
-                                return (
-                                  <button
-                                    key={page}
-                                    type="button"
-                                    onClick={() => setAttendanceCurrentPageReport(page)}
-                                    className={cn(
-                                      "h-[36px] min-w-[36px] px-2.5 rounded-lg font-extrabold transition cursor-pointer text-xs flex items-center justify-center border border-gray-300 font-mono bg-white hover:border-orange-400 hover:text-orange-500 shadow-xs",
-                                      isActive
-                                        ? "bg-orange-500 text-white border-orange-500"
-                                        : "bg-white text-slate-700 border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                                    )}
-                                  >
-                                    {page}
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            {/* Next Page arrow */}
-                            <button
-                              type="button"
-                              disabled={activePage === totalPages}
-                              onClick={() => setAttendanceCurrentPageReport(prev => Math.min(totalPages, prev + 1))}
-                              className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-655 hover:text-orange-500 hover:bg-orange-50/20 transition cursor-pointer h-8 w-8 flex items-center justify-center shadow-xs"
-                              title={lang === 'ar' ? 'الصفحة التالية' : 'Next page'}
-                            >
-                              {lang === 'ar' ? <ChevronLeft size={13} strokeWidth={2.5} /> : <ChevronRight size={13} strokeWidth={2.5} />}
-                            </button>
-                          </div>
-
-                          {/* 3. Page Size Dropdown */}
-                          <div className="flex items-center gap-2 text-slate-500 font-bold shrink-0">
-                            <span>{lang === 'ar' ? 'عرض' : 'Show'}</span>
-                            <select
-                              value={attendancePageSizeReport}
-                              onChange={(e) => {
-                                setAttendancePageSizeReport(Number(e.target.value));
-                                setAttendanceCurrentPageReport(1);
-                              }}
-                              className="bg-white border border-gray-300 text-[#0a1945] rounded-xl text-xs font-black shadow-xs outline-none focus:border-orange-400 cursor-pointer h-[27px] w-[37px] pt-0 pb-0 pr-[7px] pl-0 text-center"
-                            >
-                              {[5, 10, 20, 50, 100].map(sz => (
-                                <option key={sz} value={sz} className="font-bold">
-                                  {sz}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                              </>
-                            );
-                          })()}
-                        </div>
-                  );
-                  case 'bonus_deduct': return (
-                          <div className="space-y-6 animate-fadeIn text-left rtl:text-right">
-                  {/* Header Box (simplified) */}
-                  <div className="border-b border-gray-300 pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 text-left rtl:text-right">
-                    <div className="rtl:text-right text-left flex flex-col shrink-0">
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-[12px] leading-[16px] text-center bg-slate-100 text-slate-600 font-bold px-2 py-0.5 rounded-full border border-gray-300 font-mono">
-                          {lang === 'ar' ? `${staff.length} موظف` : `${staff.length} staff`}
-                        </span>
-                      </div>
-                      
-                      {/* Month filter select right below title */}
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 mt-2 w-full max-w-sm">
-                        <span className="text-xs font-bold text-slate-500 shrink-0">{lang === 'ar' ? 'تصفية بالشهر:' : 'Filter by Month:'}</span>
-                        <div className="relative w-full sm:w-44">
-                          <select
-                            value={reportMonthBonusDeduct}
-                            onChange={(e) => setReportMonthBonusDeduct(e.target.value)}
-                            className="w-full text-xs p-2 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-400 font-bold text-[#0a1945] cursor-pointer appearance-none pr-8 pl-8 rtl:pr-8 rtl:pl-8"
-                          >
-                            <option value="all">{lang === 'ar' ? 'كل الأشهر' : 'All Months'}</option>
-                            <option value="2026-05">{lang === 'ar' ? 'مايو - 2026' : 'May - 2026'}</option>
-                            <option value="2026-06">{lang === 'ar' ? 'يونيو - 2026' : 'June - 2026'}</option>
-                            <option value="2026-07">{lang === 'ar' ? 'يوليو - 2026' : 'July - 2026'}</option>
-                            <option value="2026-08">{lang === 'ar' ? 'أغسطس - 2026' : 'August - 2026'}</option>
-                          </select>
-                          <div className="absolute top-1/2 right-3 rtl:left-3 rtl:right-auto -translate-y-1/2 pointer-events-none text-slate-500">
-                            <ChevronDown size={12} />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <button
-                      type="button"
-                      onClick={() => setActiveReport(null)}
-                      className="hidden"
-                    >
-                      {lang === 'ar' ? <ArrowRight size={16} className="shrink-0" /> : <ArrowLeft size={16} className="shrink-0" />}
-                      <span>{lang === 'ar' ? 'الرجوع' : 'Back'}</span>
-                    </button>
-                  </div>
-
-                  {/* Advanced Controls Toolbar */}
-                  <div className="bg-white border-4 border-white rounded-2xl overflow-visible shadow-md relative mb-4">
-                    <div className="p-3.5 bg-slate-50/50 flex flex-col sm:flex-row justify-between items-start sm:items-center rtl:flex-row-reverse gap-3.5 min-h-[48px] h-auto">
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 w-full sm:w-auto flex-1 max-w-md" style={{ direction: 'ltr' }}>
-                        <div className="relative flex-1 flex items-center min-w-0">
-                          <Search size={14} className="absolute left-3 rtl:right-3 rtl:left-auto text-slate-400 pointer-events-none" />
-                          <input
-                            type="text"
-                            value={bonusDeductSearchReport}
-                            onChange={e => setBonusDeductSearchReport(e.target.value)}
-                            placeholder={lang === 'ar' ? 'البحث بالاسم أو كود الموظف...' : 'Search by name or code...'}
-                            style={{ height: '36px' }}
-                            className="w-full text-xs p-2 pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-xl outline-none focus:border-orange-400 transition h-[36px]"
-                          />
-                          {bonusDeductSearchReport && (
-                            <button
-                              onClick={() => setBonusDeductSearchReport('')}
-                              className="absolute right-3 rtl:left-3 rtl:right-auto top-1/2 -translate-y-1/2 p-0.5 text-slate-450 hover:text-orange-500 rounded-lg hover:bg-slate-100 transition cursor-pointer"
-                              title={lang === 'ar' ? 'مسح البحث' : 'Clear search'}
-                            >
-                              <X size={13} />
-                            </button>
-                          )}
-                        </div>
-                        <div className="relative group/filter shrink-0">
-                          <button
-                            onClick={() => setIsBonusDeductColumnFiltersOpenReport(!isBonusDeductColumnFiltersOpenReport)}
-                            style={{ height: '36px' }}
-                            className={cn(
-                              "p-2 px-3 text-xs font-black rounded-lg border transition flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap min-h-[36px]",
-                              isBonusDeductColumnFiltersOpenReport
-                                ? "bg-[#0a1945] text-white border-[#0a1945]"
-                                : "bg-white text-black border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                            )}
-                          >
-                            <Filter size={13} className="text-orange-500" />
-                          </button>
-                          <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/filter:block bg-slate-800 text-white text-[10px] py-1 px-2 rounded shadow-lg whitespace-nowrap z-50 font-bold font-sans pointer-events-none">
-                            {lang === 'ar' ? 'بحث متقدم' : 'Advanced Search'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 w-full justify-between sm:w-auto sm:justify-start flex-wrap" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                        <div className="relative group/settings shrink-0">
-                                                  <button
-                                                    style={{ height: '36px' }} 
-                                                    onClick={() => { setTempBonusDeductVisibleColumnsReport({ ...bonusDeductVisibleColumnsReport }); setBonusDeductColumnSettingsOpenReport(!bonusDeductColumnSettingsOpenReport); }}
-                                                    className="flex items-center justify-center p-2 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-650 transition cursor-pointer select-none min-h-[36px] w-[36px]"
-                                                  >
-                                                    <Settings size={14} className="text-orange-500 animate-spin-hover" />
-                                                  </button>
-                                                  
-                                                  {bonusDeductColumnSettingsOpenReport && (
-                                                    <>
-                                                      <div className="fixed inset-0 z-10" onClick={() => setBonusDeductColumnSettingsOpenReport(false)} />
-                                                      <div className="absolute right-0 rtl:left-0 rtl:right-auto mt-2 w-56 bg-white rounded-2xl border border-gray-300 shadow-2xl p-3.5 text-xs z-50 animate-fadeIn text-left rtl:text-right">
-                                                        <div className="pb-2 border-b border-slate-100 mb-2.5">
-                                                          <h5 className="font-extrabold text-slate-800 text-[12px] text-left rtl:text-right">{lang === 'ar' ? 'اختر الأعمدة' : 'Choose Columns'}</h5>
-                                                        </div>
-                                                        <div className="space-y-2.5 max-h-72 overflow-y-auto">
-                                                          {Object.entries({
-                                                            empId: { en: 'Emp ID', ar: 'كود الموظف' },
-                                                            name: { en: 'Staff Member', ar: 'اسم الموظف' },
-                                                            type: { en: 'Type', ar: 'نوع القيد' },
-                                                            amount: { en: 'Amount', ar: 'المبلغ' },
-                                                            reasonAr: { en: 'Description', ar: 'البيان بالعربية' },
-                                                            reasonEn: { en: 'Description (EN)', ar: 'البيان بالإنجليزية' },
-                                                            date: { en: 'Date', ar: 'التاريخ' }
-                                                          }).map(([key, label]) => (
-                                                            <label key={key} className="flex items-center gap-2 cursor-pointer py-0.5 hover:text-slate-900 text-slate-600 flex-row rtl:flex-row-reverse justify-between">
-                                                              <span className={lang === 'ar' ? 'font-sans' : ''}>{lang === 'ar' ? label.ar : label.en}</span>
-                                                              <input 
-                                                                type="checkbox" 
-                                                                checked={tempBonusDeductVisibleColumnsReport[key]} 
-                                                                onChange={(e) => setTempBonusDeductVisibleColumnsReport(prev => ({ ...prev, [key]: e.target.checked }))}
-                                                                className="rounded border border-slate-300 text-orange-500 focus:ring-orange-500 w-3.5 h-3.5"
-                                                              />
-                                                            </label>
-                                                          ))}
-                                                        </div>
-                                                        <div className="mt-3.5 pt-2 border-t border-slate-100 flex items-center justify-end gap-1.5 font-sans">
-                                                          <button onClick={() => setBonusDeductColumnSettingsOpenReport(false)} className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[10px] font-bold uppercase transition">{lang === 'ar' ? 'إلغاء' : 'Cancel'}</button>
-                                                          <button 
-                                                            onClick={() => { setBonusDeductVisibleColumnsReport({ ...tempBonusDeductVisibleColumnsReport }); setBonusDeductColumnSettingsOpenReport(false); triggerHrToast(lang === 'ar' ? 'تم تطبيق خيارات أعمدة الجزاءات والحوافز بنجاح' : 'Rewards layout applied!'); }}
-                                                            className="px-2.5 py-1 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-[10px] font-bold transition shadow-xs cursor-pointer uppercase"
-                                                          >
-                                                            {lang === 'ar' ? 'تطبيق' : 'Apply'}
-                                                          </button>
-                                                        </div>
-                                                      </div>
-                                                    </>
-                                                  )}
-                                                </div>
-                        <div className="relative shrink-0" style={{ height: '36px', width: '36px' }} title={lang === 'ar' ? 'تحميل / تصدير' : 'Download / Export'}>
-                          <ExportDataButton
-                            lang={lang}
-                            hideText
-                            onToast={triggerHrToast}
-                            onCopy={() => triggerHrToast(lang === 'ar' ? 'تم نسخ التقرير لحافظتك' : 'Report copied to clipboard!')}
-                            onPrint={() => triggerHrToast(lang === 'ar' ? 'فتح شاشة الطباعة لتقرير المكافآت' : 'Opening bonus/deduction print setup!')}
-                            className="w-full h-full block"
-                            buttonClassName="!w-[36px] !h-[36px] !min-h-[36px]"
-                          />
-                        </div>
-                        <div className="relative group/toggle shrink-0">
-                                                  <button
-                                                    style={{ height: '36px' }}
-                                                    onClick={() => setBonusDeductViewModeReport(bonusDeductViewModeReport === 'table' ? 'kanban' : 'table')}
-                                                    className="flex items-center justify-center gap-1.5 p-2 px-3 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-650 transition cursor-pointer select-none min-h-[36px] text-[11px] font-black"
-                                                  >
-                                                    {bonusDeductViewModeReport === 'table' ? (
-                                                      <>
-                                                        <LayoutGrid size={14} className="text-orange-500" />
-                                                        <span className="text-[11px] font-bold font-sans">
-                                                          {lang === 'ar' ? 'بطاقات' : 'Cards'}
-                                                        </span>
-                                                      </>
-                                                    ) : (
-                                                      <>
-                                                        <List size={14} className="text-orange-500" />
-                                                        <span className="text-[11px] font-bold font-sans">
-                                                          {lang === 'ar' ? 'جدول' : 'Table'}
-                                                        </span>
-                                                      </>
-                                                    )}
-                                                  </button>
-                                                </div>
-                        <div className="flex items-center gap-1 bg-white border border-gray-300 rounded-xl px-2.5 shadow-xs select-none h-[36px] w-auto max-w-[220px] font-bold leading-6 text-base shrink-0">
-                          <Calendar size={13} className="text-orange-500 shrink-0" />
-                          <div className="flex items-center gap-0.5 min-w-0 flex-1">
-                            <span className="text-[9px] font-extrabold text-slate-400 uppercase shrink-0">{lang === 'ar' ? 'من' : 'From'}</span>
-                            <input type="date" value={bonusDeductStartDateReport} onChange={e => setBonusDeductStartDateReport(e.target.value)} className="text-[10px] font-sans font-bold text-slate-700 bg-transparent outline-none border-none w-full cursor-pointer focus:text-orange-600 p-0" />
-                          </div>
-                          <div className="w-[1px] h-3.5 bg-slate-200 shrink-0 mx-1" />
-                          <div className="flex items-center gap-0.5 min-w-0 flex-1">
-                            <span className="text-[9px] font-extrabold text-slate-400 uppercase shrink-0">{lang === 'ar' ? 'إلى' : 'To'}</span>
-                            <input type="date" value={bonusDeductEndDateReport} onChange={e => setBonusDeductEndDateReport(e.target.value)} className="text-[10px] font-sans font-bold text-slate-700 bg-transparent outline-none border-none w-full cursor-pointer focus:text-orange-600 p-0" />
-                          </div>
-                          {(bonusDeductStartDateReport || bonusDeductEndDateReport) && (
-                            <button onClick={() => { setBonusDeductStartDateReport(''); setBonusDeductEndDateReport('');  }} className="p-1 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-red-500 transition cursor-pointer shrink-0" title={lang === 'ar' ? 'مسح التاريخ' : 'Clear dates'}>
-                              <X size={11} />
-                            </button>
-                          )}
-                        </div>
-                        <div className="relative shrink-0">
-                                                <button
-                                                  onClick={() => setBonusDeductBranchDropdownOpenReport(!bonusDeductBranchDropdownOpenReport)}
-                                                  className="flex items-center justify-between gap-2 px-3 py-2 max-w-[160px] bg-white border border-gray-300/90 hover:border-slate-300 text-slate-700 rounded-lg shadow-xs transition duration-150 cursor-pointer text-xs font-semibold select-none h-[36px] min-h-[36px]"
-                                                >
-                                                  <div className="flex items-center gap-2 truncate">
-                                                    <Building2 className="w-4 h-4 text-orange-500 hover:scale-110 transition" />
-                                                    <span className={lang === 'ar' ? 'font-sans text-[12px] truncate' : 'truncate'}>
-                                                      {selectedBonusDeductBranchesReport.includes('all')
-                                                        ? (lang === 'ar' ? 'كل الفروع' : 'All Branches')
-                                                        : selectedBonusDeductBranchesReport.length === 1
-                                                        ? (lang === 'ar'
-                                                            ? comBranches.find(b => b.id === selectedBonusDeductBranchesReport[0])?.labelAr
-                                                            : comBranches.find(b => b.id === selectedBonusDeductBranchesReport[0])?.labelEn)
-                                                        : (lang === 'ar'
-                                                            ? `محدّد (${selectedBonusDeductBranchesReport.length}) فروع`
-                                                            : `Selected (${selectedBonusDeductBranchesReport.length}) branches`
-                                                          )
-                                                      }
-                                                    </span>
-                                                  </div>
-                                                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${bonusDeductBranchDropdownOpenReport ? 'rotate-180 text-orange-500' : ''}`} />
-                                                </button>
-                        
-                                                {bonusDeductBranchDropdownOpenReport && (
-                                                  <>
-                                                    <div 
-                                                      className="fixed inset-0 z-10" 
-                                                      onClick={() => setBonusDeductBranchDropdownOpenReport(false)} 
-                                                    />
-                                                    
-                                                    <div className="absolute end-0 mt-2 w-56 bg-white border border-gray-300/90 rounded-2xl shadow-xl z-20 overflow-hidden divide-y divide-slate-100 p-1.5 animate-in fade-in slide-in-from-top-2 duration-150 text-xs text-left rtl:text-right">
-                                                      <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider font-sans">
-                                                        {lang === 'ar' ? 'تصفية حسب الفرع' : 'Filter by Branch'}
-                                                      </div>
-                                                      <div className="space-y-0.5 pt-1.5">
-                                                        {comBranches.map((branch) => {
-                                                          const isSelected = selectedBonusDeductBranchesReport.includes(branch.id);
-                                                          return (
-                                                            <button
-                                                              key={branch.id}
-                                                              onClick={() => {
-                                                                let updated = [...selectedBonusDeductBranchesReport].filter(id => id !== 'all');
-                                                                if (isSelected) updated = updated.filter(id => id !== branch.id);
-                                                                else updated.push(branch.id);
-                                                                if (updated.length === 0) updated = ['all'];
-                                                                setSelectedBonusDeductBranchesReport(updated);
-                                                              }}
-                                                              className={`w-full flex items-center justify-between px-3 py-2 text-xs rounded-lg transition-colors duration-150 cursor-pointer ${
-                                                                isSelected
-                                                                  ? 'bg-slate-50 text-orange-600 font-bold'
-                                                                  : 'text-slate-600 hover:bg-slate-50/60 hover:text-slate-900'
-                                                              } flex-row rtl:flex-row-reverse`}
-                                                            >
-                                                              <span className={lang === 'ar' ? 'font-sans' : ''}>
-                                                                {lang === 'ar' ? branch.labelAr : branch.labelEn}
-                                                              </span>
-                                                              {isSelected ? (
-                                                                <Check className="w-4 h-4 text-orange-500 shrink-0" />
-                                                              ) : (
-                                                                <div className="w-4 h-4 border border-slate-300 rounded-md shrink-0" />
-                                                              )}
-                                                            </button>
-                                                          );
-                                                        })}
-                                                      </div>
-                                                    </div>
-                                                  </>
-                                                )}
-                                              </div>
-                      </div>
-                    </div>
-                  </div>
-
-
-                  {(() => {
-                    const combinedList = [
-                      ...bonusesList.map(b => ({ ...b, txType: 'Bonus', actualAmount: b.amount })),
-                      ...deductionsList.map(d => ({ ...d, txType: 'Deduction', actualAmount: -d.amount }))
-                    ];
-
-                    const mapped = combinedList.map(item => {
-                      const emp = staff.find(s => s.id === item.empId) || staff[0];
-                      const empNum = emp ? (parseInt(emp.id.replace(/\D/g, '')) || 1) : 1;
-                      const branchId = empNum % 3 === 0 ? 'mamar' : empNum % 3 === 1 ? 'theater' : 'zaghloul';
-                      return { item, emp, branchId };
-                    });
-
-                    const filteredData = mapped.filter(row => {
-                      const query = bonusDeductSearchReport.toLowerCase().trim();
-                      if (query) {
-                        const hasMatch = row.item.empId.toLowerCase().includes(query) || 
-                                         (row.emp && row.emp.name.toLowerCase().includes(query)) || 
-                                         (row.emp && row.emp.nameAr && row.emp.nameAr.toLowerCase().includes(query)) ||
-                                         (row.item.reasonEn || '').toLowerCase().includes(query) ||
-                                         (row.item.reasonAr || '').toLowerCase().includes(query);
-                        if (!hasMatch) return false;
-                      }
-
-                      const idNum = parseInt(row.item.id.replace(/\D/g, '')) || 1;
-                      const simMonth = idNum % 3 === 0 ? '05' : idNum % 3 === 1 ? '06' : '07';
-                      const recDate = row.item.date ? row.item.date : `2026-${simMonth}-15`;
-
-                      if (bonusDeductStartDateReport || bonusDeductEndDateReport) {
-                        if (bonusDeductStartDateReport && recDate < bonusDeductStartDateReport) return false;
-                        if (bonusDeductEndDateReport && recDate > bonusDeductEndDateReport) return false;
-                      }
-
-                      if (reportMonthBonusDeduct !== 'all') {
-                        if (!recDate.startsWith(reportMonthBonusDeduct)) return false;
-                      }
-
-                      if (!selectedBonusDeductBranchesReport.includes('all') && !selectedBonusDeductBranchesReport.includes(row.branchId)) return false;
-
-                      // Advanced grid-column live search filters
-                      if (bdColSearchEmpId && !row.item.empId.toLowerCase().includes(bdColSearchEmpId.toLowerCase().trim())) return false;
-                      if (bdColSearchName) {
-                        const q = bdColSearchName.toLowerCase().trim();
-                        const match = row.emp && (row.emp.name.toLowerCase().includes(q) || (row.emp.nameAr || '').toLowerCase().includes(q));
-                        if (!match) return false;
-                      }
-                      return true;
-                    });
-
-                    // KPIs
-                    const totalBonuses = bonusesList.reduce((acc, b) => acc + b.amount, 0);
-                    const totalDeductions = deductionsList.reduce((acc, d) => acc + d.amount, 0);
-                    const netImpact = totalBonuses - totalDeductions;
-
-                    // Pagination
-                    const pageSize = bonusDeductPageSizeReport;
-                    const totalPages = Math.ceil(filteredData.length / pageSize) || 1;
-                    const activePage = Math.min(bonusDeductCurrentPageReport, totalPages);
-                    const stIdx = (activePage - 1) * pageSize;
-                    const paginatedBonusDeductData = filteredData.slice(stIdx, stIdx + pageSize);
-
-                    return (
-                      <>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full select-none text-left rtl:text-right">
-                          <div className="bg-[#0a1945] rounded-[24px] p-5 text-white shadow-xs flex flex-col justify-between min-h-[120px]">
-                            <div className="flex items-center justify-between">
-                              <span className="text-slate-300 text-xs font-bold uppercase tracking-wider">{lang === 'ar' ? 'إجمالي الحوافز المعتمدة' : 'Total Performance Bonuses'}</span>
-                              <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center text-emerald-400 shrink-0"><Gift size={15} /></div>
-                            </div>
-                            <div className="mt-3">
-                              <span className="text-2xl font-black font-mono tracking-tight text-white block leading-none">{totalBonuses.toLocaleString()} <span className="text-xs">EGP</span></span>
-                              <p className="text-[10px] text-emerald-300 mt-1.5 font-bold">{lang === 'ar' ? 'إضافات تسير بشكل إيجابي' : 'Bonus processing completed'}</p>
-                            </div>
-                          </div>
-
-                          <div className="bg-white rounded-[24px] p-5 border border-gray-300 shadow-xs flex flex-col justify-between min-h-[120px]">
-                            <div className="flex items-center justify-between">
-                              <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">{lang === 'ar' ? 'إجمالي الخصومات والتدابير' : 'Total Applied Deductions'}</span>
-                              <div className="w-8 h-8 rounded-xl bg-rose-50 flex items-center justify-center text-rose-500 shrink-0"><X size={15} /></div>
-                            </div>
-                            <div className="mt-3">
-                              <span className="text-2xl font-black text-rose-600 block leading-none font-mono">{totalDeductions.toLocaleString()} <span className="text-xs text-slate-500">EGP</span></span>
-                              <p className="text-[10px] text-slate-450 mt-1.5 font-bold">{lang === 'ar' ? 'مسجلة بقرارات إدارية' : 'Penalty adjustments registered'}</p>
-                            </div>
-                          </div>
-
-                          <div className="bg-white rounded-[24px] p-5 border border-gray-300 shadow-xs flex flex-col justify-between min-h-[120px]">
-                            <div className="flex items-center justify-between">
-                              <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">{lang === 'ar' ? 'صافي أثر الدفعة الكلي' : 'Net Accruals Balance'}</span>
-                              <div className="w-8 h-8 rounded-xl bg-orange-50 flex items-center justify-center text-orange-500 shrink-0"><DollarSign size={15} /></div>
-                            </div>
-                            <div className="mt-3">
-                              <span className={cn("text-2xl font-black block leading-none font-mono", netImpact >= 0 ? "text-emerald-600" : "text-rose-600")}>{netImpact.toLocaleString()} <span className="text-xs text-slate-500">EGP</span></span>
-                              <p className="text-[10px] text-slate-455 mt-1.5 font-bold">{lang === 'ar' ? 'الأثر المالي المباشر' : 'Net fiscal impact'}</p>
-                            </div>
-                          </div>
-                        </div>
-
-                        {bonusDeductViewModeReport === 'table' ? (
-                          <>
-                            {/* Desktop View Table */}
-                            <div className="hidden md:block bg-white border border-gray-300 rounded-2xl shadow-xs overflow-hidden w-full">
-                              <div className="overflow-x-auto w-full">
-                                <table className="w-full text-left rtl:text-right border-collapse">
-                                  <thead className="bg-[#f97316] text-[11px] text-white font-bold uppercase tracking-wider h-10 border-b border-orange-600">
-                                    <tr>
-                                      {bonusDeductVisibleColumnsReport.empId && <th className="py-2.5 px-4 text-center text-white">{lang === 'ar' ? 'كود الموظف' : 'Emp ID'}</th>}
-                                      {bonusDeductVisibleColumnsReport.name && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'اسم الموظف' : 'Staff Member'}</th>}
-                                      {bonusDeductVisibleColumnsReport.type && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'النوع' : 'Type'}</th>}
-                                      {bonusDeductVisibleColumnsReport.amount && <th className="py-2.5 px-4 text-right text-white">{lang === 'ar' ? 'القيمة' : 'Amount'}</th>}
-                                      {bonusDeductVisibleColumnsReport.reasonAr && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'البيان' : 'Notes'}</th>}
-                                      {bonusDeductVisibleColumnsReport.date && <th className="py-2.5 px-4 text-white bg-[#ea580c]">{lang === 'ar' ? 'التاريخ' : 'Date'}</th>}
-                                    </tr>
-                                    {isBonusDeductColumnFiltersOpenReport && (
-                                      <tr className="bg-slate-50 border-t border-black h-9 font-sans">
-                                        {bonusDeductVisibleColumnsReport.empId && <td className="p-1 px-2.5"><input type="text" value={bdColSearchEmpId} onChange={e => setBdColSearchEmpId(e.target.value)} placeholder="ID..." className="w-full p-1 text-[10px] bg-white border border-gray-300 rounded outline-none" /></td>}
-                                        {bonusDeductVisibleColumnsReport.name && <td className="p-1 px-2.5"><input type="text" value={bdColSearchName} onChange={e => setBdColSearchName(e.target.value)} placeholder="Search..." className="w-full p-1 text-[10px] bg-white border border-gray-300 rounded outline-none" /></td>}
-                                        {bonusDeductVisibleColumnsReport.type && <td></td>}
-                                        {bonusDeductVisibleColumnsReport.amount && <td></td>}
-                                        {bonusDeductVisibleColumnsReport.reasonAr && <td></td>}
-                                        {bonusDeductVisibleColumnsReport.date && <td className="bg-slate-100"></td>}
-                                      </tr>
-                                    )}
-                                  </thead>
-                                  <tbody className="divide-y divide-gray-300 text-slate-700 text-xs font-sans">
-                                    {paginatedBonusDeductData.map(row => {
-                                      const branchLabel = row.branchId === 'mamar' ? (lang === 'ar' ? 'الممر' : 'Al-Mamar') : row.branchId === 'theater' ? (lang === 'ar' ? 'المسرح الروماني' : 'Roman Theater') : (lang === 'ar' ? 'سعد زغلول' : 'Saad Zaghloul');
-                                      const idNum = parseInt(row.item.id.replace(/\D/g, '')) || 1;
-                                      const simMonth = idNum % 3 === 0 ? '05' : idNum % 3 === 1 ? '06' : '07';
-                                      const recDate = row.item.date ? row.item.date : `2026-${simMonth}-15`;
-
-                                      return (
-                                        <tr key={row.item.id} className="hover:bg-slate-50/40 transition">
-                                          {bonusDeductVisibleColumnsReport.empId && <td className="py-2.5 px-4 text-center font-mono font-bold text-slate-500 bg-slate-50/30">{row.item.empId}</td>}
-                                          {bonusDeductVisibleColumnsReport.name && (
-                                            <td className="py-2.5 px-4 font-extrabold text-slate-800">
-                                              <div>{row.emp ? (lang === 'ar' ? (row.emp.nameAr || row.emp.name) : row.emp.name) : 'Biometric ID'}</div>
-                                              <div className="text-[10px] text-orange-500 mt-0.5 font-sans font-semibold">{branchLabel}</div>
-                                            </td>
-                                          )}
-                                          {bonusDeductVisibleColumnsReport.type && (
-                                            <td className="py-2.5 px-4">
-                                              <span className={cn("inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black", row.item.txType === 'Bonus' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}>
-                                                {row.item.txType === 'Bonus' ? (lang === 'ar' ? 'مكافأة' : 'Bonus') : (lang === 'ar' ? 'خصم مالي' : 'Deductive')}
-                                              </span>
-                                            </td>
-                                          )}
-                                          {bonusDeductVisibleColumnsReport.amount && (
-                                            <td className={cn("py-2.5 px-4 text-right font-mono font-extrabold", row.item.txType === 'Bonus' ? 'text-emerald-600' : 'text-rose-600')}>
-                                              {row.item.txType === 'Bonus' ? '+' : ''}{row.item.actualAmount.toLocaleString()} EGP
-                                            </td>
-                                          )}
-                                          {bonusDeductVisibleColumnsReport.reasonAr && <td className="py-2.5 px-4 text-slate-600 font-semibold">{lang === 'ar' ? row.item.reasonAr : row.item.reasonEn}</td>}
-                                          {bonusDeductVisibleColumnsReport.date && <td className="py-2.5 px-4 font-mono text-slate-500 bg-orange-50/10">{recDate}</td>}
-                                        </tr>
-                                      );
-                                    })}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </div>
-
-                            {/* Mobile View Cards */}
-                            <div className="block md:hidden space-y-4">
-                              {paginatedBonusDeductData.map(row => {
-                                const branchLabel = row.branchId === 'mamar' ? (lang === 'ar' ? 'الممر' : 'Al-Mamar') : row.branchId === 'theater' ? (lang === 'ar' ? 'المسرح الروماني' : 'Roman Theater') : (lang === 'ar' ? 'سعد زغلول' : 'Saad Zaghloul');
-                                const idNum = parseInt(row.item.id.replace(/\D/g, '')) || 1;
-                                const simMonth = idNum % 3 === 0 ? '05' : idNum % 3 === 1 ? '06' : '07';
-                                const recDate = row.item.date ? row.item.date : `2026-${simMonth}-15`;
-
-                                return (
-                                  <div key={row.item.id} className="bg-white border border-gray-300 rounded-2xl p-4 shadow-xs space-y-3 text-right rtl:text-right">
-                                    <div className="flex justify-between items-center border-b border-gray-300 pb-2 flex-row rtl:flex-row-reverse">
-                                      <div className="text-left rtl:text-right">
-                                        <h4 className="font-extrabold text-[#0a1945] text-sm">{row.emp ? (lang === 'ar' ? (row.emp.nameAr || row.emp.name) : row.emp.name) : 'Staff Member'}</h4>
-                                        <p className="text-[10px] text-orange-500 font-semibold">{branchLabel}</p>
-                                      </div>
-                                      <span className="text-xs font-black text-slate-400 font-mono bg-slate-100 px-2 py-0.5 rounded-md">{row.item.empId}</span>
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-2 text-xs text-right rtl:text-right">
-                                      <div>
-                                        <span className="text-slate-400 block text-[9px]">{lang === 'ar' ? 'النوع' : 'Type'}</span>
-                                        <span className={cn("inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black mt-0.5", row.item.txType === 'Bonus' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}>
-                                          {row.item.txType === 'Bonus' ? (lang === 'ar' ? 'مكافأة' : 'Bonus') : (lang === 'ar' ? 'خصم' : 'Deductive')}
-                                        </span>
-                                      </div>
-                                      <div>
-                                        <span className="text-slate-400 block text-[9px]">{lang === 'ar' ? 'التاريخ' : 'Date'}</span>
-                                        <span className="font-bold text-slate-700 font-mono">{recDate}</span>
-                                      </div>
-                                    </div>
-                                    <div className="text-xs bg-slate-50 p-2.5 rounded-xl border border-gray-300 text-right rtl:text-right">
-                                      <span className="text-slate-500 block text-[9px]">{lang === 'ar' ? 'البيان' : 'Notes'}</span>
-                                      <span className="font-semibold text-slate-700">{lang === 'ar' ? row.item.reasonAr : row.item.reasonEn}</span>
-                                    </div>
-                                    <div className="flex justify-between items-center pt-2 border-t border-black flex-row rtl:flex-row-reverse">
-                                      <span className="text-xs font-bold text-slate-500">{lang === 'ar' ? 'القيمة:' : 'Amount:'}</span>
-                                      <span className={cn("text-sm font-black font-mono", row.item.txType === 'Bonus' ? 'text-emerald-600' : 'text-rose-600')}>
-                                        {row.item.txType === 'Bonus' ? '+' : ''}{row.item.actualAmount.toLocaleString()} EGP
-                                      </span>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </>
-                        ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {paginatedBonusDeductData.map(row => {
-                              const branchLabel = row.branchId === 'mamar' ? (lang === 'ar' ? 'فرع الممر' : 'Al-Mamar') : row.branchId === 'theater' ? (lang === 'ar' ? 'فرع المسرح الروماني' : 'Roman Theater') : (lang === 'ar' ? 'فرع سعد زغلول' : 'Saad Zaghloul');
-                              return (
-                                <div key={row.item.id} className="bg-white border border-gray-300 p-4 rounded-xl flex flex-col justify-between hover:shadow-xs transition">
-                                  <div className="flex justify-between items-start">
-                                    <div>
-                                      <span className="text-[9px] font-mono text-slate-400 font-bold">{row.item.empId}</span>
-                                      <h4 className="text-xs font-black text-[#0a1945] leading-tight mt-0.5">{row.emp ? (lang === 'ar' ? (row.emp.nameAr || row.emp.name) : row.emp.name) : 'Staff Member'}</h4>
-                                      <p className="text-[10px] text-slate-455 mt-0.5 font-bold">{branchLabel}</p>
-                                    </div>
-                                    <span className={cn("px-2 py-0.5 border text-[9px] font-bold rounded", row.item.txType === 'Bonus' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700')}>{row.item.txType}</span>
-                                  </div>
-                                  <div className="border-t border-black pt-2.5 mt-3 flex items-center justify-between font-mono text-xs font-extrabold text-slate-550">
-                                    <span className="max-w-[120px] truncate">{lang === 'ar' ? row.item.reasonAr : row.item.reasonEn}</span>
-                                    <span className={row.item.txType === 'Bonus' ? 'text-emerald-600' : 'text-rose-600'}>{row.item.actualAmount.toLocaleString()} EGP</span>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {/* Dynamic Pagination Controls with orange/navy theme details */}
-                        <div className="mt-6 pt-5 border-t border-black flex flex-col md:flex-row items-center justify-between gap-4 font-sans text-xs text-slate-655">
-                          {/* 1. Showing elements counter range */}
-                          <div className="flex items-center gap-1.5 text-slate-500 font-bold">
-                            {lang === 'ar' ? (
-                              <>
-                                <span>عرض</span>
-                                <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {paginatedBonusDeductData.length}
-                                </span>
-                                <span>من أصل</span>
-                                <span className="font-extrabold text-orange-655 font-mono bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {filteredData.length}
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <span>Show</span>
-                                <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {paginatedBonusDeductData.length}
-                                </span>
-                                <span>of</span>
-                                <span className="font-extrabold text-orange-655 font-mono bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                  {filteredData.length}
-                                </span>
-                              </>
-                            )}
-                          </div>
-
-                          {/* 2. Numerical Pagination Items */}
-                          <div className="flex items-center gap-1 shrink-0 select-none" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                            {/* Previous Page arrow */}
-                            <button
-                              type="button"
-                              disabled={activePage === 1}
-                              onClick={() => setBonusDeductCurrentPageReport(prev => Math.max(1, prev - 1))}
-                              className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-655 hover:text-orange-500 hover:bg-orange-50/20 transition cursor-pointer h-8 w-8 flex items-center justify-center shadow-xs"
-                              title={lang === 'ar' ? 'الصفحة السابقة' : 'Previous page'}
-                            >
-                              {lang === 'ar' ? <ChevronRight size={13} strokeWidth={2.5} /> : <ChevronLeft size={13} strokeWidth={2.5} />}
-                            </button>
-
-                            {/* Pages links */}
-                            <div className="flex items-center gap-1">
-                              {Array.from({ length: Math.min(totalPages, 3) }, (_, i) => i + 1).map(page => {
-                                const isActive = page === activePage;
-                                return (
-                                  <button
-                                    key={page}
-                                    type="button"
-                                    onClick={() => setBonusDeductCurrentPageReport(page)}
-                                    className={cn(
-                                      "h-[36px] min-w-[36px] px-2.5 rounded-lg font-extrabold transition cursor-pointer text-xs flex items-center justify-center border border-gray-300 font-mono bg-white hover:border-orange-400 hover:text-orange-500 shadow-xs",
-                                      isActive
-                                        ? "bg-orange-500 text-white border-orange-500"
-                                        : "bg-white text-slate-700 border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                                    )}
-                                  >
-                                    {page}
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            {/* Next Page arrow */}
-                            <button
-                              type="button"
-                              disabled={activePage === totalPages}
-                              onClick={() => setBonusDeductCurrentPageReport(prev => Math.min(totalPages, prev + 1))}
-                              className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-655 hover:text-orange-500 hover:bg-orange-50/20 transition cursor-pointer h-8 w-8 flex items-center justify-center shadow-xs"
-                              title={lang === 'ar' ? 'الصفحة التالية' : 'Next page'}
-                            >
-                              {lang === 'ar' ? <ChevronLeft size={13} strokeWidth={2.5} /> : <ChevronRight size={13} strokeWidth={2.5} />}
-                            </button>
-                          </div>
-
-                          {/* 3. Page Size Dropdown */}
-                          <div className="flex items-center gap-2 text-slate-500 font-bold shrink-0">
-                            <span>{lang === 'ar' ? 'عرض' : 'Show'}</span>
-                            <select
-                              value={bonusDeductPageSizeReport}
-                              onChange={(e) => {
-                                setBonusDeductPageSizeReport(Number(e.target.value));
-                                setBonusDeductCurrentPageReport(1);
-                              }}
-                              className="bg-white border border-gray-300 text-[#0a1945] rounded-xl text-xs font-black shadow-xs outline-none focus:border-orange-400 cursor-pointer h-[27px] w-[37px] pt-0 pb-0 pr-[7px] pl-0 text-center"
-                            >
-                              {[5, 10, 20, 50, 100].map(sz => (
-                                <option key={sz} value={sz} className="font-bold">
-                                  {sz}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                              </>
-                            );
-                          })()}
-                        </div>
-                  );
-                  case 'disbursals': return (
-                          <div className="space-y-6 animate-fadeIn text-left rtl:text-right">
-                  {/* Header Box (simplified) */}
-                  <div className="border-b border-gray-300 pb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 text-left rtl:text-right">
-                    <div className="rtl:text-right text-left flex flex-col shrink-0">
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-[12px] leading-[16px] text-center bg-slate-100 text-slate-600 font-bold px-2 py-0.5 rounded-full border border-gray-300 font-mono">
-                          {lang === 'ar' ? `${disbursalsList.length} إذن صرف` : `${disbursalsList.length} orders`}
-                        </span>
-                      </div>
-                      
-                      {/* Month filter select right below title */}
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 mt-2 w-full max-w-sm">
-                        <span className="text-xs font-bold text-slate-500 shrink-0">{lang === 'ar' ? 'تصفية بالشهر:' : 'Filter by Month:'}</span>
-                        <div className="relative w-full sm:w-44">
-                          <select
-                            value={reportMonthDisbursals}
-                            onChange={(e) => {
-                              setReportMonthDisbursals(e.target.value);
-                              setDisbursalsCurrentPageReport(1);
-                            }}
-                            className="w-full text-xs p-2 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-400 font-bold text-[#0a1945] cursor-pointer appearance-none pr-8 pl-8 rtl:pr-8 rtl:pl-8 font-sans"
-                          >
-                            <option value="all">{lang === 'ar' ? 'كل الأشهر' : 'All Months'}</option>
-                            <option value="2026-05">{lang === 'ar' ? 'مايو - 2026' : 'May - 2026'}</option>
-                            <option value="2026-06">{lang === 'ar' ? 'يونيو - 2026' : 'June - 2026'}</option>
-                            <option value="2026-07">{lang === 'ar' ? 'يوليو - 2026' : 'July - 2026'}</option>
-                            <option value="2026-08">{lang === 'ar' ? 'أغسطس - 2026' : 'August - 2026'}</option>
-                          </select>
-                          <div className="absolute top-1/2 right-3 rtl:left-3 rtl:right-auto -translate-y-1/2 pointer-events-none text-slate-500">
-                            <ChevronDown size={12} />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    
-                    <button
-                      type="button"
-                      onClick={() => setActiveReport(null)}
-                      className="hidden"
-                    >
-                      {lang === 'ar' ? <ArrowRight size={16} className="shrink-0" /> : <ArrowLeft size={16} className="shrink-0" />}
-                      <span>{lang === 'ar' ? 'الرجوع' : 'Back'}</span>
-                    </button>
-                  </div>
-
-                  {/* Advanced Controls Toolbar */}
-                  <div className="bg-white border-4 border-white rounded-2xl overflow-visible shadow-md relative mb-4">
-                    <div className="p-3.5 bg-slate-50/50 flex flex-col sm:flex-row justify-between items-start sm:items-center rtl:flex-row-reverse gap-3.5 min-h-[48px] h-auto">
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 w-full sm:w-auto flex-1 max-w-md" style={{ direction: 'ltr' }}>
-                        <div className="relative flex-1 flex items-center min-w-0">
-                          <Search size={14} className="absolute left-3 rtl:right-3 rtl:left-auto text-slate-400 pointer-events-none" />
-                          <input
-                            type="text"
-                            value={disbursalsSearchReport}
-                            onChange={e => { setDisbursalsSearchReport(e.target.value); setDisbursalsCurrentPageReport(1); }}
-                            placeholder={lang === 'ar' ? 'البحث بالاسم أو كود الموظف...' : 'Search by name or code...'}
-                            style={{ height: '36px' }}
-                            className="w-full text-xs p-2 pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-xl outline-none focus:border-orange-400 transition h-[36px]"
-                          />
-                          {disbursalsSearchReport && (
-                            <button
-                              onClick={() => { setDisbursalsSearchReport(''); setDisbursalsCurrentPageReport(1); }}
-                              className="absolute right-3 rtl:left-3 rtl:right-auto top-1/2 -translate-y-1/2 p-0.5 text-slate-450 hover:text-orange-500 rounded-lg hover:bg-slate-100 transition cursor-pointer"
-                              title={lang === 'ar' ? 'مسح البحث' : 'Clear search'}
-                            >
-                              <X size={13} />
-                            </button>
-                          )}
-                        </div>
-                        <div className="relative group/filter shrink-0">
-                          <button
-                            onClick={() => setIsDisbursalsColumnFiltersOpenReport(!isDisbursalsColumnFiltersOpenReport)}
-                            style={{ height: '36px' }}
-                            className={cn(
-                              "p-2 px-3 text-xs font-black rounded-lg border transition flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap min-h-[36px]",
-                              isDisbursalsColumnFiltersOpenReport
-                                ? "bg-[#0a1945] text-white border-[#0a1945]"
-                                : "bg-white text-black border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                            )}
-                          >
-                            <Filter size={13} className="text-orange-500" />
-                          </button>
-                          <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/filter:block bg-slate-800 text-white text-[10px] py-1 px-2 rounded shadow-lg whitespace-nowrap z-50 font-bold font-sans pointer-events-none">
-                            {lang === 'ar' ? 'بحث متقدم' : 'Advanced Search'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 w-full justify-between sm:w-auto sm:justify-start flex-wrap" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                        <div className="relative group/settings shrink-0">
-                                                  <button
-                                                    style={{ height: '36px' }} 
-                                                    onClick={() => { setTempDisbursalsVisibleColumnsReport({ ...disbursalsVisibleColumnsReport }); setDisbursalsColumnSettingsOpenReport(!disbursalsColumnSettingsOpenReport); }}
-                                                    className="flex items-center justify-center p-2 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-650 transition cursor-pointer select-none min-h-[36px] w-[36px]"
-                                                  >
-                                                    <Settings size={14} className="text-orange-500 animate-spin-hover" />
-                                                  </button>
-                                                  
-                                                  {disbursalsColumnSettingsOpenReport && (
-                                                    <>
-                                                      <div className="fixed inset-0 z-10" onClick={() => setDisbursalsColumnSettingsOpenReport(false)} />
-                                                      <div className="absolute right-0 rtl:left-0 rtl:right-auto mt-2 w-56 bg-white rounded-2xl border border-gray-300 shadow-2xl p-3.5 text-xs z-50 animate-fadeIn text-left rtl:text-right">
-                                                        <div className="pb-2 border-b border-slate-100 mb-2.5">
-                                                          <h5 className="font-extrabold text-slate-800 text-[12px] text-left rtl:text-right font-sans">{lang === 'ar' ? 'اختر الأعمدة' : 'Choose Columns'}</h5>
-                                                        </div>
-                                                        <div className="space-y-2.5 max-h-72 overflow-y-auto font-sans">
-                                                          {Object.entries({
-                                                            id: { en: 'Order ID', ar: 'رقم الإذن' },
-                                                            empId: { en: 'Emp ID', ar: 'كود الموظف' },
-                                                            name: { en: 'Staff Member', ar: 'اسم الموظف' },
-                                                            type: { en: 'Type', ar: 'نوع الصرف' },
-                                                            safeName: { en: 'Safe', ar: 'الخزينة' },
-                                                            amount: { en: 'Amount', ar: 'المبلغ' },
-                                                            date: { en: 'Date', ar: 'التاريخ' },
-                                                            salaryMonth: { en: 'Salary Month', ar: 'شهر الراتب' }
-                                                          }).map(([key, label]) => (
-                                                            <label key={key} className="flex items-center gap-2 cursor-pointer py-0.5 hover:text-slate-900 text-slate-600 flex-row rtl:flex-row-reverse justify-between">
-                                                              <span className={lang === 'ar' ? 'font-sans' : ''}>{lang === 'ar' ? label.ar : label.en}</span>
-                                                              <input 
-                                                                type="checkbox" 
-                                                                checked={tempDisbursalsVisibleColumnsReport[key]} 
-                                                                onChange={(e) => setTempDisbursalsVisibleColumnsReport(prev => ({ ...prev, [key]: e.target.checked }))}
-                                                                className="rounded border border-slate-300 text-[#0a1945] focus:ring-[#0a1945] w-3.5 h-3.5"
-                                                              />
-                                                            </label>
-                                                          ))}
-                                                        </div>
-                                                        <div className="mt-3.5 pt-2 border-t border-slate-100 flex items-center justify-end gap-1.5 font-sans">
-                                                          <button onClick={() => setDisbursalsColumnSettingsOpenReport(false)} className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[10px] font-bold uppercase transition">{lang === 'ar' ? 'إلغاء' : 'Cancel'}</button>
-                                                          <button 
-                                                            onClick={() => { setDisbursalsVisibleColumnsReport({ ...tempDisbursalsVisibleColumnsReport }); setDisbursalsColumnSettingsOpenReport(false); triggerHrToast(lang === 'ar' ? 'تم تطبيق خيارات الأعمدة بنجاح' : 'Columns layout applied!'); }}
-                                                            className="px-2.5 py-1 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-[10px] font-bold transition shadow-xs cursor-pointer uppercase"
-                                                          >
-                                                            {lang === 'ar' ? 'تطبيق' : 'Apply'}
-                                                          </button>
-                                                        </div>
-                                                      </div>
-                                                    </>
-                                                  )}
-                                                </div>
-                        <div className="relative shrink-0" style={{ height: '36px', width: '36px' }} title={lang === 'ar' ? 'تحميل / تصدير' : 'Download / Export'}>
-                          <ExportDataButton
-                            lang={lang}
-                            hideText
-                            onToast={triggerHrToast}
-                            onCopy={() => triggerHrToast(lang === 'ar' ? 'تم نسخ التقرير لحافظتك' : 'Report copied to clipboard!')}
-                            onPrint={() => triggerHrToast(lang === 'ar' ? 'فتح شاشة الطباعة لتقرير صرف الرواتب' : 'Opening salary disbursals print setup!')}
-                            className="w-full h-full block"
-                            buttonClassName="!w-[36px] !h-[36px] !min-h-[36px]"
-                          />
-                        </div>
-                        <div className="relative group/toggle shrink-0">
-                                                  <button
-                                                    style={{ height: '36px' }}
-                                                    onClick={() => setDisbursalsViewModeReport(disbursalsViewModeReport === 'table' ? 'kanban' : 'table')}
-                                                    className="flex items-center justify-center gap-1.5 p-2 px-3 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-650 transition cursor-pointer select-none min-h-[36px] text-[11px] font-black"
-                                                  >
-                                                    {disbursalsViewModeReport === 'table' ? (
-                                                      <>
-                                                        <LayoutGrid size={14} className="text-orange-500" />
-                                                        <span className="text-[11px] font-bold font-sans">
-                                                          {lang === 'ar' ? 'بطاقات' : 'Cards'}
-                                                        </span>
-                                                      </>
-                                                    ) : (
-                                                      <>
-                                                        <List size={14} className="text-orange-500" />
-                                                        <span className="text-[11px] font-bold font-sans">
-                                                          {lang === 'ar' ? 'جدول' : 'Table'}
-                                                        </span>
-                                                      </>
-                                                    )}
-                                                  </button>
-                                                </div>
-                        <div className="flex items-center gap-1 bg-white border border-gray-300 rounded-xl px-2.5 shadow-xs select-none h-[36px] w-auto max-w-[220px] font-bold leading-6 text-base shrink-0">
-                          <Calendar size={13} className="text-orange-500 shrink-0" />
-                          <div className="flex items-center gap-0.5 min-w-0 flex-1">
-                            <span className="text-[9px] font-extrabold text-slate-400 uppercase shrink-0">{lang === 'ar' ? 'من' : 'From'}</span>
-                            <input type="date" value={disbursalsStartDateReport} onChange={e => { setDisbursalsStartDateReport(e.target.value); setDisbursalsCurrentPageReport(1); }} className="text-[10px] font-sans font-bold text-slate-700 bg-transparent outline-none border-none w-full cursor-pointer focus:text-orange-600 p-0" />
-                          </div>
-                          <div className="w-[1px] h-3.5 bg-slate-200 shrink-0 mx-1" />
-                          <div className="flex items-center gap-0.5 min-w-0 flex-1">
-                            <span className="text-[9px] font-extrabold text-slate-400 uppercase shrink-0">{lang === 'ar' ? 'إلى' : 'To'}</span>
-                            <input type="date" value={disbursalsEndDateReport} onChange={e => { setDisbursalsEndDateReport(e.target.value); setDisbursalsCurrentPageReport(1); }} className="text-[10px] font-sans font-bold text-slate-700 bg-transparent outline-none border-none w-full cursor-pointer focus:text-orange-600 p-0" />
-                          </div>
-                          {(disbursalsStartDateReport || disbursalsEndDateReport) && (
-                            <button onClick={() => { setDisbursalsStartDateReport(''); setDisbursalsEndDateReport(''); setDisbursalsCurrentPageReport(1); }} className="p-1 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-red-500 transition cursor-pointer shrink-0" title={lang === 'ar' ? 'مسح التاريخ' : 'Clear dates'}>
-                              <X size={11} />
-                            </button>
-                          )}
-                        </div>
-                        <div className="relative shrink-0">
-                                                <button
-                                                  onClick={() => setDisbursalsBranchDropdownOpenReport(!disbursalsBranchDropdownOpenReport)}
-                                                  className="flex items-center justify-between gap-2 px-3 py-2 max-w-[160px] bg-white border border-gray-300/90 hover:border-slate-300 text-slate-700 rounded-lg shadow-xs transition duration-150 cursor-pointer text-xs font-semibold select-none h-[36px] min-h-[36px]"
-                                                >
-                                                  <div className="flex items-center gap-2 truncate">
-                                                    <Building2 className="w-4 h-4 text-orange-500 hover:scale-110 transition" />
-                                                    <span className={lang === 'ar' ? 'font-sans text-[12px] truncate' : 'truncate'}>
-                                                      {selectedDisbursalsBranchesReport.includes('all')
-                                                        ? (lang === 'ar' ? 'كل الفروع' : 'All Branches')
-                                                        : selectedDisbursalsBranchesReport.length === 1
-                                                        ? (lang === 'ar'
-                                                            ? comBranches.find(b => b.id === selectedDisbursalsBranchesReport[0])?.labelAr
-                                                            : comBranches.find(b => b.id === selectedDisbursalsBranchesReport[0])?.labelEn)
-                                                        : (lang === 'ar'
-                                                            ? `محدّد (${selectedDisbursalsBranchesReport.length}) فروع`
-                                                            : `Selected (${selectedDisbursalsBranchesReport.length}) branches`
-                                                          )
-                                                      }
-                                                    </span>
-                                                  </div>
-                                                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${disbursalsBranchDropdownOpenReport ? 'rotate-180 text-orange-500' : ''}`} />
-                                                </button>
-                        
-                                                {disbursalsBranchDropdownOpenReport && (
-                                                  <>
-                                                    <div 
-                                                      className="fixed inset-0 z-10" 
-                                                      onClick={() => setDisbursalsBranchDropdownOpenReport(false)} 
-                                                    />
-                                                    
-                                                    <div className="absolute end-0 mt-2 w-56 bg-white border border-gray-300/90 rounded-2xl shadow-xl z-25 overflow-hidden divide-y divide-slate-100 p-1.5 animate-in fade-in slide-in-from-top-2 duration-150 text-xs text-left rtl:text-right">
-                                                      <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider font-sans">
-                                                        {lang === 'ar' ? 'تصفية حسب الفرع' : 'Filter by Branch'}
-                                                      </div>
-                                                      <div className="space-y-0.5 pt-1.5 font-sans">
-                                                        {comBranches.map((branch) => {
-                                                          const isSelected = selectedDisbursalsBranchesReport.includes(branch.id);
-                                                          return (
-                                                            <button
-                                                              key={branch.id}
-                                                              onClick={() => {
-                                                                let updated = [...selectedDisbursalsBranchesReport].filter(id => id !== 'all');
-                                                                if (isSelected) updated = updated.filter(id => id !== branch.id);
-                                                                else updated.push(branch.id);
-                                                                if (updated.length === 0) updated = ['all'];
-                                                                setSelectedDisbursalsBranchesReport(updated);
-                                                                setDisbursalsCurrentPageReport(1);
-                                                              }}
-                                                              className={`w-full flex items-center justify-between px-3 py-2 text-xs rounded-lg transition-colors duration-150 cursor-pointer ${
-                                                                isSelected
-                                                                  ? 'bg-slate-50 text-orange-600 font-bold'
-                                                                  : 'text-slate-600 hover:bg-slate-50/60 hover:text-slate-900'
-                                                              } flex-row rtl:flex-row-reverse`}
-                                                            >
-                                                              <span className={lang === 'ar' ? 'font-sans' : ''}>
-                                                                {lang === 'ar' ? branch.labelAr : branch.labelEn}
-                                                              </span>
-                                                              {isSelected ? (
-                                                                <Check className="w-4 h-4 text-orange-500 shrink-0" />
-                                                              ) : (
-                                                                <div className="w-4 h-4 border border-slate-300 rounded-md shrink-0" />
-                                                              )}
-                                                            </button>
-                                                          );
-                                                        })}
-                                                      </div>
-                                                    </div>
-                                                  </>
-                                                )}
-                                              </div>
-                      </div>
-                    </div>
-                  </div>
-
-
-                  {(() => {
-                    // Filter the original disbursalsList
-                    const filtered = disbursalsList.filter(d => {
-                      const emp = staff.find(s => s.id === d.empId);
-                      const branchId = emp ? emp.branchId : '';
-                      const empName = emp ? (lang === 'ar' ? emp.nameAr : emp.name) : '';
-                      
-                      // 1. Month filter
-                      if (reportMonthDisbursals !== 'all') {
-                        // Check if d.date or d.salaryMonth matches
-                        const dateMonth = d.date.substring(0, 7);
-                        const salMonth = d.salaryMonth || '';
-                        if (dateMonth !== reportMonthDisbursals && salMonth !== reportMonthDisbursals) {
-                          return false;
-                        }
-                      }
-
-                      // 2. Date Range filter
-                      if (disbursalsStartDateReport && d.date < disbursalsStartDateReport) return false;
-                      if (disbursalsEndDateReport && d.date > disbursalsEndDateReport) return false;
-
-                      // 3. Branch filter
-                      if (!selectedDisbursalsBranchesReport.includes('all')) {
-                        if (!selectedDisbursalsBranchesReport.includes(branchId)) return false;
-                      }
-
-                      // 4. Main Search text
-                      if (disbursalsSearchReport) {
-                        const q = disbursalsSearchReport.toLowerCase();
-                        const matchId = d.id.toLowerCase().includes(q);
-                        const matchEmpId = d.empId.toLowerCase().includes(q);
-                        const matchName = empName.toLowerCase().includes(q);
-                        const matchSafe = d.safeName.toLowerCase().includes(q);
-                        if (!matchId && !matchEmpId && !matchName && !matchSafe) return false;
-                      }
-
-                      // 5. Advanced column-specific filters
-                      if (isDisbursalsColumnFiltersOpenReport) {
-                        if (dbColSearchId && !d.id.toLowerCase().includes(dbColSearchId.toLowerCase())) return false;
-                        if (dbColSearchEmpId && !d.empId.toLowerCase().includes(dbColSearchEmpId.toLowerCase())) return false;
-                        if (dbColSearchName && !empName.toLowerCase().includes(dbColSearchName.toLowerCase())) return false;
-                        if (dbColSearchSafeName && !d.safeName.toLowerCase().includes(dbColSearchSafeName.toLowerCase())) return false;
-                        if (dbColSearchDate && !d.date.includes(dbColSearchDate)) return false;
-                        if (dbColSearchSalaryMonth && !(d.salaryMonth || '').includes(dbColSearchSalaryMonth)) return false;
-                        if (dbColSearchAmount && !d.amount.toString().includes(dbColSearchAmount)) return false;
-                        
-                        if (dbColSearchType) {
-                          const typeLabelAr = d.type === 'advance' ? 'سلفة' : d.type === 'advance_carried' ? 'سلفة مرحلة' : 'راتب';
-                          const typeLabelEn = d.type === 'advance' ? 'Advance' : d.type === 'advance_carried' ? 'Carried Advance' : 'Salary';
-                          const labelToSearch = (lang === 'ar' ? typeLabelAr : typeLabelEn).toLowerCase();
-                          if (!labelToSearch.includes(dbColSearchType.toLowerCase())) return false;
-                        }
-                      }
-
-                      return true;
-                    });
-
-                    // Summarize totals reactively based on filtered results
-                    const totalAdvances = filtered
-                      .filter(d => d.type === 'advance')
-                      .reduce((sum, d) => sum + d.amount, 0);
-
-                    const totalCarriedAdvances = filtered
-                      .filter(d => d.type === 'advance_carried')
-                      .reduce((sum, d) => sum + d.amount, 0);
-
-                    const totalSalaries = filtered
-                      .filter(d => d.type === 'salary')
-                      .reduce((sum, d) => sum + d.amount, 0);
-
-                    // Pagination
-                    const totalItems = filtered.length;
-                    const totalPages = Math.ceil(totalItems / disbursalsPageSizeReport) || 1;
-                    const activePage = Math.min(disbursalsCurrentPageReport, totalPages);
-                    const startIndex = (activePage - 1) * disbursalsPageSizeReport;
-                    const paginated = filtered.slice(startIndex, startIndex + disbursalsPageSizeReport);
-
-                    return (
-                      <>
-                        {/* Three summary cards */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                          {/* Card 1: Total Advances */}
-                          <div className="bg-gradient-to-br from-white to-amber-50/20 border border-gray-300/85 p-4.5 rounded-3xl flex items-center justify-between shadow-xs">
-                            <div className="space-y-1.5 text-left rtl:text-right">
-                              <span className="text-[11px] font-extrabold text-slate-400 block uppercase tracking-wider font-sans">
-                                {lang === 'ar' ? 'إجمالي السلف' : 'Total Advances'}
-                              </span>
-                              <div className="flex items-baseline gap-1">
-                                <span className="text-xl font-black font-mono text-amber-600">
-                                  {totalAdvances.toLocaleString()}
-                                </span>
-                                <span className="text-[10px] text-slate-400 font-bold">EGP</span>
-                              </div>
-                            </div>
-                            <div className="p-3 bg-amber-50 text-amber-600 rounded-2xl shrink-0">
-                              <DollarSign size={20} />
-                            </div>
-                          </div>
-
-                          {/* Card 2: Total Carried Advances */}
-                          <div className="bg-gradient-to-br from-white to-orange-50/20 border border-gray-300/85 p-4.5 rounded-3xl flex items-center justify-between shadow-xs">
-                            <div className="space-y-1.5 text-left rtl:text-right">
-                              <span className="text-[11px] font-extrabold text-slate-400 block uppercase tracking-wider font-sans">
-                                {lang === 'ar' ? 'إجمالي سلف مرحّلة' : 'Total Carried Advances'}
-                              </span>
-                              <div className="flex items-baseline gap-1">
-                                <span className="text-xl font-black font-mono text-orange-600">
-                                  {totalCarriedAdvances.toLocaleString()}
-                                </span>
-                                <span className="text-[10px] text-slate-400 font-bold">EGP</span>
-                              </div>
-                            </div>
-                            <div className="p-3 bg-orange-50 text-orange-600 rounded-2xl shrink-0">
-                              <Wallet size={20} />
-                            </div>
-                          </div>
-
-                          {/* Card 3: Total Salaries */}
-                          <div className="bg-gradient-to-br from-white to-blue-50/20 border border-gray-300/85 p-4.5 rounded-3xl flex items-center justify-between shadow-xs">
-                            <div className="space-y-1.5 text-left rtl:text-right">
-                              <span className="text-[11px] font-extrabold text-slate-400 block uppercase tracking-wider font-sans">
-                                {lang === 'ar' ? 'إجمالي رواتب منصرفة' : 'Total Salaries Disbursed'}
-                              </span>
-                              <div className="flex items-baseline gap-1">
-                                <span className="text-xl font-black font-mono text-blue-600">
-                                  {totalSalaries.toLocaleString()}
-                                </span>
-                                <span className="text-[10px] text-slate-400 font-bold">EGP</span>
-                              </div>
-                            </div>
-                            <div className="p-3 bg-blue-50 text-blue-600 rounded-2xl shrink-0">
-                              <Receipt size={20} />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Column Filters Input Row (Advanced Search) */}
-                        {isDisbursalsColumnFiltersOpenReport && (
-                          <div className="bg-slate-50/40 p-4 rounded-2xl border border-gray-300 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2.5 animate-fadeIn text-left rtl:text-right">
-                            {disbursalsVisibleColumnsReport.id && (
-                              <div className="space-y-1 font-sans">
-                                <span className="text-[10px] font-extrabold text-slate-455 block">{lang === 'ar' ? 'رقم الإذن' : 'Order ID'}</span>
-                                <input 
-                                  type="text" 
-                                  value={dbColSearchId}
-                                  onChange={e => { setDbColSearchId(e.target.value); setDisbursalsCurrentPageReport(1); }}
-                                  placeholder="Ex: DSB1" 
-                                  className="w-full text-[10px] p-1.5 bg-white border border-gray-300 rounded-lg outline-none font-mono font-bold"
-                                />
-                              </div>
-                            )}
-
-                            {disbursalsVisibleColumnsReport.empId && (
-                              <div className="space-y-1 font-sans">
-                                <span className="text-[10px] font-extrabold text-slate-455 block">{lang === 'ar' ? 'كود الموظف' : 'Emp ID'}</span>
-                                <input 
-                                  type="text" 
-                                  value={dbColSearchEmpId}
-                                  onChange={e => { setDbColSearchEmpId(e.target.value); setDisbursalsCurrentPageReport(1); }}
-                                  placeholder="Ex: EMP1" 
-                                  className="w-full text-[10px] p-1.5 bg-white border border-gray-300 rounded-lg outline-none font-mono font-bold"
-                                />
-                              </div>
-                            )}
-
-                            {disbursalsVisibleColumnsReport.name && (
-                              <div className="space-y-1 font-sans">
-                                <span className="text-[10px] font-extrabold text-slate-455 block">{lang === 'ar' ? 'اسم الموظف' : 'Employee'}</span>
-                                <input 
-                                  type="text" 
-                                  value={dbColSearchName}
-                                  onChange={e => { setDbColSearchName(e.target.value); setDisbursalsCurrentPageReport(1); }}
-                                  placeholder={lang === 'ar' ? 'بحث بالاسم' : 'Name...'} 
-                                  className="w-full text-[10px] p-1.5 bg-white border border-gray-300 rounded-lg outline-none font-bold"
-                                />
-                              </div>
-                            )}
-
-                            {disbursalsVisibleColumnsReport.type && (
-                              <div className="space-y-1 font-sans">
-                                <span className="text-[10px] font-extrabold text-slate-455 block">{lang === 'ar' ? 'نوع الصرف' : 'Type'}</span>
-                                <input 
-                                  type="text" 
-                                  value={dbColSearchType}
-                                  onChange={e => { setDbColSearchType(e.target.value); setDisbursalsCurrentPageReport(1); }}
-                                  placeholder={lang === 'ar' ? 'سلفة / راتب' : 'Type...'} 
-                                  className="w-full text-[10px] p-1.5 bg-white border border-gray-300 rounded-lg outline-none font-bold"
-                                />
-                              </div>
-                            )}
-
-                            {disbursalsVisibleColumnsReport.safeName && (
-                              <div className="space-y-1 font-sans">
-                                <span className="text-[10px] font-extrabold text-slate-455 block">{lang === 'ar' ? 'اسم الخزينة' : 'Safe Name'}</span>
-                                <input 
-                                  type="text" 
-                                  value={dbColSearchSafeName}
-                                  onChange={e => { setDbColSearchSafeName(e.target.value); setDisbursalsCurrentPageReport(1); }}
-                                  placeholder={lang === 'ar' ? 'الرئيسية...' : 'Safe...'} 
-                                  className="w-full text-[10px] p-1.5 bg-white border border-gray-300 rounded-lg outline-none font-bold"
-                                />
-                              </div>
-                            )}
-
-                            {disbursalsVisibleColumnsReport.amount && (
-                              <div className="space-y-1 font-sans">
-                                <span className="text-[10px] font-extrabold text-slate-455 block">{lang === 'ar' ? 'المبلغ' : 'Amount'}</span>
-                                <input 
-                                  type="text" 
-                                  value={dbColSearchAmount}
-                                  onChange={e => { setDbColSearchAmount(e.target.value); setDisbursalsCurrentPageReport(1); }}
-                                  placeholder="5000" 
-                                  className="w-full text-[10px] p-1.5 bg-white border border-gray-300 rounded-lg outline-none font-mono font-bold"
-                                />
-                              </div>
-                            )}
-
-                            {disbursalsVisibleColumnsReport.date && (
-                              <div className="space-y-1 font-sans">
-                                <span className="text-[10px] font-extrabold text-slate-455 block">{lang === 'ar' ? 'التاريخ' : 'Date'}</span>
-                                <input 
-                                  type="text" 
-                                  value={dbColSearchDate}
-                                  onChange={e => { setDbColSearchDate(e.target.value); setDisbursalsCurrentPageReport(1); }}
-                                  placeholder="YYYY-MM-DD" 
-                                  className="w-full text-[10px] p-1.5 bg-white border border-gray-300 rounded-lg outline-none font-mono font-bold"
-                                />
-                              </div>
-                            )}
-
-                            {disbursalsVisibleColumnsReport.salaryMonth && (
-                              <div className="space-y-1 font-sans">
-                                <span className="text-[10px] font-extrabold text-slate-455 block">{lang === 'ar' ? 'شهر الراتب' : 'Salary Month'}</span>
-                                <input 
-                                  type="text" 
-                                  value={dbColSearchSalaryMonth}
-                                  onChange={e => { setDbColSearchSalaryMonth(e.target.value); setDisbursalsCurrentPageReport(1); }}
-                                  placeholder="YYYY-MM" 
-                                  className="w-full text-[10px] p-1.5 bg-white border border-gray-300 rounded-lg outline-none font-mono font-bold"
-                                />
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* List Grid / Table */}
-                        {disbursalsViewModeReport === 'table' ? (
-                          <>
-                            {/* Desktop/Tablet Table View */}
-                            <div className="hidden md:block border border-gray-300 rounded-2xl overflow-hidden bg-white shadow-xs">
-                              <div className="overflow-x-auto">
-                                <table className="w-full text-xs text-left rtl:text-right border-collapse">
-                                  <thead>
-                                    <tr className="bg-orange-500 text-white border-b border-orange-600 font-bold font-sans uppercase text-[10px] tracking-wider select-none">
-                                      {disbursalsVisibleColumnsReport.id && (
-                                        <th className="py-3 px-4 font-black bg-orange-500 text-white">{lang === 'ar' ? 'رقم الإذن' : 'Order ID'}</th>
-                                      )}
-                                      {disbursalsVisibleColumnsReport.empId && (
-                                        <th className="py-3 px-4 font-black bg-orange-500 text-white">{lang === 'ar' ? 'كود الموظف' : 'Emp ID'}</th>
-                                      )}
-                                      {disbursalsVisibleColumnsReport.name && (
-                                        <th className="py-3 px-4 font-black bg-orange-500 text-white">{lang === 'ar' ? 'اسم الموظف' : 'Employee'}</th>
-                                      )}
-                                      {disbursalsVisibleColumnsReport.type && (
-                                        <th className="py-3 px-4 font-black bg-orange-500 text-white">{lang === 'ar' ? 'نوع الصرف' : 'Type'}</th>
-                                      )}
-                                      {disbursalsVisibleColumnsReport.safeName && (
-                                        <th className="py-3 px-4 font-black bg-orange-500 text-white">{lang === 'ar' ? 'الخزينة' : 'Safe'}</th>
-                                      )}
-                                      {disbursalsVisibleColumnsReport.amount && (
-                                        <th className="py-3 px-4 font-black bg-orange-500 text-white text-right rtl:text-left">{lang === 'ar' ? 'المبلغ' : 'Amount'}</th>
-                                      )}
-                                      {disbursalsVisibleColumnsReport.date && (
-                                        <th className="py-3 px-4 font-black bg-orange-500 text-white">{lang === 'ar' ? 'التاريخ' : 'Date'}</th>
-                                      )}
-                                      {disbursalsVisibleColumnsReport.salaryMonth && (
-                                        <th className="py-3 px-4 font-black bg-orange-500 text-white">{lang === 'ar' ? 'شهر الراتب' : 'Salary Month'}</th>
-                                      )}
-                                      <th className="py-3 px-4 text-center font-black bg-orange-500 text-white">{lang === 'ar' ? 'الخيارات' : 'Actions'}</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="divide-y divide-gray-300 font-medium text-slate-700">
-                                    {paginated.length > 0 ? (
-                                      paginated.map((d: any) => {
-                                        const emp = staff.find(s => s.id === d.empId);
-                                        const empName = emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Staff Member';
-                                        
-                                        return (
-                                          <tr key={d.id} className="hover:bg-slate-50/60 transition duration-150">
-                                            {disbursalsVisibleColumnsReport.id && (
-                                              <td className="py-3 px-4 font-mono font-black text-[#0a1945]">{d.id}</td>
-                                            )}
-                                            {disbursalsVisibleColumnsReport.empId && (
-                                              <td className="py-3 px-4 font-mono font-bold text-slate-450">{d.empId}</td>
-                                            )}
-                                            {disbursalsVisibleColumnsReport.name && (
-                                              <td className="py-3 px-4 font-black text-slate-800">{empName}</td>
-                                            )}
-                                            {disbursalsVisibleColumnsReport.type && (
-                                              <td className="py-3 px-4">
-                                                <span className={cn(
-                                                  "px-2 py-0.5 rounded-lg text-[10px] font-bold inline-block font-sans",
-                                                  d.type === 'advance' ? 'bg-amber-50 text-amber-700 border border-amber-200/50' :
-                                                  d.type === 'advance_carried' ? 'bg-orange-50 text-orange-700 border border-orange-200/50' :
-                                                  'bg-blue-50 text-blue-700 border border-blue-200/50'
-                                                )}>
-                                                  {d.type === 'advance' && (lang === 'ar' ? 'سلفة' : 'Advance')}
-                                                  {d.type === 'advance_carried' && (lang === 'ar' ? 'سلفة مرحلة' : 'Carried Advance')}
-                                                  {d.type === 'salary' && (lang === 'ar' ? 'راتب' : 'Salary')}
-                                                </span>
-                                              </td>
-                                            )}
-                                            {disbursalsVisibleColumnsReport.safeName && (
-                                              <td className="py-3 px-4 text-slate-550 font-sans">{d.safeName}</td>
-                                            )}
-                                            {disbursalsVisibleColumnsReport.amount && (
-                                              <td className="py-3 px-4 text-right rtl:text-left font-mono font-black text-slate-800">
-                                                {d.amount.toLocaleString()} <span className="text-[10px] text-slate-400 font-sans">EGP</span>
-                                              </td>
-                                            )}
-                                            {disbursalsVisibleColumnsReport.date && (
-                                              <td className="py-3 px-4 font-mono font-bold text-slate-500">{d.date}</td>
-                                            )}
-                                            {disbursalsVisibleColumnsReport.salaryMonth && (
-                                              <td className="py-3 px-4 font-mono font-bold text-slate-500">{d.salaryMonth || '-'}</td>
-                                            )}
-                                            <td className="py-3 px-4 text-center">
-                                              <div className="flex items-center justify-center gap-1">
-                                                <button
-                                                  type="button"
-                                                  onClick={() => setViewingDisbursal(d)}
-                                                  className="p-1 text-slate-400 hover:text-emerald-600 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                                                  title={lang === 'ar' ? 'عرض الإذن' : 'View order'}
-                                                >
-                                                  <Eye size={12} />
-                                                </button>
-                                              </div>
-                                            </td>
-                                          </tr>
-                                        );
-                                      })
-                                    ) : (
-                                      <tr>
-                                        <td colSpan={9} className="py-8 text-center text-slate-450 font-sans italic">
-                                          {lang === 'ar' ? 'لا توجد أذونات صرف مطابقة للفلاتر المحددة' : 'No disbursement orders found matching filters.'}
-                                        </td>
-                                      </tr>
-                                    )}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </div>
-
-                            {/* Mobile/Tablet Card View (shown automatically on small screens) */}
-                            <div className="block md:hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
-                              {paginated.length > 0 ? (
-                                paginated.map((d: any) => {
-                                  const emp = staff.find(s => s.id === d.empId);
-                                  const empName = emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Staff Member';
-                                  const branchLabel = emp ? (emp.branchId === 'mamar' ? (lang === 'ar' ? 'فرع الممر' : 'Al-Mamar') : emp.branchId === 'theater' ? (lang === 'ar' ? 'فرع المسرح الروماني' : 'Roman Theater') : (lang === 'ar' ? 'فرع سعد زغلول' : 'Saad Zaghloul')) : '-';
-                                  
-                                  return (
-                                    <div key={d.id} className="bg-white border border-gray-300 p-4 rounded-2xl flex flex-col justify-between hover:shadow-xs transition space-y-3 shadow-xs">
-                                      <div className="flex justify-between items-start">
-                                        <div>
-                                          <div className="flex items-center gap-1.5">
-                                            <span className="text-[10px] font-mono text-slate-400 font-bold">{d.empId}</span>
-                                            <span className="text-[9px] font-mono text-[#0a1945] font-black bg-slate-50 border border-gray-300 px-1.5 py-0.5 rounded-md">{d.id}</span>
-                                          </div>
-                                          <h4 className="text-xs font-black text-[#0a1945] leading-tight mt-1">{empName}</h4>
-                                          <p className="text-[10px] text-slate-450 mt-0.5 font-bold font-sans">{branchLabel}</p>
-                                        </div>
-                                        
-                                        <span className={cn(
-                                          "px-2 py-0.5 text-[9px] font-bold rounded-lg border font-sans",
-                                          d.type === 'advance' ? 'bg-amber-50 text-amber-700 border-amber-200/50' :
-                                          d.type === 'advance_carried' ? 'bg-orange-50 text-orange-700 border-orange-200/50' :
-                                          'bg-blue-50 text-blue-700 border-blue-200/50'
-                                        )}>
-                                          {d.type === 'advance' && (lang === 'ar' ? 'سلفة' : 'Advance')}
-                                          {d.type === 'advance_carried' && (lang === 'ar' ? 'سلفة مرحلة' : 'Carried Advance')}
-                                          {d.type === 'salary' && (lang === 'ar' ? 'راتب' : 'Salary')}
-                                        </span>
-                                      </div>
-                                      
-                                      <div className="bg-slate-50 p-2.5 rounded-xl border border-gray-300 text-[11px] font-medium text-slate-600 space-y-1 font-sans">
-                                        <div className="flex justify-between">
-                                          <span className="text-slate-400">{lang === 'ar' ? 'الخزينة:' : 'Safe:'}</span>
-                                          <span className="font-bold text-slate-700">{d.safeName}</span>
-                                        </div>
-                                        <div className="flex justify-between">
-                                          <span className="text-slate-400">{lang === 'ar' ? 'التاريخ:' : 'Date:'}</span>
-                                          <span className="font-mono font-bold text-slate-500">{d.date}</span>
-                                        </div>
-                                        {d.salaryMonth && (
-                                          <div className="flex justify-between">
-                                            <span className="text-slate-400">{lang === 'ar' ? 'شهر الراتب:' : 'Salary Month:'}</span>
-                                            <span className="font-mono font-bold text-slate-500">{d.salaryMonth}</span>
-                                          </div>
-                                        )}
-                                      </div>
-
-                                      <div className="border-t border-black pt-2 flex items-center justify-between">
-                                        <span className="font-mono font-black text-slate-800 text-xs">
-                                          {d.amount.toLocaleString()} EGP
-                                        </span>
-                                        
-                                        <div className="flex gap-1">
-                                          <button
-                                            type="button"
-                                            onClick={() => setViewingDisbursal(d)}
-                                            className="p-1.5 text-slate-450 hover:text-emerald-600 hover:bg-slate-50 rounded-lg transition cursor-pointer"
-                                            title={lang === 'ar' ? 'عرض الإذن' : 'View order'}
-                                          >
-                                            <Eye size={12} />
-                                          </button>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  );
-                                })
-                              ) : (
-                                <div className="py-8 text-center text-slate-400 font-sans italic">
-                                  {lang === 'ar' ? 'لا توجد أذونات صرف مطابقة للفلاتر المحددة' : 'No disbursement orders found matching filters.'}
-                                </div>
-                              )}
-                            </div>
-                          </>
-                        ) : (
-                          // Kanban cards view (shown on all screens)
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {paginated.length > 0 ? (
-                              paginated.map((d: any) => {
-                                const emp = staff.find(s => s.id === d.empId);
-                                const empName = emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Staff Member';
-                                const branchLabel = emp ? (emp.branchId === 'mamar' ? (lang === 'ar' ? 'فرع الممر' : 'Al-Mamar') : emp.branchId === 'theater' ? (lang === 'ar' ? 'فرع المسرح الروماني' : 'Roman Theater') : (lang === 'ar' ? 'فرع سعد زغلول' : 'Saad Zaghloul')) : '-';
-                                
-                                return (
-                                  <div key={d.id} className="bg-white border border-gray-300 p-4.5 rounded-2xl flex flex-col justify-between hover:shadow-xs transition space-y-3.5">
-                                    <div className="flex justify-between items-start">
-                                      <div>
-                                        <div className="flex items-center gap-1.5">
-                                          <span className="text-[10px] font-mono text-slate-400 font-bold">{d.empId}</span>
-                                          <span className="text-[9px] font-mono text-[#0a1945] font-black bg-slate-50 border border-gray-300 px-1.5 py-0.5 rounded-md">{d.id}</span>
-                                        </div>
-                                        <h4 className="text-xs font-black text-[#0a1945] leading-tight mt-1">{empName}</h4>
-                                        <p className="text-[10px] text-slate-450 mt-0.5 font-bold font-sans">{branchLabel}</p>
-                                      </div>
-                                      
-                                      <span className={cn(
-                                        "px-2 py-0.5 text-[9px] font-bold rounded-lg border font-sans",
-                                        d.type === 'advance' ? 'bg-amber-50 text-amber-700 border-amber-200/50' :
-                                        d.type === 'advance_carried' ? 'bg-orange-50 text-orange-700 border-orange-200/50' :
-                                        'bg-blue-50 text-blue-700 border-blue-200/50'
-                                      )}>
-                                        {d.type === 'advance' && (lang === 'ar' ? 'سلفة' : 'Advance')}
-                                        {d.type === 'advance_carried' && (lang === 'ar' ? 'سلفة مرحلة' : 'Carried Advance')}
-                                        {d.type === 'salary' && (lang === 'ar' ? 'راتب' : 'Salary')}
-                                      </span>
-                                    </div>
-                                    
-                                    <div className="bg-slate-50 p-2.5 rounded-xl border border-gray-300 text-[11px] font-medium text-slate-600 space-y-1 font-sans">
-                                      <div className="flex justify-between">
-                                        <span className="text-slate-400">{lang === 'ar' ? 'الخزينة:' : 'Safe:'}</span>
-                                        <span className="font-bold text-slate-700">{d.safeName}</span>
-                                      </div>
-                                      <div className="flex justify-between">
-                                        <span className="text-slate-400">{lang === 'ar' ? 'التاريخ:' : 'Date:'}</span>
-                                        <span className="font-mono font-bold text-slate-500">{d.date}</span>
-                                      </div>
-                                      {d.salaryMonth && (
-                                        <div className="flex justify-between">
-                                          <span className="text-slate-400">{lang === 'ar' ? 'شهر الراتب:' : 'Salary Month:'}</span>
-                                          <span className="font-mono font-bold text-slate-500">{d.salaryMonth}</span>
-                                        </div>
-                                      )}
-                                    </div>
-
-                                    <div className="border-t border-black pt-2.5 flex items-center justify-between">
-                                      <span className="font-mono font-black text-slate-800 text-xs">
-                                        {d.amount.toLocaleString()} EGP
-                                      </span>
-                                      
-                                      <div className="flex gap-1">
-                                        <button
-                                          type="button"
-                                          onClick={() => setViewingDisbursal(d)}
-                                          className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-slate-50 rounded-lg transition cursor-pointer"
-                                          title={lang === 'ar' ? 'عرض الإذن' : 'View order'}
-                                        >
-                                          <Eye size={12} />
-                                        </button>
-                                      </div>
-                                    </div>
-                                  </div>
-                                );
-                              })
-                            ) : (
-                              <div className="col-span-full py-8 text-center text-slate-400 font-sans italic">
-                                {lang === 'ar' ? 'لا توجد أذونات صرف مطابقة للفلاتر المحددة' : 'No disbursement orders found matching filters.'}
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Pagination controls */}
-                        {totalItems > 0 && (
-                          <div className="mt-6 pt-5 border-t border-black flex flex-col md:flex-row items-center justify-between gap-4 font-sans text-xs text-slate-655">
-                            <div className="flex items-center gap-1.5 text-slate-500 font-bold">
-                              {lang === 'ar' ? (
-                                <>
-                                  <span>عرض</span>
-                                  <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                    {paginated.length}
-                                  </span>
-                                  <span>من أصل</span>
-                                  <span className="font-extrabold text-orange-655 font-mono bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                    {totalItems}
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <span>Show</span>
-                                  <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                    {paginated.length}
-                                  </span>
-                                  <span>of</span>
-                                  <span className="font-extrabold text-orange-655 font-mono bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                                    {totalItems}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-1 shrink-0 select-none" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                              <button
-                                type="button"
-                                disabled={activePage === 1}
-                                onClick={() => setDisbursalsCurrentPageReport(prev => Math.max(1, prev - 1))}
-                                className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-655 hover:text-orange-500 hover:bg-orange-50/20 transition cursor-pointer h-8 w-8 flex items-center justify-center shadow-xs"
-                                title={lang === 'ar' ? 'الصفحة السابقة' : 'Previous page'}
-                              >
-                                {lang === 'ar' ? <ChevronRight size={13} strokeWidth={2.5} /> : <ChevronLeft size={13} strokeWidth={2.5} />}
-                              </button>
-
-                              <div className="flex items-center gap-1">
-                                {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => {
-                                  const isActive = page === activePage;
-                                  return (
-                                    <button
-                                      key={page}
-                                      type="button"
-                                      onClick={() => setDisbursalsCurrentPageReport(page)}
-                                      className={cn(
-                                        "h-[36px] min-w-[36px] px-2.5 rounded-lg font-extrabold transition cursor-pointer text-xs flex items-center justify-center border border-gray-300 font-mono bg-white hover:border-orange-400 hover:text-orange-500 shadow-xs",
-                                        isActive
-                                          ? "bg-orange-500 text-white border-orange-500"
-                                          : "bg-white text-slate-700 border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                                      )}
-                                    >
-                                      {page}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-
-                              <button
-                                type="button"
-                                disabled={activePage === totalPages}
-                                onClick={() => setDisbursalsCurrentPageReport(prev => Math.min(totalPages, prev + 1))}
-                                className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-655 hover:text-orange-500 hover:bg-orange-50/20 transition cursor-pointer h-8 w-8 flex items-center justify-center shadow-xs"
-                                title={lang === 'ar' ? 'الصفحة التالية' : 'Next page'}
-                              >
-                                {lang === 'ar' ? <ChevronLeft size={13} strokeWidth={2.5} /> : <ChevronRight size={13} strokeWidth={2.5} />}
-                              </button>
-                            </div>
-
-                            <div className="flex items-center gap-2 text-slate-500 font-bold shrink-0">
-                              <span>{lang === 'ar' ? 'عرض' : 'Show'}</span>
-                              <select
-                                value={disbursalsPageSizeReport}
-                                onChange={(e) => {
-                                  setDisbursalsPageSizeReport(Number(e.target.value));
-                                  setDisbursalsCurrentPageReport(1);
-                                }}
-                                className="bg-white border border-gray-300 text-[#0a1945] rounded-xl text-xs font-black shadow-xs outline-none focus:border-orange-400 cursor-pointer h-[27px] w-[37px] pt-0 pb-0 pr-[7px] pl-0 text-center animate-none"
-                              >
-                                {[5, 10, 20, 50, 100].map(sz => (
-                                  <option key={sz} value={sz} className="font-bold">
-                                    {sz}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
-                        )}
-                              </>
-                            );
-                          })()}
-                        </div>
-                  );
-                  default: return (
-                          <div className="bg-white border border-gray-300 rounded-3xl p-8 shadow-sm min-h-[400px] flex flex-col items-center justify-center text-center transition-all duration-300 animate-fadeIn">
-                            {/* Deprecated/other tab structures fallback layout */}
-                            <span className="text-slate-400 font-sans text-xs">No active report selected/initialized</span>
-                          </div>
-                        );
-                      }
-                    })()}
-                  </div>
-                </>
-              )}
-            </div>
+            <StaffReportsTab
+              lang={lang}
+              staff={staff}
+              departments={departments}
+              sections={sections}
+              initialReport={reportsInitialReport}
+            />
           )}
+
           {/* DEPRECATED BLOCK FOR ACCURATE MERGING */}
 
         </div>
@@ -14457,632 +10410,22 @@ export const EmployeesTab: React.FC<{
 
 
       {/* ========================================================== */}
-      {/* DETAILED ADD / EDIT EMPLOYEE CONTRACT MODAL (isEmpModalOpen)*/}
+      {/* STUDIO ADD / EDIT EMPLOYEE MODAL (إضافة موظف جديد) */}
       {/* ========================================================== */}
-      <AnimatePresence>
-        {isEmpModalOpen && (
-          <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsEmpModalOpen(false)}
-              className="fixed inset-0 bg-slate-900/65 backdrop-blur-xs"
-            />
-            
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: 15 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              className="bg-white rounded-[32px] shadow-2xl max-w-4xl w-full z-50 overflow-hidden border border-gray-300 flex flex-col max-h-[92vh]"
-            >
-              <form onSubmit={handleSaveEmployee} className="flex flex-col h-full overflow-hidden">
-                
-                {/* Modal Banner Header */}
-                <div className="p-6 bg-gradient-to-r from-[#0a1945] to-orange-500 text-white relative flex justify-between items-center shrink-0" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                  <div className="text-start pb-1">
-                    <h3 className="text-md md:text-lg font-black no-underline">{editingEmpId ? (lang === 'ar' ? 'تعديل السجل التعاقدي وملف الموظف' : 'Edit Employee Contract Specs') : (lang === 'ar' ? 'صياغة عقد وتسجيل موظف جديد' : 'Register New Employee Contract')}</h3>
-                    <p className="text-white/80 text-[11px] mt-0.5 font-medium no-underline">{lang === 'ar' ? 'حدد البيانات الوظيفية واللائحة المالية وبنود البنك الحسابية لتسجيلها في الملف' : 'Configure operational settings, banking wire details and insurance tiers safely.'}</p>
-                  </div>
-                  <button 
-                    type="button"
-                    onClick={() => setIsEmpModalOpen(false)}
-                    className="p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition cursor-pointer shrink-0"
-                  >
-                    <X size={15} />
-                  </button>
-                </div>
-
-                {/* Form Tabs for Data Sections — RTL: 1 on the right, then 2, 3, 4 */}
-                <div
-                  className="bg-slate-50 border-b border-gray-300 p-2.5 flex items-center justify-start gap-1.5 overflow-x-auto select-none shrink-0"
-                  dir={lang === 'ar' ? 'rtl' : 'ltr'}
-                >
-                  {[
-                    { id: 'job', en: '1. Role Setups', ar: '١. البيانات الوظيفية' },
-                    { id: 'salary', en: '2. Salary & Increments', ar: '٢. الراتب الأساسي والزيادات' },
-                    { id: 'ins', en: '3. Welfare & Bank Account', ar: '٣. التأمين الاجتماعي والحساب البنكي' },
-                    { id: 'system', en: '4. System Access', ar: '٤. استخدام النظام' }
-                  ].map((tb) => (
-                    <button
-                      key={tb.id}
-                      type="button"
-                      onClick={() => setActiveEditTab(tb.id as any)}
-                      className={cn(
-                        "px-3.5 py-2.5 text-[10px] md:text-xs font-black rounded-lg transition cursor-pointer whitespace-nowrap shrink-0 no-underline",
-                        activeEditTab === tb.id 
-                          ? "bg-[#0a1945] text-white shadow-xs font-sans" 
-                          : "bg-white text-slate-550 border border-gray-300 hover:text-slate-700 hover:bg-slate-100"
-                      )}
-                    >
-                      {lang === 'ar' ? tb.ar : tb.en}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Form Inputs Grid body */}
-                <div className="p-6 overflow-y-auto text-left rtl:text-right text-xs space-y-5 h-[380px] md:h-[400px]">
-                  
-                  {/* TAB 1: Role setups & Personal info */}
-                  {activeEditTab === 'job' && (
-                    <div className="space-y-4">
-                      <h4 className="text-xs font-black text-[#0a1945] uppercase tracking-wider border-b pb-2">{lang === 'ar' ? 'البيانات الشخصية والتعيين الأساسي' : 'Personal & Administrative Profile Information'}</h4>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'الاسم بالكامل (الإنجليزية)' : 'Full Name (English)'}</label>
-                          <input type="text" value={empFormNameEn} onChange={e=>setEmpFormNameEn(e.target.value)} placeholder="e.g. Sara Mahmoud" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" required />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'الاسم بالكامل (العربية)' : 'Full Name (Arabic)'}</label>
-                          <input type="text" value={empFormNameAr} onChange={e=>setEmpFormNameAr(e.target.value)} placeholder="مثال: سارة محمود" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" required />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'البريد الإلكتروني للعمل' : 'Operational Email Address'}</label>
-                          <input type="email" value={empFormEmail} onChange={e=>setEmpFormEmail(e.target.value)} placeholder="alias@ma7aly.com" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'المسمى الوظيفي (شاح مبيعات - En)' : 'Role Title designation (En)'}</label>
-                          <input type="text" value={empFormRoleEn} onChange={e=>setEmpFormRoleEn(e.target.value)} placeholder="e.g. Head of Accounts" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'المسمى الوظيفي (العربية)' : 'Role Title designation (Ar)'}</label>
-                          <input type="text" value={empFormRoleAr} onChange={e=>setEmpFormRoleAr(e.target.value)} placeholder="مثال: رئيس الحسابات والعهود" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'المدير المباشر المسؤول عن التقييم En' : 'Direct Line Manager (En)'}</label>
-                          <input type="text" value={empFormManagerEn} onChange={e=>setEmpFormManagerEn(e.target.value)} placeholder="e.g. Hazem Soliman" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'المدير المباشر المسؤول عن التقييم Ar' : 'Direct Line Manager (Ar)'}</label>
-                          <input type="text" value={empFormManagerAr} onChange={e=>setEmpFormManagerAr(e.target.value)} placeholder="مثال: حازم سليمان" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'تاريخ صياغة العقد والتعيين' : 'Hire / Enrollment Date'}</label>
-                          <input type="date" value={empFormHireDate} onChange={e=>setEmpFormHireDate(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none font-bold" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'الإدارة التابع إليها' : 'Assigned Admin Department'}</label>
-                          <select value={empFormDept} onChange={e=>setEmpFormDept(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none font-extrabold text-[#0a1945]">
-                            {departments.map(d=>(
-                              <option key={d.id} value={d.id}>{lang === 'ar' ? d.nameAr : d.nameEn}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'القسم الفرعي للدوام' : 'Sub-department section'}</label>
-                          <select value={empFormSect} onChange={e=>setEmpFormSect(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none text-slate-700 font-bold">
-                            {sections.map(s=>(
-                              <option key={s.id} value={s.id}>{lang === 'ar' ? s.nameAr : s.nameEn}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'مجموعة الطاقم والوردية المعهودة' : 'Staff WorkGroup Color'}</label>
-                          <select value={empFormGroup} onChange={e=>setEmpFormGroup(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none text-slate-700 font-bold">
-                            {employeeGroups.map(g=>(
-                              <option key={g.id} value={g.id}>{lang === 'ar' ? g.nameAr : g.nameEn}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">
-                            {lang === 'ar' ? 'الفرع التابع له الموظف' : 'Assigned Branch'}
-                          </label>
-                          <select 
-                            value={empFormBankBranchEn} 
-                            onChange={e => {
-                              const valEn = e.target.value;
-                              setEmpFormBankBranchEn(valEn);
-                              if (valEn === 'Al-Mamar Branch') setEmpFormBankBranchAr('فرع الممر');
-                              else if (valEn === 'Roman Theater Branch') setEmpFormBankBranchAr('فرع المسرح الروماني');
-                              else if (valEn === 'Saad Zaghloul Branch') setEmpFormBankBranchAr('فرع سعد زغلول');
-                              else if (valEn === 'HQ Main Branch') setEmpFormBankBranchAr('الفرع الرئيسي');
-                              else if (valEn === 'Mohandessin Branch') setEmpFormBankBranchAr('فرع المهندسين');
-                              else if (valEn === 'Nasr City Branch') setEmpFormBankBranchAr('فرع مدينة نصر');
-                              else if (valEn === 'Zamalek Branch') setEmpFormBankBranchAr('فرع الزمالك');
-                              else if (valEn === 'Maadi Branch') setEmpFormBankBranchAr('فرع المعادي');
-                              else if (valEn === 'Heliopolis Branch') setEmpFormBankBranchAr('فرع مصر الجديدة');
-                              else setEmpFormBankBranchAr(valEn);
-                            }} 
-                            className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none text-[#0a1945] font-extrabold"
-                          >
-                            <option value="">{lang === 'ar' ? 'اختر الفرع التابع له...' : 'Select assigned branch...'}</option>
-                            <option value="Al-Mamar Branch">{lang === 'ar' ? 'فرع الممر' : 'Al-Mamar Branch'}</option>
-                            <option value="Roman Theater Branch">{lang === 'ar' ? 'فرع المسرح الروماني' : 'Roman Theater Branch'}</option>
-                            <option value="Saad Zaghloul Branch">{lang === 'ar' ? 'فرع سعد زغلول' : 'Saad Zaghloul Branch'}</option>
-                            <option value="HQ Main Branch">{lang === 'ar' ? 'الفرع الرئيسي' : 'HQ Main Branch'}</option>
-                            <option value="Mohandessin Branch">{lang === 'ar' ? 'فرع المهندسين' : 'Mohandessin Branch'}</option>
-                            <option value="Nasr City Branch">{lang === 'ar' ? 'فرع مدينة نصر' : 'Nasr City Branch'}</option>
-                            <option value="Zamalek Branch">{lang === 'ar' ? 'فرع الزمالك' : 'Zamalek Branch'}</option>
-                            <option value="Maadi Branch">{lang === 'ar' ? 'فرع المعادي' : 'Maadi Branch'}</option>
-                            <option value="Heliopolis Branch">{lang === 'ar' ? 'فرع مصر الجديدة' : 'Heliopolis Branch'}</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1 bg-orange-50 text-orange-700 px-1 py-0.5 rounded text-center shrink border border-orange-100">{lang === 'ar' ? 'تحديد وردية الدوام اليومي والالتزام' : 'Assigned Daily Work Shift Presets'}</label>
-                          <select value={empFormShift} onChange={e=>setEmpFormShift(e.target.value)} className="w-full p-2.5 bg-orange-50/20 border border-orange-100 text-orange-700 rounded-xl outline-none font-black">
-                            {shifts.map(s=>(
-                              <option key={s.id} value={s.id}>{lang === 'ar' ? s.nameAr : s.nameEn}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* TAB 2: Wages and allowances setups */}
-                  {activeEditTab === 'salary' && (
-                    <div className="space-y-4">
-                      <h4 className="text-xs font-black text-[#0a1945] uppercase tracking-wider border-b pb-2">{lang === 'ar' ? 'هيكل الراتب الأساسي والزيادات ومجموعة الكلفة' : 'Base Salary Structure & Base Increments Settings'}</h4>
-                      
-                      {/* Interactive block showing the equation */}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                        <div className="bg-slate-50/70 p-4 rounded-2xl border border-gray-300 flex flex-col justify-between">
-                          <div>
-                            <label className="block text-[10px] font-black text-slate-500 mb-1">{lang === 'ar' ? 'الراتب الأساسي عند التعيين (أساسي التعيين)' : 'Base Salary at Hire (Hiring Base)'}</label>
-                            <span className="text-[9px] text-slate-400 block mb-2 font-medium leading-tight">{lang === 'ar' ? 'الراتب المعتمد في مستند التعيين الأصلي للموظف' : 'Approved standard base contract salary at hire date'}</span>
-                          </div>
-                          <input 
-                            type="number" 
-                            value={empFormSalary} 
-                            onChange={e=>setEmpFormSalary(parseFloat(e.target.value)||0)} 
-                            className="w-full p-2.5 bg-white border border-gray-300 rounded-xl font-bold font-mono outline-none text-[#0a1945]" 
-                            required 
-                          />
-                        </div>
-
-                        <div className="bg-orange-50/55 p-4 rounded-2xl border border-orange-100 flex flex-col justify-between">
-                          <div>
-                            <label className="block text-[10px] font-black text-orange-850 mb-1">{lang === 'ar' ? 'إجمالي الزيادات على الراتب الأساسي (+)' : 'Total Salary Increments (+)'}</label>
-                            <span className="text-[9px] text-orange-600 block mb-2 font-medium leading-tight">{lang === 'ar' ? 'مجموع كافة العلاوات والزيادات التشجيعية التراكمية' : 'Total accumulated base salary increments'}</span>
-                          </div>
-                          <div className="w-full p-2.5 bg-white border border-orange-100 text-orange-750 font-black font-mono rounded-xl text-center shadow-2xs">
-                            +{empFormAllowances.reduce((s, a) => s + a.amount, 0).toLocaleString()} <span className="text-[8px] font-bold">EGP</span>
-                          </div>
-                        </div>
-
-                        <div className="bg-emerald-50/50 p-4 rounded-2xl border border-emerald-150 flex flex-col justify-between">
-                          <div>
-                            <label className="block text-[10px] font-black text-emerald-800 mb-1">{lang === 'ar' ? 'الراتب الأساسي الحالي للموظف (=)' : 'Employee\'s Current Base Salary (=)'}</label>
-                            <span className="text-[9px] text-emerald-600 block mb-2 font-medium leading-tight">{lang === 'ar' ? 'ينتج تلقائياً: أساسي التعيين مضافاً إليه إجمالي الزيادات' : 'Hiring Base Salary + All Accumulative Increments'}</span>
-                          </div>
-                          <div className="w-full p-2.5 bg-white border border-emerald-100 text-emerald-650 font-extrabold font-mono rounded-xl text-center shadow-xs">
-                            {(empFormSalary + empFormAllowances.reduce((s, a) => s + a.amount, 0)).toLocaleString()} <span className="text-[8px] font-bold">EGP</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Second Row of general settings */}
-                      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-1">
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'الدرجة الوظيفية للمسمى (مثل: الدرجة الثالثة)' : 'Grade Designation Rank'}</label>
-                          <input type="text" value={empFormGrade} onChange={e=>setEmpFormGrade(e.target.value)} placeholder="e.g. 05 — مدير مالي" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'مركز التكلفة للموازنة En' : 'Cost Center Budget Tag (En)'}</label>
-                          <input type="text" value={empFormCostCenterEn} onChange={e=>setEmpFormCostCenterEn(e.target.value)} placeholder="e.g. 001 — Finance HQ" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'مركز التكلفة للموازنة Ar' : 'Cost Center Budget Tag (Ar)'}</label>
-                          <input type="text" value={empFormCostCenterAr} onChange={e=>setEmpFormCostCenterAr(e.target.value)} placeholder="مثال: 001 — إدارة الحسابات العامة" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'طبيعة وموقع الدوام (دوام كامل - جزئي - عن بعد)' : 'Assigned Work Type Setting'}</label>
-                          <select value={empFormWorkType} onChange={e=>setEmpFormWorkType(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none font-bold">
-                            <option value="Full-Time">{lang === 'ar' ? 'دوام كامل (رسمي بمقر الشركة)' : 'Full-Time (Onsite Contract)'}</option>
-                            <option value="Part-Time">{lang === 'ar' ? 'دوام جزءي بالتوقيتات' : 'Part-Time'}</option>
-                            <option value="Remote">{lang === 'ar' ? 'عن بعد بالكامل (أونلاين)' : 'Remote work contract'}</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      {/* MULTIPLE ALLOWANCES WORKFLOW PANEL */}
-                      <div className="bg-slate-50/50 p-4 border border-gray-300 rounded-2xl space-y-3 mt-4">
-                        <h5 className="text-[11px] font-black text-slate-700 flex items-center gap-1.5 uppercase tracking-wider border-b pb-1">
-                          <span>{lang === 'ar' ? 'بنود الزيادات الإضافية المقررة على الراتب الأساسي' : 'Enrolled Contractual Salary Increments List'}</span>
-                        </h5>
-                        
-                        {empFormAllowances.length === 0 ? (
-                          <p className="text-[10px] text-slate-400 font-semibold italic">{lang === 'ar' ? 'لا توجـد زيادات مضافة حالياً لملف هذا الموظف.' : 'No salary increments enrolled in this contract yet.'}</p>
-                        ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {empFormAllowances.map((alw) => (
-                              <div key={alw.id} className="bg-white px-3 py-2 rounded-xl border border-gray-300 flex justify-between items-center text-[11px] shadow-2xs">
-                                <div className="text-left rtl:text-right">
-                                  <p className="font-extrabold text-slate-800">{lang === 'ar' ? alw.nameAr : alw.nameEn}</p>
-                                  <p className="text-[10px] text-orange-500 font-mono font-bold">+{alw.amount.toLocaleString()} EGP</p>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveAllowanceFromForm(alw.id)}
-                                  className="p-1 text-red-500 hover:bg-red-50 hover:text-red-700 rounded-lg transition"
-                                  title={lang === 'ar' ? 'حذف البند' : 'Delete increment'}
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {/* Subform to append a new allowance */}
-                        <div className="bg-white p-3 rounded-xl border border-gray-300/80 space-y-3">
-                          <p className="text-[10px] font-black text-[#0a1945]">{lang === 'ar' ? 'تسجيل وإعلاء بند زيادة جديد للراتب الأساسي' : 'Enact New Salary Increment Option'}</p>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                            <div>
-                              <label className="block text-[9px] font-bold text-slate-400 mb-1">{lang === 'ar' ? 'مسمى بند الزيادة بالعربية' : 'Increment Title (Ar)'}</label>
-                              <input
-                                type="text"
-                                value={newAlwTypeAr}
-                                onChange={(e) => setNewAlwTypeAr(e.target.value)}
-                                placeholder={lang === 'ar' ? 'مثال: علاوة دورية سنوية' : 'e.g. Merit Increment'}
-                                className="w-full px-2.5 py-1.5 bg-slate-50 border border-gray-300 rounded-lg font-bold text-[11px] outline-none"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[9px] font-bold text-slate-400 mb-1">{lang === 'ar' ? 'مسمى بند الزيادة بالإنجليزية' : 'Increment Title (En)'}</label>
-                              <input
-                                type="text"
-                                value={newAlwTypeEn}
-                                onChange={(e) => setNewAlwTypeEn(e.target.value)}
-                                placeholder="e.g. Annual base increment"
-                                className="w-full px-2.5 py-1.5 bg-slate-50 border border-gray-300 rounded-lg font-bold text-[11px] outline-none"
-                              />
-                            </div>
-                            <div className="flex gap-2">
-                              <div className="flex-1">
-                                <label className="block text-[9px] font-bold text-slate-400 mb-1">{lang === 'ar' ? 'القيمة المالية (ج.م)' : 'Amount (EGP)'}</label>
-                                <input
-                                  type="number"
-                                  value={newAlwAmount || ''}
-                                  onChange={(e) => setNewAlwAmount(parseFloat(e.target.value) || 0)}
-                                  placeholder="500"
-                                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-gray-300 rounded-lg font-bold font-mono text-[11px] outline-none"
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                onClick={handleAddAllowanceToForm}
-                                className="bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-[10px] px-3.5 rounded-lg active:scale-95 transition flex items-center justify-center h-[31px]"
-                              >
-                                <Plus size={14} className="mr-0.5" />
-                                <span>{lang === 'ar' ? 'إضافة' : 'Add'}</span>
-                              </button>
-                            </div>
-                          </div>
-                          
-                          {/* Presets Grid to speed things up */}
-                          <div className="flex flex-wrap gap-1.5 items-center pt-2 border-t border-black">
-                            <span className="text-[9px] font-bold text-slate-400">{lang === 'ar' ? 'قوالب زيادات جاهزة:' : 'Presets:'}</span>
-                            {[
-                              { ar: 'زيادة سنوية دورية', en: 'Annual regular increment', val: 600 },
-                              { ar: 'علاوة ترقية استثنائية', en: 'Exceptional promotion raise', val: 1500 },
-                              { ar: 'علاوة مواجهة التضخم', en: 'Cost of living support', val: 1000 },
-                              { ar: 'زيادة جدارة وتقييم تميز', en: 'Merit quality performance', val: 800 },
-                              { ar: 'علاوة مسؤولية العهدة', en: 'Treasury accountability duty', val: 400 }
-                            ].map((p, idx) => (
-                              <button
-                                key={idx}
-                                type="button"
-                                onClick={() => {
-                                  setNewAlwTypeAr(p.ar);
-                                  setNewAlwTypeEn(p.en);
-                                  setNewAlwAmount(p.val);
-                                }}
-                                className="px-2 py-0.5 bg-slate-100 hover:bg-orange-50 hover:text-orange-600 rounded-lg text-[9px] font-extrabold text-slate-500 transition cursor-pointer"
-                              >
-                                {lang === 'ar' ? p.ar : p.en} (+{p.val})
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* SALES COMMISSION / SALES PLAN SUBSECTION - WITH A THIN ORANGE LINE SEPARATOR */}
-                      <div className="border-t border-orange-500/40 my-6 pt-5">
-                        <h4 className="text-xs font-black text-orange-600 uppercase tracking-wider mb-3.5 flex items-center gap-2">
-                          <span className="w-1.5 h-3.5 bg-orange-500 rounded-xs" />
-                          <span>{lang === 'ar' ? 'خطة تفعيل المبيعات والعمولات للأداء' : 'Direct Performance Sales Plan & Commissions'}</span>
-                        </h4>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                          <div>
-                            <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'طريقة احتساب العمولات' : 'Commission Type'}</label>
-                            <select value={empFormCommType} onChange={e=>setEmpFormCommType(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none font-bold">
-                              <option value="None">{lang === 'ar' ? 'لا يوجد عمولة حالياً' : 'None / Not Applicable'}</option>
-                              <option value="Percentage">{lang === 'ar' ? 'نسبة مئوية (%) من المبيعات' : 'Percentage (%) on sales volume'}</option>
-                              <option value="Fixed">{lang === 'ar' ? 'حافز أداء ثابت مقطوع' : 'Fixed bonus payout'}</option>
-                            </select>
-                          </div>
-                          
-                          {empFormCommType !== 'None' && (
-                            <>
-                              <div>
-                                <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'نسبة العمولة المئوية (%)' : 'Commission Rate (%)'}</label>
-                                <input type="number" step="0.01" value={empFormCommRate} onChange={e=>setEmpFormCommRate(parseFloat(e.target.value)||0)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl font-bold font-mono outline-none" />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'مبلغ الحافز المقطوع (ج.م)' : 'Fixed payout amount (EGP)'}</label>
-                                <input type="number" value={empFormCommAmount} onChange={e=>setEmpFormCommAmount(parseFloat(e.target.value)||0)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl font-bold font-mono outline-none" />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-[#0a1945] font-extrabold mb-1">{lang === 'ar' ? 'الحد الأدنى لتنشيط العمولة (Quota)' : 'Sales Quota Floor target (EGP)'}</label>
-                                <input type="number" value={empFormCommMinSales} onChange={e=>setEmpFormCommMinSales(parseFloat(e.target.value)||0)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl font-bold font-mono outline-none" />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'تاريخ بداية السريان' : 'Timeline Commencement Date'}</label>
-                                <input type="date" value={empFormCommStartDate} onChange={e=>setEmpFormCommStartDate(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none font-mono font-bold" />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'تاريخ نهاية السريان' : 'Timeline Expiration Date'}</label>
-                                <input type="date" value={empFormCommEndDate} onChange={e=>setEmpFormCommEndDate(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none font-mono font-bold" />
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* TAB 3: Welfare & Bank Account */}
-                  {activeEditTab === 'ins' && (
-                    <div className="space-y-4">
-                      <h4 className="text-xs font-black text-[#0a1945] uppercase tracking-wider border-b pb-2">{lang === 'ar' ? 'اللوائح والاشتراكات التأمينية الحكومية' : 'Social Insurance Registry Setup'}</h4>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'الرقم التأميني للموظف' : 'Insurance Code / File number'}</label>
-                          <input type="text" value={empFormInsNumber} onChange={e=>setEmpFormInsNumber(e.target.value)} placeholder="e.g. 54129845" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl font-mono outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'تاريخ الاشتراك والتسجيل' : 'Insurance Activation Date'}</label>
-                          <input type="date" value={empFormInsSubDate} onChange={e=>setEmpFormInsSubDate(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none font-mono" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'قيمة الأجر التأميني للشهر' : 'Insured Base Salary Wage (EGP)'}</label>
-                          <input type="number" value={empFormInsWage} onChange={e=>setEmpFormInsWage(parseFloat(e.target.value)||0)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl font-mono font-bold outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'حصة الموظف من سداد التأمين (%)' : 'Employee Deduct % (Default 11%)'}</label>
-                          <input type="number" value={empFormInsRateEmp} onChange={e=>setEmpFormInsRateEmp(parseFloat(e.target.value)||0)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl font-mono font-bold outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'حصة الشركة من التمويل (%)' : 'Employer Contribution % (Default 18.75%)'}</label>
-                          <input type="number" value={empFormInsRateComp} onChange={e=>setEmpFormInsRateComp(parseFloat(e.target.value)||0)} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl font-mono font-bold outline-none" />
-                        </div>
-
-                        {/* Orange partition separator for Bank Details inside the form */}
-                        <div className="md:col-span-3 border-t-2 border-orange-500 pt-4 mt-2">
-                          <h4 className="text-xs font-black text-[#0a1945] uppercase tracking-wider pb-1">{lang === 'ar' ? 'بيانات البنك والحساب التفصيلية للتحويل' : 'Banking Credentials for Automated Bank Auditing'}</h4>
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'اسم البنك بالإنجليزية' : 'Bank Name (En)'}</label>
-                          <input type="text" value={empFormBankNameEn} onChange={e=>setEmpFormBankNameEn(e.target.value)} placeholder="e.g. CIB Bank Egypt" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'اسم البنك بالعربية' : 'Bank Name (Ar)'}</label>
-                          <input type="text" value={empFormBankNameAr} onChange={e=>setEmpFormBankNameAr(e.target.value)} placeholder="مثال: البنك التجاري الدولي CIB" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'اسم المستفيد في البنك En' : 'Beneficiary Account Holder (En)'}</label>
-                          <input type="text" value={empFormBankHolderEn} onChange={e=>setEmpFormBankHolderEn(e.target.value)} placeholder="e.g. Ahmed Ahmed Aly" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'اسم المستفيد في البنك Ar' : 'Beneficiary Account Holder (Ar)'}</label>
-                          <input type="text" value={empFormBankHolderAr} onChange={e=>setEmpFormBankHolderAr(e.target.value)} placeholder="مثال: أحمد أحمد علي" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'رقم الحساب المصرفي (الدقيق)' : 'Bank Account Number'}</label>
-                          <input type="text" value={empFormBankAccountNum} onChange={e=>setEmpFormBankAccountNum(e.target.value)} placeholder="100054321012" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl font-mono outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'رمز السويفت الدولي (SWIFT)' : 'SWIFT Code'}</label>
-                          <input type="text" value={empFormBankSwift} onChange={e=>setEmpFormBankSwift(e.target.value)} placeholder="CIBEEGXX" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl font-mono outline-none" />
-                        </div>
-                        <div className="md:col-span-2">
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'رقم الآيبان الدولي الحسابي (IBAN)' : 'IBAN Account Code'}</label>
-                          <input type="text" value={empFormBankIban} onChange={e=>setEmpFormBankIban(e.target.value)} placeholder="EG12000201000456789120001" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl font-mono outline-none" />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-extrabold text-slate-400 mb-1">{lang === 'ar' ? 'اسم فرع البنك المسجل' : 'Account Bank Branch Name'}</label>
-                          <input type="text" value={empFormBankBranchAr} onChange={e=>setEmpFormBankBranchAr(e.target.value)} placeholder="مثال: فرع المهندسين" className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none" />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {activeEditTab === 'system' && (
-                    <div className="space-y-4">
-                      <h4 className="text-xs font-black text-[#0a1945] uppercase tracking-wider border-b pb-2">
-                        {lang === 'ar' ? 'تهيئة صلاحيات واستخدام النظام للموظف' : 'Configure System Access & Security Permissions'}
-                      </h4>
-
-                      {/* Main system user toggle */}
-                      <div className="flex items-center gap-3 bg-orange-50/50 p-4 rounded-2xl border border-orange-100">
-                        <input
-                          type="checkbox"
-                          id="empFormIsSystemUser"
-                          className="w-4.5 h-4.5 accent-orange-500 rounded cursor-pointer"
-                          checked={empFormIsSystemUser}
-                          onChange={(e) => setEmpFormIsSystemUser(e.target.checked)}
-                        />
-                        <label htmlFor="empFormIsSystemUser" className="text-xs font-black text-slate-700 cursor-pointer select-none">
-                          {lang === 'ar' ? 'تمكين الموظف كمستخدم نشط للسيستم' : 'Enable employee as an active system user'}
-                        </label>
-                      </div>
-
-                      {empFormIsSystemUser && (
-                        <motion.div
-                          initial={{ opacity: 0, y: 10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          className="space-y-4"
-                        >
-                          {/* Username & Password */}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                              <label className="block text-[10px] font-extrabold text-slate-400 mb-1">
-                                {lang === 'ar' ? 'اسم المستخدم (Username)' : 'Username'}
-                              </label>
-                              <input
-                                type="text"
-                                value={empFormUsername}
-                                onChange={(e) => setEmpFormUsername(e.target.value)}
-                                placeholder="eg. sara_mahod"
-                                className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none font-medium"
-                                required={empFormIsSystemUser}
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-extrabold text-slate-400 mb-1">
-                                {lang === 'ar' ? 'كلمة المرور المؤقتة' : 'Temporary Password'}
-                              </label>
-                              <input
-                                type="password"
-                                value={empFormPassword}
-                                onChange={(e) => setEmpFormPassword(e.target.value)}
-                                placeholder="••••••••"
-                                className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none font-mono font-bold"
-                                required={empFormIsSystemUser}
-                              />
-                            </div>
-                          </div>
-
-                          {/* Permission group selection & cashier toggle */}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div>
-                              <label className="block text-[10px] font-extrabold text-slate-400 mb-1">
-                                {lang === 'ar' ? 'مجموعة الصلاحيات الافتراضية' : 'Default Security Permission Group'}
-                              </label>
-                              <select
-                                value={empFormPermGroup}
-                                onChange={(e) => handlePermGroupChange(e.target.value)}
-                                className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none font-bold text-slate-700 cursor-pointer"
-                              >
-                                {PERM_GROUPS.map((grp) => (
-                                  <option key={grp.id} value={grp.id}>
-                                    {lang === 'ar' ? grp.nameAr : grp.nameEn}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                            
-                            <div className="flex flex-col justify-end">
-                              <div className="flex items-center gap-2.5 bg-slate-50 p-3 rounded-xl border border-gray-300">
-                                <input
-                                  type="checkbox"
-                                  id="empFormIsCashierOrRep"
-                                  className="w-4 h-4 accent-orange-500 rounded cursor-pointer"
-                                  checked={empFormIsCashierOrRep}
-                                  onChange={(e) => setEmpFormIsCashierOrRep(e.target.checked)}
-                                />
-                                <div className="leading-tight">
-                                  <label htmlFor="empFormIsCashierOrRep" className="block text-[10px] font-black text-slate-700 cursor-pointer select-none">
-                                    {lang === 'ar' ? 'إنشاء وتخصيص خزينة/صندوق فرعي للموظف باسمه' : 'Provision a dedicated Cash Safe / Drawer'}
-                                  </label>
-                                  <span className="text-[9px] text-slate-400 block font-medium mt-0.5">
-                                    {lang === 'ar' ? '(تلقائي للكاشير والمندوبين، وغير مطلوب لموظفي الـ HR والإدارة)' : '(Auto-enabled for Cashiers/Reps, unneeded for HR/Admin)'}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Detailed individual permission customization table */}
-                          <div className="border border-gray-300 rounded-2xl overflow-hidden mt-4 bg-white">
-                            <div className="bg-slate-50 p-3 border-b border-gray-300 flex items-center justify-between">
-                              <span className="text-[10px] font-black text-[#0a1945] uppercase tracking-wider">
-                                {lang === 'ar' ? 'جدول الصلاحيات المخصصة لشاشات النظام' : 'Detailed UI Access & Operations Customization'}
-                              </span>
-                              <span className="bg-[#0a1945] text-white text-[9px] font-bold px-2 py-0.5 rounded-full">
-                                {lang === 'ar' ? `المجموعة الحالية: ${PERM_GROUPS.find(g=>g.id===empFormPermGroup)?.nameAr || empFormPermGroup}` : `Active template: ${empFormPermGroup}`}
-                              </span>
-                            </div>
-                            <div className="overflow-x-auto">
-                              <table className="w-full text-left rtl:text-right border-collapse text-[11px]">
-                                <thead>
-                                  <tr className="bg-slate-105 text-slate-500 font-extrabold border-b border-gray-300">
-                                    <th className="p-3 font-black text-slate-600">{lang === 'ar' ? 'الرابط الأساسي / الشاشة (السايد بار)' : 'Sidebar Section'}</th>
-                                    <th className="p-3 text-center w-14 font-black">{lang === 'ar' ? 'عرض' : 'View'}</th>
-                                    <th className="p-3 text-center w-14 font-black">{lang === 'ar' ? 'إضافة' : 'Add'}</th>
-                                    <th className="p-3 text-center w-14 font-black">{lang === 'ar' ? 'تعديل' : 'Edit'}</th>
-                                    <th className="p-3 text-center w-14 font-black">{lang === 'ar' ? 'تصدير' : 'Export'}</th>
-                                    <th className="p-3 text-center w-14 font-black">{lang === 'ar' ? 'حذف' : 'Delete'}</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {SCREENS_LIST.map((scr) => {
-                                    const userScrPerm = empFormCustomPermissions?.[scr.id] || { view: false, add: false, edit: false, export: false, delete: false };
-                                    return (
-                                      <tr key={scr.id} className="border-b border-gray-300 hover:bg-slate-50/50 transition">
-                                        <td className="p-3 font-extrabold text-slate-700">
-                                          {lang === 'ar' ? scr.nameAr : scr.nameEn}
-                                          <span className="block text-[8px] text-slate-400 font-mono mt-0.5 font-normal uppercase">{scr.id} navigation route</span>
-                                        </td>
-                                        {(['view', 'add', 'edit', 'export', 'delete'] as const).map((act) => (
-                                          <td key={act} className="p-3 text-center">
-                                            <input
-                                              type="checkbox"
-                                              className="w-4 h-4 accent-orange-500 rounded cursor-pointer scale-95"
-                                              checked={userScrPerm[act] || false}
-                                              onChange={() => handleTogglePermission(scr.id, act)}
-                                            />
-                                          </td>
-                                        ))}
-                                      </tr>
-                                    );
-                                  })}
-                                </tbody>
-                              </table>
-                            </div>
-                          </div>
-                        </motion.div>
-                      )}
-                    </div>
-                  )}
-
-                </div>
-
-                {/* Modal Footer controls */}
-                <div className="p-5 border-t bg-slate-50 flex items-center justify-end gap-3 rounded-b-[32px] shrink-0">
-                  <button 
-                    type="button"
-                    onClick={() => setIsEmpModalOpen(false)}
-                    className="px-5 py-2.5 bg-slate-100 hover:bg-slate-250 text-slate-600 rounded-lg text-xs font-black transition cursor-pointer"
-                  >
-                    {lang === 'ar' ? 'إلغاء الأمر' : 'Cancel'}
-                  </button>
-                  <button 
-                    type="submit"
-                    className="px-8 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg transition cursor-pointer hover:shadow-md text-xs"
-                  >
-                    {editingEmpId ? (lang === 'ar' ? 'حفظ وتحديث الملف' : 'Save Profile Specs') : (lang === 'ar' ? 'اعتماد العقد وتسجيل الموظف' : 'Sign & Hire Employee')}
-                  </button>
-                </div>
-
-              </form>
-                    </motion.div>
-                  </div>
-        )}
-      </AnimatePresence>
+      <EmployeeRegistrationModal
+        isOpen={isEmpModalOpen}
+        onClose={() => { setIsEmpModalOpen(false); setEditingEmpId(null); }}
+        onSave={handleSaveEmployee}
+        editingEmployee={editingEmpId ? staff.find(emp => emp.id === editingEmpId) || null : null}
+        departments={departments}
+        sections={sections}
+        employeeGroups={employeeGroups}
+        shifts={shifts}
+        jobTitles={jobTitles}
+        identityTypes={identityTypes}
+        financialSettings={financialSettings}
+        lang={lang}
+      />
 
       {/* ========================================================== */}
       {/* BEAUTIFUL MANUAL ATTENDANCE POPUP REGISTER MODAL */}
@@ -15172,7 +10515,29 @@ export const EmployeesTab: React.FC<{
                   </select>
                 </div>
 
-                {/* 3. Record Time manually */}
+                {/* 3. Branch Dropdown */}
+                <div className="space-y-1.5 text-left rtl:text-right">
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    {lang === 'ar' ? 'الفرع' : 'Branch'}
+                  </label>
+                  <select
+                    value={manualAttendanceBranch}
+                    onChange={(e) => setManualAttendanceBranch(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-205 rounded-xl text-xs font-bold text-[#0a1945] outline-none focus:border-orange-400 cursor-pointer text-center"
+                    required
+                  >
+                    <option value="" disabled>
+                      {lang === 'ar' ? '-- حدد الفرع --' : '-- Select branch --'}
+                    </option>
+                    {ATTENDANCE_BRANCHES.map((br) => (
+                      <option key={br.id} value={br.id} className="font-bold">
+                        {lang === 'ar' ? br.nameAr : br.nameEn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* 4. Record Time manually */}
                 <div className="space-y-1.5 text-left rtl:text-right">
                   <label className="block text-[10px] font-black uppercase tracking-wider text-slate-400">
                     {lang === 'ar' ? 'تسجيل الوقت' : 'Record Time'}

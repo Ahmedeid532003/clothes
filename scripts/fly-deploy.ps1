@@ -41,7 +41,7 @@ try {
     $r = Invoke-WebRequest -Uri $healthUrl -UseBasicParsing -TimeoutSec 45
     Write-Host "Response: $($r.Content)" -ForegroundColor Green
 } catch {
-    Write-Host "Health check not ready yet — see: flyctl logs -a $App" -ForegroundColor Yellow
+    Write-Host "Health check not ready yet - see: flyctl logs -a $App" -ForegroundColor Yellow
 }
 
 Write-Host ""
@@ -50,4 +50,4 @@ Write-Host "  flyctl ssh console -a $App"
 Write-Host "  python manage.py seed_platform"
 Write-Host "  python manage.py seed_demo_tenant"
 Write-Host ""
-Write-Host "Frontend: npm run pack:cloudflare  (see docs/DEPLOY-FLY.md)" -ForegroundColor Cyan
+Write-Host "Frontend: npm run pack:cloudflare (see docs/DEPLOY-FLY.md)" -ForegroundColor Cyan

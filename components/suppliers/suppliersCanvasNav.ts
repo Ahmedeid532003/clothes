@@ -1,6 +1,6 @@
-/** ERP supplier tabs ↔ original V13 suppliers sub-menus (6 branches). */
+/** ERP supplier tabs ↔ suppliers-v13 sub-tabs (AI Studio الموردين module). */
 
-export const SUPPLIERS_CANVAS_SUBTABS = [
+export const SUPPLIERS_CANVAS_TABS = [
   'supplier-categories',
   'supplier-data',
   'sale-discount-note',
@@ -9,49 +9,33 @@ export const SUPPLIERS_CANVAS_SUBTABS = [
   'supplier-reports',
 ] as const;
 
-export type SuppliersCanvasSubTab = (typeof SUPPLIERS_CANVAS_SUBTABS)[number];
+export type SuppliersCanvasTab = (typeof SUPPLIERS_CANVAS_TABS)[number];
 
-const ERP_TO_SUB: Record<string, SuppliersCanvasSubTab> = {
-  'supplier-categories': 'supplier-categories',
+/** Legacy ERP tabs that should open the same canvas branch. */
+const LEGACY_TAB_MAP: Record<string, SuppliersCanvasTab> = {
+  suppliers: 'supplier-data',
   'supplier-types': 'supplier-categories',
   'supplier-groups': 'supplier-categories',
-  'supplier-data': 'supplier-data',
-  suppliers: 'supplier-data',
-  'sale-discount-note': 'sale-discount-note',
   'store-discounts': 'sale-discount-note',
-  'supplier-discount-note': 'supplier-discount-note',
   'supplier-discounts': 'supplier-discount-note',
-  'supplier-payments': 'supplier-payments',
-  'supplier-reports': 'supplier-reports',
   'supplier-weekly-reports': 'supplier-reports',
   'supplier-accounts': 'supplier-reports',
   'supplier-inventories': 'supplier-reports',
-  'general-item-movement': 'supplier-reports',
 };
 
 export function isSuppliersCanvasRoute(tab: string): boolean {
-  return tab in ERP_TO_SUB;
+  if ((SUPPLIERS_CANVAS_TABS as readonly string[]).includes(tab)) return true;
+  return tab in LEGACY_TAB_MAP;
 }
 
-export function suppliersTabToSubTab(tab: string): SuppliersCanvasSubTab {
-  return ERP_TO_SUB[tab] ?? 'supplier-data';
-}
-
-export function suppliersSubTabToErpTab(sub: string): string {
-  switch (sub) {
-    case 'supplier-categories':
-      return 'supplier-categories';
-    case 'supplier-data':
-      return 'supplier-data';
-    case 'sale-discount-note':
-      return 'sale-discount-note';
-    case 'supplier-discount-note':
-      return 'supplier-discount-note';
-    case 'supplier-payments':
-      return 'supplier-payments';
-    case 'supplier-reports':
-      return 'supplier-reports';
-    default:
-      return 'supplier-data';
+export function suppliersTabToSubTab(tab: string): SuppliersCanvasTab {
+  if ((SUPPLIERS_CANVAS_TABS as readonly string[]).includes(tab)) {
+    return tab as SuppliersCanvasTab;
   }
+  return LEGACY_TAB_MAP[tab] ?? 'supplier-data';
+}
+
+export function suppliersSubTabToErpTab(subTab: string): string {
+  if ((SUPPLIERS_CANVAS_TABS as readonly string[]).includes(subTab)) return subTab;
+  return 'supplier-data';
 }

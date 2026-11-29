@@ -13,7 +13,7 @@ type Props = {
   onNavigate: (tab: string) => void;
 };
 
-const SUPPLIERS_CANVAS_CACHE_BUST = 'v13-accent-restore-orange-20260808a';
+const SUPPLIERS_CANVAS_CACHE_BUST = 'v13-suppliers-studio-parity-20261127b';
 
 /**
  * Suppliers canvas host — same pattern as Music1ProductCanvas / PurchasesCanvasPage.

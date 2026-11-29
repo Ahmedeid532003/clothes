@@ -1,6 +1,8 @@
 export type NavSubItem = {
   id: string;
   tab: string;
+  /** Non-clickable group label in sidebar (AI Studio section headers). */
+  sectionHeader?: boolean;
 };
 
 export type NavItem = {
@@ -8,13 +10,38 @@ export type NavItem = {
   items: NavSubItem[];
 };
 
+/** Top analytics links — AI Studio order: dashboard then home (settings is last in sidebar). */
 export const ANALYTICS_NAV = [
-  { id: 'home', tab: 'home' },
   { id: 'dashboard', tab: 'dashboard' },
+  { id: 'home', tab: 'home' },
+] as const;
+
+export const SETTINGS_NAV = [
   { id: 'settings', tab: 'settings' },
 ] as const;
 
-/** 10 V13 employees branches — same order as employees-v13 hrMenus */
+/** التقارير — AI Studio hub + report category screens */
+export const REPORTS_NAV: NavItem[] = [
+  {
+    id: 'reports',
+    items: [
+      { id: 'reportsHub', tab: 'reports' },
+      { id: 'salesReports', tab: 'sales-reports' },
+      { id: 'purchaseReports', tab: 'purchase-reports' },
+      { id: 'customerReports', tab: 'customer-reports' },
+      { id: 'accountReports', tab: 'account-reports' },
+      { id: 'sellerPerformance', tab: 'seller-performance' },
+      { id: 'generalItemMovement', tab: 'general-item-movement' },
+    ],
+  },
+];
+
+/** مساعدة — يفتح الإعدادات / واجهة المساعدة */
+export const HELP_NAV = [
+  { id: 'help', tab: 'settings' },
+] as const;
+
+/** 10 V13 employees branches — same order as Studio الموظفين submenus */
 export const HR_NAV: NavItem[] = [
   {
     id: 'employees',
@@ -23,9 +50,9 @@ export const HR_NAV: NavItem[] = [
       { id: 'workShifts', tab: 'work-shifts' },
       { id: 'employeeData', tab: 'employee-data' },
       { id: 'attendance', tab: 'attendance' },
+      { id: 'leaves', tab: 'leaves' },
       { id: 'bonuses', tab: 'bonuses' },
       { id: 'deductions', tab: 'deductions' },
-      { id: 'employeeCommissions', tab: 'employee-commissions' },
       { id: 'payroll', tab: 'payroll' },
       { id: 'payrollPayments', tab: 'payment-auth-types' },
       { id: 'employeeReports', tab: 'employee-reports' },
@@ -44,6 +71,7 @@ export const MANAGEMENT_NAV: NavSubItem[] = [
   { id: 'pmAddition', tab: 'item-addition' },
   { id: 'pmDestruction', tab: 'item-destruction' },
   { id: 'pmPriceMod', tab: 'price-modification' },
+  { id: 'pmOffers', tab: 'product-offers' },
   { id: 'pmInventoryCheck', tab: 'inventory-check' },
   { id: 'pmBarcode', tab: 'barcode-printing' },
   { id: 'pmReports', tab: 'product-reports-shortcut' },
@@ -97,84 +125,68 @@ export const POS_NAV: NavItem[] = [
   },
 ];
 
+/** الحسابات — نفس ترتيب ma7aly-erp.ai.studio */
 export const ACCOUNTING_NAV: NavItem[] = [
   {
-    id: 'accountingCore',
+    id: 'accounting',
     items: [
+      { id: 'accountCategories', tab: 'account-categories' },
+      { id: 'bankAccountsCategory', tab: 'bank-accounts-category' },
+      { id: 'visaMachinesCategory', tab: 'visa-machines-category' },
+      { id: 'salesPaymentMethods', tab: 'sales-payment-methods' },
+      { id: 'expenseTypesCategory', tab: 'expense-types-category' },
+      { id: 'accountExpenses', tab: 'account-expenses' },
       { id: 'chartOfAccounts', tab: 'chart-of-accounts' },
-      { id: 'currencies', tab: 'currencies' },
-      { id: 'assetDepreciation', tab: 'asset-depreciation' },
-    ],
-  },
-  {
-    id: 'financialReports',
-    items: [
       { id: 'journalEntries', tab: 'journal-entries' },
-      { id: 'trialBalance', tab: 'trial-balance' },
-      { id: 'balanceSheet', tab: 'balance-sheet' },
-      { id: 'incomeStatement', tab: 'income-statement' },
       { id: 'generalLedger', tab: 'general-ledger' },
-    ],
-  },
-  {
-    id: 'expenses',
-    items: [
-      { id: 'generalExpenses', tab: 'general-expenses' },
-      { id: 'payrollAdvances', tab: 'payroll-advances' },
-      { id: 'paymentCheques', tab: 'payment-cheques' },
-      { id: 'cashShifts', tab: 'cash-shifts' },
-      { id: 'shiftHandovers', tab: 'shift-handovers' },
-      { id: 'treasuryMovements', tab: 'treasury-movements' },
-      { id: 'pendingShifts', tab: 'pending-shifts' },
-      { id: 'enterpriseCashBalances', tab: 'enterprise-cash-balances' },
-    ],
-  },
-  {
-    id: 'banking',
-    items: [
-      { id: 'banks', tab: 'banks' },
-      { id: 'bankAccounts', tab: 'bank-accounts' },
-      { id: 'cheques', tab: 'cheques' },
-      { id: 'cardTransactions', tab: 'card-transactions' },
-      { id: 'eWallets', tab: 'e-wallets' },
-      { id: 'bankingStatements', tab: 'banking-statements' },
-      { id: 'paymentMethodsDashboard', tab: 'payment-methods-dashboard' },
+      { id: 'trialBalance', tab: 'trial-balance' },
+      { id: 'incomeStatement', tab: 'income-statement' },
+      { id: 'accountChequeDisbursements', tab: 'account-cheque-disbursements' },
+      { id: 'shiftManagement', tab: 'shift-management' },
+      { id: 'accountReports', tab: 'account-reports' },
     ],
   },
 ];
 
+/** سندات دفع / قبض — نفس ترتيب ma7aly-erp.ai.studio */
+export const VOUCHERS_NAV: NavItem[] = [
+  {
+    id: 'vouchers',
+    items: [
+      { id: 'disbursals', tab: 'disbursals' },
+      { id: 'voucherSupplierPayments', tab: 'voucher-supplier-payments' },
+      { id: 'chequeDisbursements', tab: 'cheque-disbursements' },
+      { id: 'voucherExpenses', tab: 'voucher-expenses' },
+      { id: 'ownerWithdrawals', tab: 'owner-withdrawals' },
+      { id: 'ownerDeposits', tab: 'owner-deposits' },
+      { id: 'bankDeposits', tab: 'bank-deposits' },
+      { id: 'voucherInstallments', tab: 'voucher-installments' },
+      { id: 'voucherCustomerPayments', tab: 'voucher-customer-payments' },
+    ],
+  },
+];
+
+/** Customers menu — same structure/labels as ma7aly-erp.ai.studio */
 export const CRM_NAV: NavItem[] = [
   {
     id: 'customers',
     items: [
-      { id: 'customerDashboard', tab: 'customer-dashboard' },
-      { id: 'customerTypes', tab: 'customer-types' },
-      { id: 'customerGroups', tab: 'customer-groups' },
-      { id: 'customersList', tab: 'customers' },
-      { id: 'customerAccounts', tab: 'customer-accounts' },
-      { id: 'customerArrears', tab: 'customer-arrears' },
+      { id: 'customerCategories', tab: 'customer-categories' },
+      { id: 'sectionIndividualCustomers', tab: 'section-individual', sectionHeader: true },
+      { id: 'customerDataIndividual', tab: 'customer-data' },
+      { id: 'customerPaymentSystems', tab: 'customer-payment-systems' },
       { id: 'customerInstallments', tab: 'customer-installments' },
-      { id: 'installmentCollection', tab: 'installment-collection' },
-      { id: 'installmentFollowUp', tab: 'installment-follow-up' },
-      { id: 'customerConsignment', tab: 'customer-consignment' },
-      { id: 'customerStockCount', tab: 'customer-stock-count' },
+      { id: 'sectionCorporateCustomers', tab: 'section-corporate', sectionHeader: true },
+      { id: 'customerDataCorporate', tab: 'customer-data-corporate' },
+      { id: 'customerPayments', tab: 'customer-payments' },
+      { id: 'customerInventory', tab: 'customer-inventory' },
+      { id: 'customerReports', tab: 'customer-reports' },
     ],
   },
 ];
 
 export const ERP_NAV: NavItem[] = [
-  {
-    id: 'sales',
-    items: [
-      { id: 'scanOrders', tab: 'scan-orders' },
-      { id: 'salesInvoices', tab: 'sales-invoices' },
-      { id: 'salesReturns', tab: 'sales-returns' },
-      { id: 'taxInvoices', tab: 'tax-invoices' },
-      { id: 'salesQuotations', tab: 'sales-quotations' },
-      { id: 'customerReservations', tab: 'customer-reservations' },
-      { id: 'sellerPerformance', tab: 'seller-performance' },
-    ],
-  },
+  /** AI Studio order: suppliers → purchases → sales */
   {
     id: 'suppliers',
     items: [
@@ -195,6 +207,21 @@ export const ERP_NAV: NavItem[] = [
       { id: 'purchaseOrders', tab: 'purchase-orders' },
       { id: 'shippingCompanies', tab: 'shipping-companies' },
       { id: 'purchaseReports', tab: 'purchase-reports' },
+    ],
+  },
+  {
+    id: 'sales',
+    items: [
+      { id: 'salesOrders', tab: 'sales-orders' },
+      { id: 'salesOrderFast', tab: 'sales-order-fast' },
+      { id: 'newSalesInvoiceCustom', tab: 'new-sales-invoice-custom' },
+      { id: 'salesInvoices', tab: 'sales-invoices' },
+      { id: 'salesReturns', tab: 'sales-returns' },
+      { id: 'salesQuotations', tab: 'sales-quotations' },
+      { id: 'salesReservations', tab: 'sales-reservations' },
+      { id: 'salesPos', tab: 'sales-pos' },
+      { id: 'salesTaxInvoices', tab: 'sales-tax-invoices' },
+      { id: 'salesReports', tab: 'sales-reports' },
     ],
   },
 ];

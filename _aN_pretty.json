@@ -1,0 +1,160 @@
+[
+  {
+    "id": "JE-2026-001",
+    "entryNumber": "JV-2026-0089",
+    "date": "2026-09-03",
+    "branch": "المسرح الرومانى",
+    "entryType": "sales",
+    "referenceNo": "INV-2026-1045",
+    "description": "قيد مبيعات نقدية وفيزا لنقاط البيع وردية صباحية",
+    "createdBy": "أحمد علي",
+    "status": "posted",
+    "totalAmount": 24700,
+    "lines": [
+      {
+        "id": "L-1",
+        "accountCode": "1201",
+        "accountName": "الصندوق والخزائن النقدية الرئيسية",
+        "lineMemo": "تحصيل كاش نقاط البيع",
+        "debit": 18500,
+        "credit": 0
+      },
+      {
+        "id": "L-2",
+        "accountCode": "1203",
+        "accountName": "بنك CIB - حساب الشركات",
+        "lineMemo": "مبيعات شبكة فيزا POS",
+        "debit": 6200,
+        "credit": 0
+      },
+      {
+        "id": "L-3",
+        "accountCode": "4101",
+        "accountName": "إيرادات المبيعات النقدية",
+        "lineMemo": "إجمالي المبيعات المحققة",
+        "debit": 0,
+        "credit": 24700
+      }
+    ]
+  },
+  {
+    "id": "JE-2026-002",
+    "entryNumber": "JV-2026-0090",
+    "date": "2026-09-03",
+    "branch": "فرع النزهة",
+    "entryType": "expenses",
+    "referenceNo": "EXP-502",
+    "description": "سداد فاتورة كهرباء الفرع نقداً من الخزينة",
+    "createdBy": "محمد هاني",
+    "status": "posted",
+    "totalAmount": 4200,
+    "lines": [
+      {
+        "id": "L-4",
+        "accountCode": "5203",
+        "accountName": "مصروفات الكهرباء والمياه والمرافق",
+        "lineMemo": "فاتورة كهرباء فرع النزهة",
+        "debit": 4200,
+        "credit": 0
+      },
+      {
+        "id": "L-5",
+        "accountCode": "1201",
+        "accountName": "الصندوق والخزائن النقدية الرئيسية",
+        "lineMemo": "صرف نقدي من الخزينة",
+        "debit": 0,
+        "credit": 4200
+      }
+    ]
+  },
+  {
+    "id": "JE-2026-003",
+    "entryNumber": "JV-2026-0091",
+    "date": "2026-09-02",
+    "branch": "المسرح الرومانى",
+    "entryType": "purchases",
+    "referenceNo": "PO-2026-044",
+    "description": "فاتورة توريد بضاعة ملابس شتوية من مصنع النيل للغزل",
+    "createdBy": "سارة أحمد",
+    "status": "posted",
+    "totalAmount": 58000,
+    "lines": [
+      {
+        "id": "L-6",
+        "accountCode": "1206",
+        "accountName": "مخزون البضاعة بالمستودعات والمعارض",
+        "lineMemo": "إضافة بضاعة ملابس للمخزن",
+        "debit": 58000,
+        "credit": 0
+      },
+      {
+        "id": "L-7",
+        "accountCode": "2101",
+        "accountName": "الموردون والدائنون",
+        "lineMemo": "استحقاق مصنع النيل للغزل",
+        "debit": 0,
+        "credit": 58000
+      }
+    ]
+  },
+  {
+    "id": "JE-2026-004",
+    "entryNumber": "JV-2026-0092",
+    "date": "2026-09-02",
+    "branch": "فرع مصر الجديدة",
+    "entryType": "salaries",
+    "referenceNo": "SAL-08-2026",
+    "description": "استحقاق رواتب موظفي فرع مصر الجديدة عن شهر أغسطس",
+    "createdBy": "محمود كمال",
+    "status": "posted",
+    "totalAmount": 32000,
+    "lines": [
+      {
+        "id": "L-8",
+        "accountCode": "5202",
+        "accountName": "مصروفات الرواتب والأجور",
+        "lineMemo": "رواتب موظفي الفرع",
+        "debit": 32000,
+        "credit": 0
+      },
+      {
+        "id": "L-9",
+        "accountCode": "1202",
+        "accountName": "البنك الأهلي المصري - حساب جاري",
+        "lineMemo": "تحويلات رواتب لحسابات الموظفين",
+        "debit": 0,
+        "credit": 32000
+      }
+    ]
+  },
+  {
+    "id": "JE-2026-005",
+    "entryNumber": "JV-2026-0093",
+    "date": "2026-09-01",
+    "branch": "فرع المعادي",
+    "entryType": "manual",
+    "referenceNo": "MEMO-99",
+    "description": "قيد تسوية فروق جرد مخزني وتسوية نقدية مؤقتة",
+    "createdBy": "كريم حسن",
+    "status": "draft",
+    "totalAmount": 1850,
+    "lines": [
+      {
+        "id": "L-10",
+        "accountCode": "5206",
+        "accountName": "مصروفات الصيانة والتجهيزات",
+        "lineMemo": "تسوية فواتير صيانة طارئة",
+        "debit": 1850,
+        "credit": 0
+      },
+      {
+        "id": "L-11",
+        "accountCode": "1201",
+        "accountName": "الصندوق والخزائن النقدية الرئيسية",
+        "lineMemo": "عهدة الكاشير المؤقتة",
+        "debit": 0,
+        "credit": 1850
+      }
+    ]
+  }
+]

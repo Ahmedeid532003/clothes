@@ -3,6 +3,11 @@ import { isProductModuleRoute } from '@/components/product/productModuleNav';
 import { isPurchasesCanvasRoute } from '@/components/purchases/purchasesCanvasNav';
 import { isEmployeesCanvasRoute } from '@/components/hr/employeesCanvasNav';
 import { isSuppliersCanvasRoute } from '@/components/suppliers/suppliersCanvasNav';
+import { isCustomersCanvasRoute } from '@/components/customers/customersCanvasNav';
+import { isSalesCanvasRoute } from '@/components/sales/salesCanvasNav';
+import { isVouchersCanvasRoute } from '@/components/vouchers/vouchersCanvasNav';
+import { isAccountsCanvasRoute } from '@/components/accounts/accountsCanvasNav';
+import { isReportsCanvasRoute } from '@/components/reports/reportsCanvasNav';
 
 const PAGE_ALIASES: Record<string, string[]> = {
   'inventory-management': [
@@ -67,6 +72,12 @@ const PAGE_ALIASES: Record<string, string[]> = {
   'general-expenses': ['expense-vouchers', 'expense-types'],
   'payroll-advances': ['payroll-payments', 'payroll'],
   'payment-cheques': ['cheques'],
+  'voucher-salary': ['payroll-payments', 'payroll'],
+  'voucher-supplier-payments': ['supplier-payments'],
+  'voucher-cheques': ['cheques'],
+  'voucher-expenses': ['expense-vouchers', 'expense-types'],
+  'voucher-installments': ['installment-collection', 'customer-installments'],
+  'customer-payments': ['customer-payments', 'customer-installments', 'installment-collection'],
   'reorder-alerts': ['purchase-invoices', 'purchase-alerts'],
   'purchase-orders': ['purchase-invoices'],
   'purchase-invoices': ['reorder-alerts', 'purchase-orders', 'purchase-returns', 'purchase-alerts', 'shipping-companies', 'purchase-reports'],
@@ -81,6 +92,19 @@ const PAGE_ALIASES: Record<string, string[]> = {
   'customer-consignment': ['customer-stock-count'],
   'supplier-discounts': ['price-adjustments'],
   'store-discounts': ['price-adjustments'],
+  'customer-categories': ['customer-types', 'customer-groups', 'customer-dashboard', 'customers'],
+  'customer-data': ['customers', 'customer-types'],
+  'customer-data-corporate': ['customers', 'customer-types'],
+  'customer-payment-systems': ['customer-installments', 'installment-collection'],
+  'customer-inventory': ['customer-stock-count', 'customer-consignment'],
+  'customer-reports': ['customer-accounts', 'customer-arrears', 'customers'],
+  'sales-orders': ['scan-orders', 'sales-invoices', 'pos'],
+  'sales-order-fast': ['scan-orders', 'sales-invoices', 'pos'],
+  'new-sales-invoice-custom': ['sales-invoices'],
+  'sales-pos': ['pos', 'pos-barcode', 'sales-invoices'],
+  'sales-tax-invoices': ['tax-invoices', 'sales-invoices'],
+  'sales-reservations': ['customer-reservations', 'sales-invoices'],
+  'sales-reports': ['seller-performance', 'sales-invoices'],
 };
 
 export function canViewPage(user: AuthUser | null, pageKey: string): boolean {
@@ -99,6 +123,11 @@ export function canViewPage(user: AuthUser | null, pageKey: string): boolean {
   if (isPurchasesCanvasRoute(pageKey)) return true;
   if (isEmployeesCanvasRoute(pageKey)) return true;
   if (isSuppliersCanvasRoute(pageKey)) return true;
+  if (isCustomersCanvasRoute(pageKey)) return true;
+  if (isSalesCanvasRoute(pageKey)) return true;
+  if (isVouchersCanvasRoute(pageKey)) return true;
+  if (isAccountsCanvasRoute(pageKey)) return true;
+  if (isReportsCanvasRoute(pageKey)) return true;
   const aliases = PAGE_ALIASES[pageKey];
   if (aliases) return aliases.some((key) => !!user.permissions?.pages?.[key]);
   return !!user.permissions?.pages?.[pageKey];

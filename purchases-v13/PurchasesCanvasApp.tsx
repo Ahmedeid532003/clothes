@@ -29,24 +29,8 @@ export const PURCHASES_SUBMENUS = [
 
 export type PurchasesSubTabId = (typeof PURCHASES_SUBMENUS)[number]['id'];
 
-const initialShippingCompanies: ShippingCompany[] = [
-  {
-    id: 'SHIP-1',
-    companyName: 'Aramex',
-    officeNum1: '19992',
-    officeNum2: '01000000001',
-    repName: 'Ahmed Ali',
-    repPhone: '01111111111',
-  },
-  {
-    id: 'SHIP-2',
-    companyName: 'Bosta',
-    officeNum1: '19993',
-    officeNum2: '01000000002',
-    repName: 'Mohamed Hany',
-    repPhone: '01111111112',
-  },
-];
+/** Empty → Studio tab uses DEFAULT_SHIPPING_COMPANIES mock (X1). */
+const initialShippingCompanies: ShippingCompany[] = [];
 
 const initialPurchaseReturns: PurchaseReturn[] = Array.from({ length: 10 }).map((_, i) => ({
   id: `PR-${1001 + i}`,

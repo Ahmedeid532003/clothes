@@ -1,0 +1,234 @@
+﻿function vb({lang:t}){const[a,n]=s.useState(PN),[o,l]=s.useState(null),[r,i]=s.useState(null),[p,x]=s.useState(!1),[j,u]=s.useState(!1),[y,g]=s.useState(null),[w,k]=s.useState(""),[M,F]=s.useState(!1),[c,T]=s.useState(""),[se,B]=s.useState(""),[W,f]=s.useState(""),[Z,D]=s.useState(""),fe=t==="ar"?"المسرح الرومانى":"Roman Theatre Branch",[V,te]=s.useState(""),[ae,_]=s.useState(new Date().toISOString().split("T")[0]),[oe,ne]=s.useState(""),[le,b]=s.useState(""),[he,v]=s.useState(!1),[S,E]=s.useState(""),[I,re]=s.useState(null),[xe,C]=s.useState(""),[N,q]=s.useState(!1),Y=s.useRef(null),de=t==="ar";s.useEffect(()=>{const me=pe=>{Y.current&&!Y.current.contains(pe.target)&&q(!1)};return document.addEventListener("mousedown",me),()=>document.removeEventListener("mousedown",me)},[]);const z=me=>{g(me),setTimeout(()=>g(null),3e3)},$=()=>{l(null),re(null),C(""),te(""),_(new Date().toISOString().split("T")[0]),ne(""),b(""),v(!1),E(""),x(!1)},H=()=>{$(),x(!0)},P=me=>{l(me.id),re({id:me.id,chequeNo:me.chequeNo,account:me.account,bank:me.bank,chequeValue:me.chequeValue,supplierName:me.supplierName,dueDate:me.dueDate}),
+C(""),te(me.chequeValue.toString()),_(me.disbursementDate||new Date().toISOString().split("T")[0]),ne(me.dueDate||""),b(me.notes||""),x(!0)},U=me=>{i(me),u(!0)},X=me=>{n(pe=>pe.filter(L=>L.id!==me)),z(de?"تم الحذف بنجاح":"Deleted successfully")},K=()=>{if(!I){alert(de?"يرجى اختيار الشيك.":"Please select a cheque.");return}if(!V||Number(V)<=0){alert(de?"يرجى إدخال قيمة المنصرف بشكل صحيح.":"Please enter a valid expense value.");return}if(o)n(me=>me.map(pe=>pe.id===o?{...pe,chequeNo:I.chequeNo,account:I.account,bank:I.bank,supplierName:I.supplierName,chequeValue:Number(V),disbursementDate:ae,dueDate:oe,notes:le}:pe)),z(de?"تم تحديث السجل بنجاح":"Record updated successfully");else{const me={id:`CD-${Date.now()}`,chequeNo:I.chequeNo,account:I.account,bank:I.bank,supplierName:I.supplierName,branch:"المسرح الرومانى",disbursementDate:ae,chequeValue:Number(V),dueDate:oe,user:de?"أحمد علي":"Ahmed Ali",notes:le};n([me,...a]),z(de?"تم حفظ السجل بنجاح":"Record saved successfully")}$()},G=s.useMemo(()=>a.filter(me=>{const pe=w.toLowerCase().trim();return!(pe&&!(me.chequeNo.toLowerCase().includes(pe)||me.account.toLowerCase().includes(pe)||me.supplierName.toLowerCase().includes(pe)||me.notes&&me.notes.toLowerCase().includes(pe)||me.user.toLowerCase().includes(pe))||c&&!me.chequeNo.toLowerCase().includes(c.toLowerCase())||se&&!me.account.toLowerCase().includes(se.toLowerCase())||W&&!me.supplierName.toLowerCase().includes(W.toLowerCase())||Z&&!me.user.toLowerCase().includes(Z.toLowerCase()))}),
+[a,w,c,se,W,Z]),Pe=s.useMemo(()=>{const me=xe.toLowerCase().trim();return me?Nb.filter(pe=>pe.chequeNo.includes(me)||pe.supplierName.toLowerCase().includes(me)||pe.bank.toLowerCase().includes(me)||pe.account.toLowerCase().includes(me)):Nb},[xe]),be=me=>{re(me),te(me.chequeValue.toString()),ne(me.dueDate),C(""),q(!1)};return 
+e.jsx("div",{className:m("space-y-6",de?"rtl font-[Cairo]":"ltr"),children:[
+e.jsx(ut,{children:y&&
+e.jsx(rt.div,{initial:{opacity:0,y:-20},animate:{opacity:1,y:0},exit:{opacity:0,y:-20},className:"fixed top-5 left-1/2 -translate-x-1/2 z-[200] bg-emerald-600 text-white px-5 py-2.5 rounded-xl shadow-2xl flex items-center gap-2 font-bold text-xs",children:[
+e.jsx(Ms,{size:16}),
+
+e.jsx("span",{children:y})]})}),
+
+e.jsx("div",{className:"bg-white shadow-sm border border-gray-300 rounded-[12px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px]",children:
+e.jsx("div",{className:"flex items-center justify-between h-full gap-4",children:[
+e.jsx("div",{className:"space-y-0.5 overflow-hidden",children:[
+e.jsx("h2",{className:"text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate",children:[
+e.jsx(xa,{className:"w-5 h-5 text-orange-500 shrink-0"}),
+
+e.jsx("span",{className:"truncate",children:de?"صرف شيكات من خزينه المنشأه":"Disburse Cheques from Safe"})]}),
+
+e.jsx("p",{className:"text-[10px] sm:text-xs text-slate-500 truncate",children:de?"صرف الشيكات التى تم تحريرها وصرفها للموردين من خزينه المنشأه بدلا من البنك":"Disbursing cheques issued and paid to suppliers from the company safe instead of the bank"})]}),
+
+e.jsx("div",{className:"flex items-center gap-2 shrink-0",children:
+e.jsx("button",{onClick:H,className:"px-3 w-[120px] bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer text-xs uppercase tracking-wider h-[34px] rounded-md",children:[
+e.jsx(Dt,{size:15}),
+
+e.jsx("span",{className:"text-[11px] whitespace-nowrap font-black hidden sm:inline-block",children:de?"صرف شيك":"Disburse Cheque"})]})})]})}),
+
+e.jsx("div",{className:"mt-[20px]",children:[
+e.jsx(AN,{lang:t,filteredDisbursements:G,setViewingDisbursement:U,openEditDisbursementModal:P,handleDeleteDisbursement:X,triggerToast:z,searchQuery:w,setSearchQuery:k,isColumnFiltersOpen:M,setIsColumnFiltersOpen:F,advChequeNo:c,setAdvChequeNo:T,advAccount:se,setAdvAccount:B,advSupplier:W,setAdvSupplier:f,advUser:Z,setAdvUser:D,extraToolbarAction:
+e.jsx(hs,{data:G,filename:"cheque_disbursements",title:de?"تقرير صرف الشيكات":"Cheque Disbursements Report",lang:t,hideText:!0})}),
+
+e.jsx(ut,{children:p&&
+e.jsx("div",{className:"fixed inset-0 z-[100] flex items-center justify-center p-4",children:[
+e.jsx(rt.div,{initial:{opacity:0},animate:{opacity:1},exit:{opacity:0},onClick:$,className:"absolute inset-0 bg-slate-900/60 backdrop-blur-sm"}),
+
+e.jsx(rt.div,{initial:{opacity:0,scale:.95,y:20},animate:{opacity:1,scale:1,y:0},exit:{opacity:0,scale:.95,y:20},className:"relative w-full max-w-4xl bg-white rounded-xl shadow-2xl overflow-visible border border-gray-300 flex flex-col",style:{maxHeight:"calc(100vh - 40px)"},children:[
+e.jsx("div",{className:"h-[34px] rounded-md shrink-0 border-b border-orange-600 flex items-center justify-between bg-[#FF6900] text-white rounded-none px-6",children:[
+e.jsx("div",{className:"flex items-center gap-3",children:[
+e.jsx("div",{className:"p-[5px] pt-[4px] bg-white/20 rounded-md w-[32px] h-[29px] backdrop-blur-sm",children:
+e.jsx(xa,{className:"w-5 h-5 text-white"})}),
+
+e.jsx("div",{children:
+e.jsx("h3",{className:"text-[16px] font-black tracking-tight",children:o?de?"تعديل صرف شيك":"Edit Cheque Disbursement":de?"صرف شيك جديد":"Disburse New Cheque"})})]}),
+
+e.jsx("button",{onClick:$,className:"p-2 hover:bg-white/20 rounded-lg transition-all text-white active:scale-95 cursor-pointer",children:
+e.jsx(je,{className:"w-6 h-6"})})]}),
+
+e.jsx("div",{className:"p-4 md:p-6 overflow-y-auto space-y-6 w-full flex-1 h-[299px]",children:[
+e.jsx("div",{className:"space-y-1.5 w-full relative",ref:Y,children:[
+e.jsx("label",{className:"block text-[13px] font-extrabold text-[#0a0a0a] uppercase tracking-wider",children:de?"اختر الشيك":"Select Cheque"}),
+
+e.jsx("div",{className:"relative",children:[
+e.jsx(Ee,{className:"absolute left-3 top-1/2 -translate-y-1/2 rtl:right-3 rtl:left-auto text-slate-400 w-4 h-4"}),
+
+e.jsx("input",{type:"text",value:xe,onChange:me=>{C(me.target.value),q(!0)},onFocus:()=>q(!0),disabled:!!I,className:"w-full h-[34px] rounded-md text-[11px] border border-gray-300 rounded-lg py-1 pl-10 pr-4 rtl:pl-4 rtl:pr-10 text-sm focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-sm font-bold placeholder:text-slate-400 disabled:opacity-50 disabled:bg-slate-100",placeholder:de?"ابحث برقم الشيك، المورد، البنك...":"Search by cheque no, supplier, bank..."}),
+I&&
+e.jsx("button",{onClick:()=>{re(null),te(""),ne("")},className:"absolute right-3 top-1/2 -translate-y-1/2 rtl:left-3 rtl:right-auto text-rose-500 hover:text-rose-700 bg-rose-50 rounded-lg p-1 transition cursor-pointer",children:
+e.jsx(je,{className:"w-4 h-4"})})]}),
+
+e.jsx(ut,{children:N&&!I&&
+e.jsx(rt.div,{initial:{opacity:0,y:-10},animate:{opacity:1,y:0},exit:{opacity:0,y:-10},className:"absolute top-full left-0 right-0 mt-2 bg-white border border-gray-300 rounded-xl shadow-2xl z-50 overflow-hidden",children:
+e.jsx("div",{className:"max-h-[250px] overflow-y-auto",children:
+e.jsx("table",{className:"w-full text-left rtl:text-right text-[11px] font-bold",children:[
+e.jsx("thead",{className:"bg-slate-100 sticky top-0 border-b border-gray-200 shadow-sm text-slate-600",children:
+e.jsx("tr",{children:[
+e.jsx("th",{className:"p-2.5",children:de?"رقم الشيك":"Cheque No"}),
+
+e.jsx("th",{className:"p-2.5",children:de?"الحساب":"Account"}),
+
+e.jsx("th",{className:"p-2.5",children:de?"البنك":"Bank"}),
+
+e.jsx("th",{className:"p-2.5 text-center",children:de?"قيمة الشيك":"Value"}),
+
+e.jsx("th",{className:"p-2.5",children:de?"المورد":"Supplier"}),
+
+e.jsx("th",{className:"p-2.5 text-center",children:de?"تاريخ الاستحقاق":"Due Date"})]})}),
+
+e.jsx("tbody",{className:"divide-y divide-gray-100",children:Pe.length===0?
+e.jsx("tr",{children:
+e.jsx("td",{colSpan:6,className:"p-4 text-center text-slate-400",children:de?"لا يوجد شيكات مطابقة":"No cheques found"})}):Pe.map(me=>
+e.jsx("tr",{onClick:()=>be(me),className:"hover:bg-orange-50 cursor-pointer transition",children:[
+e.jsx("td",{className:"p-2.5 font-mono text-blue-600",children:me.chequeNo}),
+
+e.jsx("td",{className:"p-2.5 text-slate-700",children:me.account}),
+
+e.jsx("td",{className:"p-2.5 text-slate-700",children:me.bank}),
+
+e.jsx("td",{className:"p-2.5 text-center text-[#0a1945] font-black",children:["$",me.chequeValue.toLocaleString()]}),
+
+e.jsx("td",{className:"p-2.5 text-emerald-700",children:me.supplierName}),
+
+e.jsx("td",{className:"p-2.5 text-center text-slate-500 font-mono",children:me.dueDate})]},me.id))})]})})})})]}),
+I&&
+e.jsx("div",{className:"bg-blue-50/50 border border-blue-200 rounded-xl p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between text-xs font-bold text-slate-700 shadow-sm",children:
+e.jsx("div",{className:"flex items-center gap-3",children:[
+e.jsx(xa,{className:"w-10 h-10 text-blue-500 bg-blue-100 p-2 rounded-xl shrink-0"}),
+
+e.jsx("div",{children:[
+e.jsx("p",{className:"text-[14px] font-black text-[#040466] leading-tight mb-2",children:I.supplierName}),
+
+e.jsx("div",{className:"flex items-center gap-2 text-slate-500 mt-1.5 text-[11px]",children:[
+e.jsx("span",{className:"font-mono font-bold bg-white px-2 py-0.5 rounded border border-gray-200 text-blue-600",children:I.chequeNo}),
+
+e.jsx("span",{children:"•"}),
+
+e.jsx("span",{children:[I.bank," (",I.account,")"]})]})]})]})}),
+
+e.jsx("div",{className:"grid grid-cols-1 md:grid-cols-2 gap-4 -mt-[12px] mb-[11px] items-start",children:[
+e.jsx("div",{className:"space-y-1.5 w-full ",children:[
+e.jsx("div",{className:"flex items-center justify-between",children:[
+e.jsx("label",{className:"block text-[13px] font-extrabold text-[#0a0a0a] uppercase tracking-wider",children:de?"قيمه المنصرف":"Disbursement Value"}),
+
+e.jsx("label",{className:"flex items-center gap-1.5 cursor-pointer text-xs font-bold text-orange-600 hover:text-orange-700 select-none",children:[
+e.jsx("input",{type:"checkbox",checked:he,onChange:me=>{v(me.target.checked),me.target.checked||E("")},className:"accent-[#FF6900] w-3.5 h-3.5 rounded-[3px] cursor-pointer"}),
+
+e.jsx("span",{children:de?"تحويل من محفظه - انستا":"Transfer from Wallet - InstaPay"})]})]}),
+
+e.jsx("div",{className:"relative",children:
+e.jsx("input",{type:"number",value:V,disabled:!0,className:"w-full h-[34px] rounded-md border border-gray-300 rounded-lg py-1 px-3 text-sm focus:border-orange-500 outline-none bg-gray-100 text-gray-500 cursor-not-allowed transition-all shadow-sm font-black placeholder:text-slate-400",placeholder:"0.00",min:"0",step:"any"})}),
+he&&
+e.jsx("div",{className:"mt-2 space-y-1",children:[
+e.jsx("label",{className:"block text-xs font-black text-slate-800",children:de?"المحفظة الإلكترونية":"E-Wallet"}),
+
+e.jsx(Li,{value:S,onChange:E,isAr:de,placeholder:de?"اختر المحفظة":"Select Wallet"})]})]}),
+
+e.jsx("div",{className:"space-y-1.5 w-full ",children:[
+e.jsx("div",{className:"flex items-center justify-between",children:[
+e.jsx("label",{className:"block text-[13px] font-extrabold text-[#0a0a0a] uppercase tracking-wider",children:de?"الفرع":"Branch"}),
+
+e.jsx("span",{className:"text-[10px] font-bold text-slate-400 flex items-center gap-1",children:[
+e.jsx(Dn,{size:10,className:"text-orange-500"}),
+de?"ثابت":"Locked"]})]}),
+
+e.jsx("div",{className:"relative",children:
+e.jsx("div",{className:"w-full h-[34px] rounded-md border border-gray-300 rounded-lg py-1 px-3 text-sm bg-slate-100/90 text-slate-700 font-bold flex items-center justify-between cursor-not-allowed opacity-90 shadow-inner",children:
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx(Za,{size:15,className:"text-orange-500"}),
+
+e.jsx("span",{children:fe})]})})})]}),
+
+e.jsx("div",{className:"space-y-1.5 w-full ",children:[
+e.jsx("label",{className:"block text-[13px] font-extrabold text-[#0a0a0a] uppercase tracking-wider",children:de?"تاريخ استحقاق الشيك":"Due Date"}),
+
+e.jsx("input",{type:"date",value:oe,disabled:!0,className:"w-full h-[34px] rounded-md border border-gray-300 rounded-lg py-1 px-3 text-sm outline-none bg-gray-100 text-gray-500 cursor-not-allowed transition-all shadow-sm font-bold"})]}),
+
+e.jsx("div",{className:"space-y-1.5 w-full ",children:[
+e.jsx("label",{className:"block text-[13px] font-extrabold text-[#0a0a0a] uppercase tracking-wider",children:de?"تاريخ الصرف":"Disbursement Date"}),
+
+e.jsx("input",{type:"date",value:ae,onChange:me=>_(me.target.value),className:"w-full h-[34px] rounded-md border border-gray-300 rounded-lg py-1 px-3 text-sm focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-sm font-bold cursor-pointer"})]}),
+
+e.jsx("div",{className:"space-y-1.5 w-full md:col-span-2 ",children:[
+e.jsx("label",{className:"block text-[13px] font-extrabold text-[#0a0a0a] uppercase tracking-wider",children:de?"ملاحظات":"Notes"}),
+
+e.jsx("textarea",{value:le,onChange:me=>b(me.target.value),className:"w-full h-[59px] rounded-md text-[11px] mb-[-17px] border border-gray-300 rounded-lg py-2 px-3 text-sm focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-sm font-bold resize-none placeholder:text-slate-400",placeholder:de?"اكتب أية ملاحظات توضيحية هنا...":"Write any explanatory notes here..."})]})]})]}),
+
+e.jsx("div",{className:"shrink-0 px-6 bg-slate-50 border-t border-gray-200 flex justify-end items-center gap-3 py-3 w-full rounded-b-[12px] h-[46px]",children:[
+e.jsx("button",{onClick:$,className:"px-6 py-1 rounded-lg text-red-600 bg-red-50 hover:bg-red-500 hover:text-white transition-all shadow-sm active:scale-95 text-[12px] h-[34px] rounded-md font-bold flex items-center justify-center cursor-pointer",children:de?"إلغاء":"Cancel"}),
+
+e.jsx("button",{onClick:K,className:"px-8 py-1 rounded-lg text-white bg-orange-500 font-extrabold hover:bg-orange-600 transition-all shadow-lg shadow-orange-200 active:scale-95 flex items-center justify-center gap-2 text-[12px] h-[34px] rounded-md cursor-pointer",children:[
+e.jsx(ya,{className:"w-4 h-4"}),
+de?"حفظ":"Save"]})]})]})]})}),
+
+e.jsx(ut,{children:j&&r&&
+e.jsx("div",{className:"fixed inset-0 z-[100] flex items-center justify-center p-4",children:[
+e.jsx(rt.div,{initial:{opacity:0},animate:{opacity:1},exit:{opacity:0},onClick:()=>u(!1),className:"absolute inset-0 bg-slate-900/60 backdrop-blur-sm"}),
+
+e.jsx(rt.div,{initial:{opacity:0,scale:.95,y:20},animate:{opacity:1,scale:1,y:0},exit:{opacity:0,scale:.95,y:20},className:"relative w-full max-w-xl bg-white rounded-xl shadow-2xl overflow-hidden border border-gray-300 flex flex-col",children:[
+e.jsx("div",{className:"px-5 border-b border-orange-600 flex items-center justify-between bg-[#FF6900] text-white h-[55px] shrink-0",children:[
+e.jsx("div",{className:"flex items-center gap-3",children:[
+e.jsx(xa,{className:"w-5 h-5"}),
+
+e.jsx("h3",{className:"text-base font-black",children:de?"عرض بيانات الصرف":"Disbursement Details"})]}),
+
+e.jsx("button",{onClick:()=>u(!1),className:"p-2 hover:bg-white/20 rounded-lg transition-all cursor-pointer",children:
+e.jsx(je,{className:"w-6 h-6"})})]}),
+
+e.jsx("div",{className:"p-6 space-y-4 overflow-y-auto",children:
+e.jsx("div",{className:"grid grid-cols-2 gap-4",children:[
+e.jsx("div",{className:"bg-slate-50 p-3 rounded-lg border border-gray-200",children:[
+e.jsx("span",{className:"text-[11px] font-bold text-slate-400 block mb-1",children:de?"رقم الشيك":"Cheque No."}),
+
+e.jsx("span",{className:"font-mono text-sm font-black text-blue-600",children:r.chequeNo})]}),
+
+e.jsx("div",{className:"bg-slate-50 p-3 rounded-lg border border-gray-200",children:[
+e.jsx("span",{className:"text-[11px] font-bold text-slate-400 block mb-1",children:de?"قيمه الشيك":"Cheque Amount"}),
+
+e.jsx("span",{className:"font-mono text-base font-black text-[#0a1945]",children:["$",Number(r.chequeValue||0).toLocaleString()]})]}),
+
+e.jsx("div",{className:"bg-slate-50 p-3 rounded-lg border border-gray-200 col-span-2",children:[
+e.jsx("span",{className:"text-[11px] font-bold text-slate-400 block mb-1",children:de?"المورد":"Supplier Name"}),
+
+e.jsx("span",{className:"text-sm font-black text-slate-800",children:r.supplierName})]}),
+
+e.jsx("div",{className:"bg-slate-50 p-3 rounded-lg border border-gray-200",children:[
+e.jsx("span",{className:"text-[11px] font-bold text-slate-400 block mb-1",children:de?"الحساب":"Account"}),
+
+e.jsx("span",{className:"text-xs font-bold text-slate-700",children:r.account})]}),
+
+e.jsx("div",{className:"bg-slate-50 p-3 rounded-lg border border-gray-200",children:[
+e.jsx("span",{className:"text-[11px] font-bold text-slate-400 block mb-1",children:de?"البنك":"Bank"}),
+
+e.jsx("span",{className:"text-xs font-bold text-slate-700",children:r.bank||"—"})]}),
+
+e.jsx("div",{className:"bg-slate-50 p-3 rounded-lg border border-gray-200",children:[
+e.jsx("span",{className:"text-[11px] font-bold text-slate-400 block mb-1",children:de?"تاريخ الاستحقاق":"Due Date"}),
+
+e.jsx("span",{className:"text-xs font-bold font-mono text-slate-700",children:r.dueDate||"—"})]}),
+
+e.jsx("div",{className:"bg-slate-50 p-3 rounded-lg border border-gray-200",children:[
+e.jsx("span",{className:"text-[11px] font-bold text-slate-400 block mb-1",children:de?"تاريخ الصرف":"Disbursement Date"}),
+
+e.jsx("span",{className:"text-xs font-bold font-mono text-slate-700",children:r.disbursementDate})]}),
+
+e.jsx("div",{className:"bg-slate-50 p-3 rounded-lg border border-gray-200",children:[
+e.jsx("span",{className:"text-[11px] font-bold text-slate-400 block mb-1",children:de?"الفرع":"Branch"}),
+
+e.jsx("span",{className:"text-xs font-bold text-slate-700 flex items-center gap-1",children:[
+e.jsx(Za,{size:13,className:"text-orange-500"}),
+r.branch]})]}),
+
+e.jsx("div",{className:"bg-slate-50 p-3 rounded-lg border border-gray-200",children:[
+e.jsx("span",{className:"text-[11px] font-bold text-slate-400 block mb-1",children:de?"المستخدم":"Created By"}),
+
+e.jsx("span",{className:"text-xs font-bold text-slate-700 flex items-center gap-1.5",children:[
+e.jsx(ur,{size:14,className:"text-slate-400"}),
+r.user]})]}),
+r.notes&&
+e.jsx("div",{className:"bg-slate-50 p-3 rounded-lg border border-gray-200 col-span-2",children:[
+e.jsx("span",{className:"text-[11px] font-bold text-slate-400 block mb-1",children:de?"ملاحظات":"Notes"}),
+
+e.jsx("p",{className:"text-xs font-semibold text-slate-700 leading-relaxed",children:r.notes})]})]})}),
+
+e.jsx("div",{className:"shrink-0 px-6 bg-slate-50 border-t border-gray-200 flex justify-end items-center py-3",children:
+e.jsx("button",{onClick:()=>u(!1),className:"px-6 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg text-xs font-bold transition-all cursor-pointer",children:de?"إغلاق":"Close"})})]})]})})]})]})}const EN=["أحمد علي","محمد هاني","كريم حسن","محمود كمال","سارة أحمد","خالد إبراهيم"],IN=["المسرح الرومانى","فرع النزهة","فرع المعادي","فرع مصر الجديدة"],DN=[{id:"SH-1001",shiftNumber:"1001",startDate:"2026-09-03 09:00 ص",openingBalance:1500,branch:"المسرح الرومانى",employee:"أحمد علي",status:"open",endDate:"-",bookBalance:4850,actualBalance:0,difference:0,notes:"وردية صباحية مفتوحة"},{id:"SH-1002",shiftNumber:"1002",startDate:"2026-09-03 09:30 ص",openingBalance:1e3,branch:"فرع النزهة",employee:"محمد هاني",status:"open",endDate:"-",bookBalance:3200,actualBalance:0,difference:0,notes:"وردية كاشير 1"},{id:"SH-1000",shiftNumber:"1000",startDate:"2026-09-02 02:00 م",openingBalance:1200,branch:"المسرح الرومانى",employee:"كريم حسن",status:"pending_receipt",endDate:"2026-09-02 11:30 م",bookBalance:6450,actualBalance:6450,difference:0,notes:"تم إغلاق الوردية والمبلغ معلق بالدرج بانتظار استلام أمين الخزينة"},{id:"SH-0999",shiftNumber:"0999",startDate:"2026-09-02 09:00 ص",openingBalance:1e3,branch:"فرع المعادي",employee:"محمود كمال",status:"received",endDate:"2026-09-02 05:00 م",bookBalance:3800,actualBalance:3750,difference:-50,notes:"تم استلام النقدية بالخزينة الرئيسية مع عجز 50 جنيه",receivedDate:"2026-09-02 05:20 م",receivedBy:"أمين الخزينة الرئيسية"},{id:"SH-0998",shiftNumber:"0998",startDate:"2026-09-01 02:00 م",openingBalance:1500,branch:"المسرح الرومانى",employee:"سارة أحمد",status:"received",endDate:"2026-09-01 11:00 م",bookBalance:7200,actualBalance:7250,difference:50,notes:"تم الاستلام بزيادة 50 جنيه بالخزينة",receivedDate:"2026-09-01 11:15 م",receivedBy:"أمين الخزينة الرئيسية"}];function zN({lang:t,showStateToast:a}){const n=t==="ar",o=new Date().toISOString().split("T")[0],[l,r]=s.useState(DN),[i,p]=s.useState(null),[x,j]=s.useState(o),[u,y]=s.useState(o),[g,w]=s.useState("all"),[k,M]=s.useState(""),[F,c]=s.useState("table"),[T,se]=s.useState(!1),[B,W]=s.useState(!1),[f,Z]=s.useState([]),[D,fe]=s.useState(""),[V,te]=s.useState("all"),[ae,_]=s.useState(1),[oe,ne]=s.useState(10),[le,b]=s.useState({startDate:!0,openingBalance:!1,branch:!1,employee:!0,status:!0,endDate:!0,bookBalance:!0,actualBalance:!0,difference:!0,actions:!0}),
+he={startDate:{en:"Start Date",ar:"تاريخ البدايه"},openingBalance:{en:"Opening Balance",ar:"رصيد افتتاحى"},branch:{en:"Branch",ar:"الفرع"},employee:{en:"Employee",ar:"الموظف"},status:{en:"Status",ar:"الحاله"},endDate:{en:"End Date",ar:"تاريخ النهايه"},bookBalance:{en:"Book Balance",ar:"رصيد دفترى"},actualBalance:{en:"Actual Balance"

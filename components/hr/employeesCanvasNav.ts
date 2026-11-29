@@ -1,13 +1,13 @@
-/** ERP HR tabs ↔ mozafen EmployeesTab sub-menus */
+/** ERP HR tabs ↔ employees-v13 sub-menus (AI Studio الموظفين module). */
 
 export const EMPLOYEES_CANVAS_SUBTABS = [
   'org',
-  'directory',
   'shifts',
+  'directory',
   'attendance',
+  'leaves',
   'bonus',
   'deduct',
-  'commissions',
   'payroll',
   'disbursals',
   'reports',
@@ -26,10 +26,13 @@ const ERP_TO_SUB: Record<string, EmployeesCanvasSubTab> = {
   'create-users': 'directory',
   attendance: 'attendance',
   'attendance-import': 'attendance',
+  leaves: 'leaves',
+  'leave-types': 'leaves',
   bonuses: 'bonus',
   deductions: 'deduct',
   'deduction-items': 'deduct',
   'allowance-items': 'bonus',
+  /** Commissions live under reports in Studio — canvas opens reports → commission card */
   'employee-commissions': 'commissions',
   payroll: 'payroll',
   'payroll-payments': 'payroll',
@@ -55,18 +58,20 @@ export function employeesSubTabToErpTab(sub: string): string {
       return 'employee-data';
     case 'attendance':
       return 'attendance';
+    case 'leaves':
+      return 'leaves';
     case 'bonus':
       return 'bonuses';
     case 'deduct':
       return 'deductions';
-    case 'commissions':
-      return 'employee-commissions';
     case 'payroll':
       return 'payroll';
     case 'disbursals':
       return 'payment-auth-types';
     case 'reports':
       return 'employee-reports';
+    case 'commissions':
+      return 'employee-commissions';
     default:
       return 'employee-data';
   }

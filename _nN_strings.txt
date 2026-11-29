@@ -1,0 +1,245 @@
+,[n,o]=s.useState(aN),[l,r]=s.useState(
+),[i,p]=s.useState(
+),[x,j]=s.useState(
+),[u,y]=s.useState(
+),[g,w]=s.useState(
+),[k,M]=s.useState(
+),[F,c]=s.useState(null),[T,se]=s.useState(!1),[B,W]=s.useState(
+),[f,Z]=s.useState(new Date().toISOString().split(
+)[0]),[D,fe]=s.useState(
+),[V,te]=s.useState(
+),[ae,_]=s.useState(
+),[oe,ne]=s.useState([{id:
+,accountCode:
+,accountName:
+,lineMemo:
+,debit:0,credit:0},{id:
+كل الفروع
+&&$.entryType!==x||u!==
+posted
+draft
+accountCode
+يرجى إدخال بيان القيد العام
+Please enter general entry description
+لا يمكن ترحيل قيد غير متزن (المدين يجب أن يساوي الدائن)
+Cannot post unbalanced journal entry
+أحمد علي
+),te(
+),ne([{id:
+,debit:0,credit:0}])},Y=$=>{confirm(a?
+Are you sure you want to delete this entry?
+قيد يدوي عام
+Manual Entry
+قيد مبيعات آلي
+Sales Auto
+قيد مشتريات وتوريد
+Purchases Auto
+قيد مصروفات وتشغيل
+Expenses Auto
+قيد رواتب واستحقاق
+Salaries Auto
+قيد إهلاك أصول
+Depreciation
+قيد تسوية وتعديل
+Settlement
+,{className:m(
+rtl font-[Cairo]
+),dir:a?
+,children:[e.jsx(
+,{className:
+,children:e.jsxs(
+,children:[e.jsxs(
+,children:[e.jsx(wn,{className:
+}),e.jsx(
+,children:a?
+Journal Entries
+Enter, review and manage general and automated journal entries
+button
+,children:[e.jsx(Dt,{size:16,strokeWidth:3}),e.jsx(
+New Journal Entry
+Total Entries
+text-[#FF6900]
+,children:[v.totalCount,
+,e.jsx(
+entries
+Total Debits
+text-emerald-500
+,children:[v.totalDebit.toLocaleString(),
+,children:
+})]})]}),e.jsxs(
+Total Credits
+text-blue-500
+,children:[v.totalCredit.toLocaleString(),
+Posted / Draft
+text-purple-500
+,children:[v.postedCount,
+مرحل
+span
+text-gray-300
+}),e.jsxs(
+,children:[v.draftCount,
+مسودة
+,children:[e.jsx(Ee,{size:14,className:
+,{type:
+,value:l,onChange:$=>r($.target.value),placeholder:a?
+Search by JV #, memo, ref, account...
+})]}),e.jsx(
+,{children:e.jsx(
+,{value:i,onChange:$=>p($.target.value),className:
+,children:fb.map($=>e.jsx(
+,{value:$,children:$},$))})}),e.jsx(
+,{children:e.jsxs(
+,{value:x,onChange:$=>j($.target.value),className:
+,{value:
+All Entry Types
+option
+manual
+قيود يدوية
+Manual
+sales
+مبيعات
+Sales
+purchases
+مشتريات
+Purchases
+expenses
+مصروفات
+Expenses
+salaries
+رواتب
+Salaries
+settlement
+تسويات
+Settlements
+,{value:u,onChange:$=>y($.target.value),className:
+All Statuses
+Posted
+Draft
+,children:he.length===0?e.jsx(
+No journal entries match your filters
+,{onClick:()=>c(H?null:$.id),className:
+,children:$.entryNumber.slice(-3)}),e.jsxs(
+,{children:[e.jsxs(
+,children:$.entryNumber}),e.jsx(
+,children:z($.entryType)}),e.jsx(
+,children:$.date})]}),e.jsx(
+,children:$.description})]})]}),e.jsxs(
+Total:
+font-black text-slate-900 text-xs
+ ج.م
+,$.status===
+bg-emerald-100 text-emerald-800 border border-emerald-300
+bg-amber-100 text-amber-800 border border-amber-300
+طباعة سند القيد
+Print Voucher
+p-1.5 hover:bg-slate-200 rounded text-slate-600 transition
+إلغاء الترحيل إلى مسودة
+Unpost to Draft
+ترحيل القيد
+Post Entry
+حذف القيد
+Delete
+p-1.5 hover:bg-red-100 text-red-500 rounded transition
+auto
+border-t border-gray-200 p-3 bg-white
+table
+Code
+Account Name
+Line Memo
+Debit
+Credit
+tbody
+divide-y divide-gray-100
+,children:X.accountCode}),e.jsx(
+,children:X.accountName}),e.jsx(
+,children:X.lineMemo||
+,children:X.debit>0?X.debit.toLocaleString():
+,children:X.credit>0?X.credit.toLocaleString():
+})]},X.id))}),e.jsx(
+,{colSpan:3,className:
+Total Balance:
+,children:P.toLocaleString()}),e.jsx(
+,children:U.toLocaleString()})]})})]})]})})]},$.id)})}),T&&e.jsx(
+,dir:a?
+,children:[e.jsx(wn,{size:20}),e.jsx(
+text-white hover:bg-white/20 p-1.5 rounded cursor-pointer
+,{children:[e.jsx(
+Entry Date:
+input
+date
+})]}),e.jsxs(
+Branch:
+select
+,children:fb.filter($=>$!==
+).map($=>e.jsx(
+,{value:$,children:$},$))})]}),e.jsxs(
+Entry Type:
+Reference #:
+text
+مثال: INV-1045 / MEMO-01
+General Description / Memo:
+شرح وافٍ لسبب إنشاء القيد المحاسبي...
+Detailed memo of the journal entry...
+Journal Lines (Debits & Credits):
+,children:[e.jsx(Dt,{size:12}),e.jsx(
+,{children:a?
+Add Line
+Account
+})]})}),e.jsx(
+,children:oe.map(($,H)=>e.jsxs(
+,children:e.jsx(
+,{value:$.accountCode,onChange:P=>N(H,
+,P.target.value),className:
+,children:fm.map(P=>e.jsxs(
+,{value:P.code,children:[P.code,
+,P.name]},P.code))})}),e.jsx(
+,value:$.lineMemo,onChange:P=>N(H,
+,P.target.value),placeholder:a?
+Optional memo
+})}),e.jsx(
+,min:
+,step:
+,value:$.debit||
+,onChange:P=>N(H,
+,parseFloat(P.target.value)||0),placeholder:
+,className:
+,value:$.credit||
+,onClick:()=>C(H),disabled:oe.length<=2,className:
+,children:e.jsx(vt,{size:13})})})]},$.id))}),e.jsx(
+,{colSpan:2,className:
+Total Balance Verification:
+,children:[e.jsx(Rt,{size:11,strokeWidth:3}),a?
+Balanced
+,children:S.toLocaleString()}),e.jsx(
+,children:E.toLocaleString()}),e.jsx(
+,{})]})})]})})]})]}),e.jsxs(
+* Posting entry updates general ledger immediately
+,onClick:()=>se(!1),className:
+Cancel
+Save Draft
+text-white hover:bg-white/20 p-1 rounded cursor-pointer
+General Journal Voucher
+,children:le.entryNumber})]}),e.jsxs(
+,{children:[a?
+Date:
+,children:le.date})]}),e.jsxs(
+,children:le.branch})]}),e.jsxs(
+Ref #:
+,children:le.referenceNo})]}),e.jsxs(
+User:
+,children:le.createdBy})]})]}),e.jsxs(
+Description:
+,children:le.description})]}),e.jsxs(
+Memo
+,children:$.accountCode}),e.jsx(
+,children:$.accountName}),e.jsx(
+,children:$.lineMemo||
+,children:$.debit>0?$.debit.toLocaleString():
+,children:$.credit>0?$.credit.toLocaleString():
+})]},$.id))})]}),e.jsxs(
+Accountant
+Auditor
+Financial Manager
+,{onClick:()=>b(null),className:
+Close
+,children:[e.jsx(ns,{size:13}),e.jsx(

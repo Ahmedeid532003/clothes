@@ -121,12 +121,6 @@ function formatTime(iso: string | null | undefined, locale: string) {
   }
 }
 
-function companyMonogram(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return (name.trim().slice(0, 2) || 'M7').toUpperCase();
-}
-
 function qtyTotal(doc: SalesQuotationDto) {
   return (doc.lines ?? []).reduce((s, l) => s + (parseFloat(l.quantity) || 0), 0);
 }
@@ -200,8 +194,6 @@ function buildA4Body(
   const notes = [doc.notes?.trim(), meta.customerNotes?.trim()].filter(Boolean).join(' · ') || '—';
   const items = (doc.lines ?? []).length;
   const qty = qtyTotal(doc);
-  const mono = companyMonogram(meta.companyName);
-
   return `
   <div class="sheet">
     <div class="wm">${labels.watermark}</div>
@@ -209,7 +201,7 @@ function buildA4Body(
       <div class="head-accent"></div>
       <div class="head-inner">
         <div class="brand-block">
-          <div class="logo">${mono}</div>
+          <div class="logo logo-img"><img src="/kipu-mark.png" alt="Kipu" /></div>
           <div>
             <div class="company">${meta.companyName}</div>
             <div class="branch">${branch}</div>
@@ -363,12 +355,14 @@ const A4_STYLES = `
   .head-inner { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding: 24px 28px 16px; }
   .brand-block { display: flex; align-items: center; gap: 16px; }
   .logo {
-    width: 64px; height: 64px; border-radius: 50%;
-    background: linear-gradient(135deg,#c9a227,#f5e6a3); color: #0c1e3c;
+    width: 64px; height: 64px; border-radius: 14px;
+    background: #ffffff; color: #0c1e3c;
     display: flex; align-items: center; justify-content: center;
     font-size: 22px; font-weight: 900; border: 3px solid rgba(255,255,255,.3);
     box-shadow: 0 4px 20px rgba(0,0,0,.25);
+    overflow: hidden; padding: 4px;
   }
+  .logo.logo-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .company { font-size: 24px; font-weight: 900; letter-spacing: -.02em; }
   .branch { margin-top: 4px; font-size: 13px; opacity: .88; }
   .doc-block { text-align: left; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 14px 18px; min-width: 180px; }

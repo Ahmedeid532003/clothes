@@ -13,9 +13,10 @@ interface SearchableSelectProps {
   triggerClassName?: string;
   containerClassName?: string;
   valueClassName?: string;
+  labelClassName?: string;
 }
 
-export function SearchableSelect({ label, placeholder, options, value, onChange, isAr, triggerClassName, containerClassName, valueClassName }: SearchableSelectProps) {
+export function SearchableSelect({ label, placeholder, options, value, onChange, isAr, triggerClassName, containerClassName, valueClassName, labelClassName }: SearchableSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -37,7 +38,7 @@ export function SearchableSelect({ label, placeholder, options, value, onChange,
 
   return (
     <div className={cn("space-y-1.5 w-full relative", containerClassName)} ref={dropdownRef}>
-      <label className="block text-[13px] font-extrabold text-[#0a0a0a] uppercase tracking-wider">{label}</label>
+      <label className={cn("block text-[13px] font-extrabold text-[#0a0a0a] uppercase tracking-wider", labelClassName)}>{label}</label>
       <div 
         onClick={() => setIsOpen(!isOpen)}
         className={cn("w-full h-[35px] border border-gray-300 rounded-lg py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 hover:bg-white transition-all shadow-sm font-bold flex items-center justify-between cursor-pointer", triggerClassName)}

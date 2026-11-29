@@ -24,39 +24,49 @@ import { CommissionsPage } from "@/components/hr/CommissionsPage";
 import { EmployeeReportsPage } from "@/components/hr/EmployeeReportsPage";
 import { PayrollSheetPage } from "@/components/hr/PayrollSheetPage";
 import { PurchasesCanvasPage } from "@/components/purchases/PurchasesCanvasPage";
+import { PurchaseReportsPage } from "@/components/purchases/PurchaseReportsPage";
+import { PurchaseInvoicesPage } from "@/components/purchases/PurchaseInvoicesPage";
+import { PurchaseOrdersPage } from "@/components/purchases/PurchaseOrdersPage";
+import { ReorderAlertsPage } from "@/components/purchases/ReorderAlertsPage";
 import { isPurchasesCanvasRoute } from "@/components/purchases/purchasesCanvasNav";
 import { SuppliersCanvasPage } from "@/components/suppliers/SuppliersCanvasPage";
 import { isSuppliersCanvasRoute } from "@/components/suppliers/suppliersCanvasNav";
+import { CustomersCanvasPage } from "@/components/customers/CustomersCanvasPage";
+import { isCustomersCanvasRoute } from "@/components/customers/customersCanvasNav";
+import { SalesCanvasPage } from "@/components/sales/SalesCanvasPage";
+import { isSalesCanvasRoute } from "@/components/sales/salesCanvasNav";
+import { VouchersCanvasPage } from "@/components/vouchers/VouchersCanvasPage";
+import { isVouchersCanvasRoute } from "@/components/vouchers/vouchersCanvasNav";
+import { AccountsCanvasPage } from "@/components/accounts/AccountsCanvasPage";
+import { isAccountsCanvasRoute } from "@/components/accounts/accountsCanvasNav";
+import { ReportsCanvasPage } from "@/components/reports/ReportsCanvasPage";
+import { isReportsCanvasRoute } from "@/components/reports/reportsCanvasNav";
 import { PosBarcodePage } from '@/components/pos/PosBarcodePage';
 import { PosIntegratedPage } from '@/components/pos/PosIntegratedPage';
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { FullscreenToggle } from "@/components/fullscreen-toggle";
-import { ThemeModeControls } from "@/components/theme-mode-controls";
+import { HeaderInstallPin } from "@/components/header-install-pin";
+import { TeamSwitcher } from "@/components/team-switcher";
 import { TenantAppLayout } from "@/components/layout/TenantAppLayout";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { entityName } from "@/lib/entity-name";
 import { canViewPage, firstAllowedTab } from "@/lib/permissions/access";
-import { ACCOUNTING_NAV, ANALYTICS_NAV, CRM_NAV, ERP_NAV, HR_NAV, MANAGEMENT_NAV, MANAGEMENT_SECTION_NAV, POS_NAV, PRODUCT_MANAGEMENT_NAV } from "@/lib/navigation";
+import { ACCOUNTING_NAV, ANALYTICS_NAV, CRM_NAV, ERP_NAV, HELP_NAV, HR_NAV, MANAGEMENT_NAV, MANAGEMENT_SECTION_NAV, POS_NAV, PRODUCT_MANAGEMENT_NAV, REPORTS_NAV, SETTINGS_NAV, VOUCHERS_NAV } from "@/lib/navigation";
+import { CashVoucherPage } from "@/components/vouchers/CashVoucherPage";
+import { CustomerCollectionPage } from "@/components/vouchers/CustomerCollectionPage";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   Bell,
-  Bookmark,
-  BookmarkCheck,
+  GalleryVerticalEndIcon,
   LifeBuoy,
-  LogOut,
-  Menu,
-  Settings,
-  Star,
-  UserCircle,
 } from "lucide-react";
 import { CustomerTypesPage } from "@/components/customers/CustomerTypesPage";
 import { CustomerGroupsPage } from "@/components/customers/CustomerGroupsPage";
@@ -137,10 +147,15 @@ import { SellerPerformancePage } from "@/components/reports/SellerPerformancePag
 
 const TAB_ORDER = [
   ...ANALYTICS_NAV.map((n) => n.tab),
+  ...SETTINGS_NAV.map((n) => n.tab),
+  ...HELP_NAV.map((n) => n.tab),
   ...MANAGEMENT_NAV.map((i) => i.tab),
   ...PRODUCT_MANAGEMENT_NAV.map((i) => i.tab),
   ...ERP_NAV.flatMap((g) => g.items.map((i) => i.tab)),
   ...ACCOUNTING_NAV.flatMap((g) => g.items.map((i) => i.tab)),
+  ...VOUCHERS_NAV.flatMap((g) => g.items.map((i) => i.tab)),
+  ...REPORTS_NAV.flatMap((g) => g.items.map((i) => i.tab)),
+  ...CRM_NAV.flatMap((g) => g.items.filter((i) => !i.sectionHeader).map((i) => i.tab)),
   ...POS_NAV.flatMap((g) => g.items.map((i) => i.tab)),
   'departments',
 ];
@@ -182,27 +197,67 @@ function navigateTo(tab: string) {
   window.dispatchEvent(new CustomEvent('app:navigate', { detail: tab }));
 }
 
-function getStoredFavorites() {
-  try {
-    const raw = localStorage.getItem('mahaly_favorite_tabs');
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
 function moduleKeyForTab(tab: string): ModuleKey {
   if (tab === 'profile' || tab === 'settings' || tab === 'interface-settings') return 'settings';
   if (tab === 'dashboard' || tab === 'home' || tab === 'product' || tab === 'product-management') return 'dashboard';
-  if (['hr-job-structure', 'departments', 'hr-sections', 'work-shifts', 'job-titles', 'employee-groups', 'employee-data', 'employee-reports', 'create-users'].includes(tab)) return 'employees';
+  if (['hr-job-structure', 'departments', 'hr-sections', 'work-shifts', 'job-titles', 'employee-groups', 'employee-data', 'employee-reports', 'create-users', 'leaves'].includes(tab)) return 'employees';
   if (['attendance', 'attendance-import', 'official-holidays'].includes(tab)) return 'attendance';
   if (['bonuses', 'deduction-items', 'deductions', 'allowance-items', 'employee-commissions', 'payroll', 'payment-auth-types', 'payroll-payments'].includes(tab)) return 'payroll';
   if (tab.startsWith('customer-') || tab === 'customers' || tab === 'installment-collection') return 'crm';
-  if (['sales-invoices', 'sales-returns', 'tax-invoices', 'sales-quotations', 'customer-reservations', 'seller-performance', 'pos', 'pos-barcode', 'scan-orders'].includes(tab)) return 'sales';
+  if (
+    tab.startsWith('sales-') ||
+    tab === 'new-sales-invoice-custom' ||
+    ['tax-invoices', 'customer-reservations', 'seller-performance', 'pos', 'pos-barcode', 'scan-orders'].includes(tab)
+  )
+    return 'sales';
   if (['purchase-invoices', 'purchase-returns', 'purchase-alerts', 'purchase-orders', 'shipping-companies', 'purchase-reports', 'purchase-return-invoices', 'reorder-alerts', 'supplier-payments'].includes(tab)) return 'purchases';
-  if (['chart-of-accounts', 'currencies', 'asset-depreciation', 'general-expenses', 'payroll-advances', 'expense-types', 'expense-vouchers', 'cash-shifts', 'shift-handovers', 'treasury-movements', 'pending-shifts', 'enterprise-cash-balances', 'banks', 'bank-accounts', 'cheques', 'card-transactions', 'e-wallets', 'banking-statements', 'payment-methods-dashboard'].includes(tab)) return 'accounting';
-  if (['journal-entries', 'trial-balance', 'balance-sheet', 'income-statement', 'general-ledger'].includes(tab)) return 'reports';
+  if (
+    [
+      'disbursals',
+      'voucher-salary',
+      'voucher-supplier-payments',
+      'cheque-disbursements',
+      'voucher-cheques',
+      'voucher-expenses',
+      'owner-withdrawals',
+      'owner-deposits',
+      'bank-deposits',
+      'voucher-installments',
+      'voucher-customer-payments',
+      'customer-payments',
+    ].includes(tab)
+  )
+    return 'accounting';
+  if (
+    isAccountsCanvasRoute(tab) ||
+    [
+      'chart-of-accounts',
+      'currencies',
+      'asset-depreciation',
+      'general-expenses',
+      'payroll-advances',
+      'expense-types',
+      'expense-vouchers',
+      'cash-shifts',
+      'shift-handovers',
+      'treasury-movements',
+      'pending-shifts',
+      'enterprise-cash-balances',
+      'banks',
+      'bank-accounts',
+      'cheques',
+      'card-transactions',
+      'e-wallets',
+      'banking-statements',
+      'payment-methods-dashboard',
+      'journal-entries',
+      'trial-balance',
+      'balance-sheet',
+      'income-statement',
+      'general-ledger',
+    ].includes(tab)
+  )
+    return 'accounting';
   if (['warehouses', 'seasons', 'stock-balances', 'stock-valuation', 'suppliers', 'supplier-inventories', 'supplier-weekly-reports', 'supplier-accounts', 'supplier-discounts', 'store-discounts', 'supplier-types', 'supplier-groups', 'product-categories', 'products-list', 'composite-items', 'bundled-items', 'item-transfer', 'item-issue', 'item-addition', 'item-destruction', 'price-modification', 'inventory-check', 'barcode-printing', 'product-reports-shortcut', 'products', 'composite-products', 'product-sections', 'brands', 'classifications', 'sizes', 'colors', 'price-adjustments', 'barcode-print', 'stock-transfers', 'stock-disbursements', 'stock-additions', 'stock-scrap', 'stock-count', 'mgmt-dashboard', 'mgmt-setup', 'mgmt-catalog', 'mgmt-inventory', 'mgmt-permits', 'mgmt-audit', 'mgmt-style-builder'].includes(tab)) return 'inventory';
   return 'hr';
 }
@@ -218,7 +273,7 @@ function moduleCopy(key: ModuleKey, isRtl: boolean) {
       description: isRtl ? 'تصميم موحد لعمليات شؤون العاملين والتحكم الإداري.' : 'Unified workspace for HR operations and workforce governance.',
     },
     employees: {
-      title: isRtl ? 'الموظفون والهيكل' : 'Employees & Structure',
+      title: isRtl ? 'الموظفين والهيكل' : 'Employees & Structure',
       description: isRtl ? 'إدارة الموظفين، الإدارات، الأقسام، المسميات، والشيفتات بنمط ERP واضح.' : 'Manage employees, departments, sections, titles, and shifts with ERP clarity.',
     },
     attendance: {
@@ -264,9 +319,17 @@ function moduleCopy(key: ModuleKey, isRtl: boolean) {
 export default function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [priceAdjustScope, setPriceAdjustScope] = useState<PriceAdjustScope | undefined>();
-  const [favoriteTabs, setFavoriteTabs] = useState<string[]>(getStoredFavorites);
   const { t, dir, isRtl } = useLanguage();
-  const { user, tenant, branches, activeBranchId, loading, logout } = useAuth();
+  const {
+    user,
+    tenant,
+    branches,
+    activeBranchId,
+    setActiveBranchId,
+    canSwitchAllBranches,
+    loading,
+    logout,
+  } = useAuth();
 
   useEffect(() => {
     if (activeTab === 'product') {
@@ -299,21 +362,23 @@ export default function App() {
     return () => window.removeEventListener('app:navigate', onNavigate as EventListener);
   }, []);
 
-  useEffect(() => {
-    localStorage.setItem('mahaly_favorite_tabs', JSON.stringify(favoriteTabs));
-  }, [favoriteTabs]);
-
   const shellNavItems = useMemo<ShellNavItem[]>(() => {
     const groupedItems = [
       ...HR_NAV,
       ...ERP_NAV,
       ...ACCOUNTING_NAV,
+      ...VOUCHERS_NAV,
+      ...REPORTS_NAV,
       ...POS_NAV,
       ...CRM_NAV,
       ...MANAGEMENT_SECTION_NAV,
     ];
 
-    const analytics = ANALYTICS_NAV.map((item) => ({
+    const analytics = [
+      ...ANALYTICS_NAV,
+      ...SETTINGS_NAV,
+      ...HELP_NAV,
+    ].map((item) => ({
       id: item.id,
       tab: item.tab,
       label: t(`nav.${item.id}`),
@@ -374,47 +439,36 @@ export default function App() {
     };
   }, [activeModuleKey, activeNavItem.label, isRtl, shellNavItems]);
 
-  const favoriteItems = useMemo(
-    () => favoriteTabs
-      .map((tab) => shellNavItems.find((item) => item.tab === tab))
-      .filter((item): item is ShellNavItem => Boolean(item)),
-    [favoriteTabs, shellNavItems],
-  );
-
-  const activeBranch = branches.find((branch) => branch.id === activeBranchId);
-  const branchName = activeBranch
-    ? entityName(activeBranch)
-    : isRtl ? 'كل الفروع' : 'All Branches';
-  const isFavorite = favoriteTabs.includes(activeTab);
   const shellCopy = {
-    searchPlaceholder: isRtl ? 'بحث عام في الشاشات والعمليات...' : 'Search pages and workflows...',
-    quickActions: isRtl ? 'إجراءات سريعة' : 'Quick actions',
-    favorites: isRtl ? 'المفضلة' : 'Favorites',
     notifications: isRtl ? 'مركز التنبيهات' : 'Notification center',
-    profile: isRtl ? 'حساب المستخدم' : 'User profile',
-    workspace: isRtl ? 'مساحة العمل' : 'Workspace',
-    currentBranch: isRtl ? 'الفرع الحالي' : 'Active branch',
-    addFavorite: isRtl ? 'إضافة للمفضلة' : 'Add favorite',
-    removeFavorite: isRtl ? 'إزالة من المفضلة' : 'Remove favorite',
-    noFavorites: isRtl ? 'لم تضف شاشات مفضلة بعد' : 'No favorites yet',
-    noResults: isRtl ? 'لا توجد نتائج بحث' : 'No search results',
   };
 
-  const toggleFavorite = () => {
-    const removing = favoriteTabs.includes(activeTab);
-    setFavoriteTabs((current) =>
-      current.includes(activeTab)
-        ? current.filter((tab) => tab !== activeTab)
-        : [activeTab, ...current].slice(0, 8),
-    );
-    showPremiumToast({
-      tone: removing ? 'info' : 'success',
-      title: removing
-        ? (isRtl ? 'تمت إزالة الصفحة من المفضلة' : 'Removed from favorites')
-        : (isRtl ? 'تمت إضافة الصفحة للمفضلة' : 'Added to favorites'),
-      description: activeNavItem.label,
+  const branchTeams = useMemo(() => {
+    if (branches.length === 0) {
+      return [
+        {
+          id: 'default',
+          name: tenant?.name ?? t('teams.downtown'),
+          logo: <GalleryVerticalEndIcon className="size-4" />,
+          plan: tenant?.name ?? t('teams.plan'),
+        },
+      ];
+    }
+    return branches.map((branch) => {
+      const name = entityName(branch);
+      return {
+        id: branch.id,
+        name,
+        plan: tenant?.name ?? t('teams.plan'),
+        imageUrl: branch.image_url,
+        logo: branch.image_url ? (
+          <img src={branch.image_url} alt={name} className="size-full object-cover rounded-md" />
+        ) : (
+          <GalleryVerticalEndIcon className="size-4" />
+        ),
+      };
     });
-  };
+  }, [branches, t, tenant?.name]);
 
   if (loading) {
     return (
@@ -430,12 +484,17 @@ export default function App() {
 
   const isProductCanvas =
     isProductModuleRoute(activeTab) && !isProductModuleNavOnly(activeTab);
-  const isPurchasesCanvas = isPurchasesCanvasRoute(activeTab);
+  const isReportsCanvas = isReportsCanvasRoute(activeTab);
+  const isPurchasesCanvas = isPurchasesCanvasRoute(activeTab) && !isReportsCanvas;
   const isEmployeesCanvas = isEmployeesCanvasRoute(activeTab);
   const isSuppliersCanvas = isSuppliersCanvasRoute(activeTab);
+  const isCustomersCanvas = isCustomersCanvasRoute(activeTab) && !isReportsCanvas;
+  const isSalesCanvas = isSalesCanvasRoute(activeTab) && !isReportsCanvas;
+  const isVouchersCanvas = isVouchersCanvasRoute(activeTab);
+  const isAccountsCanvas = isAccountsCanvasRoute(activeTab) && !isReportsCanvas;
 
   if (
-    (isProductCanvas || isPurchasesCanvas || isEmployeesCanvas || isSuppliersCanvas) &&
+    (isProductCanvas || isPurchasesCanvas || isEmployeesCanvas || isSuppliersCanvas || isCustomersCanvas || isSalesCanvas || isVouchersCanvas || isAccountsCanvas || isReportsCanvas) &&
     !canViewPage(user, activeTab)
   ) {
     return (
@@ -498,6 +557,9 @@ export default function App() {
         return <AllowanceItemsPage />;
       case 'official-holidays':
         return <OfficialHolidaysPage />;
+      case 'leaves':
+      case 'leave-types':
+        return <EmployeesCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />;
       case 'attendance':
         return <AttendancePage />;
       case 'attendance-import':
@@ -509,14 +571,14 @@ export default function App() {
       case 'payment-auth-types':
       case 'payroll-payments':
         return <RewardsDeductionsPage />;
-      case 'reorder-alerts':
-      case 'purchase-orders':
+      case 'shipping-companies':
       case 'purchase-invoices':
       case 'purchase-returns':
-      case 'purchase-alerts':
-      case 'shipping-companies':
-      case 'purchase-reports':
       case 'purchase-return-invoices':
+      case 'purchase-orders':
+      case 'purchase-alerts':
+      case 'reorder-alerts':
+      case 'purchase-reports':
         return <PurchasesCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />;
       case 'scan-orders':
         return <OrdersHubPage />;
@@ -611,6 +673,7 @@ export default function App() {
       case 'customer-stock-count':
         return <CustomerStockCountPage />;
       case 'suppliers':
+      case 'supplier-data':
         return <SuppliersPage />;
       case 'supplier-weekly-reports':
         return <SupplierWeeklyReportsPage />;
@@ -630,6 +693,36 @@ export default function App() {
             <PayrollAdvancesPage />
           </ExpensesHub>
         );
+      case 'voucher-salary':
+        return (
+          <ExpensesHub activeTab="payroll-advances">
+            <PayrollAdvancesPage />
+          </ExpensesHub>
+        );
+      case 'voucher-supplier-payments':
+        return <SupplierPaymentsPage />;
+      case 'voucher-cheques':
+        return (
+          <ExpensesHub activeTab="payment-cheques">
+            <PaymentChequesTrackingPage />
+          </ExpensesHub>
+        );
+      case 'voucher-expenses':
+        return (
+          <ExpensesHub activeTab="general-expenses">
+            <GeneralExpensesPage initialView="records" />
+          </ExpensesHub>
+        );
+      case 'owner-withdrawals':
+        return <CashVoucherPage kind="owner_withdrawal" />;
+      case 'owner-deposits':
+        return <CashVoucherPage kind="owner_deposit" />;
+      case 'bank-deposits':
+        return <CashVoucherPage kind="bank_deposit" />;
+      case 'voucher-installments':
+        return <CustomerCollectionPage kind="individual" />;
+      case 'customer-payments':
+        return <CustomerCollectionPage kind="establishment" />;
       case 'payment-cheques':
         return (
           <ExpensesHub activeTab="payment-cheques">
@@ -704,126 +797,58 @@ export default function App() {
   const appHeader = (
     <header className="app-shell-header">
       <div className="app-topbar-primary">
+        <div className="app-topbar-start">
+          <SidebarTrigger className="app-icon-button app-split-trigger" title="Toggle Sidebar" />
+        </div>
+
         <div className="app-topbar-actions">
-          <div className="app-header-right">
-            <SidebarTrigger className="app-icon-button app-split-trigger" />
-            <button type="button" className="app-header-brand" onClick={() => navigateTo('home')}>
-              Ma7alyErp
-            </button>
-          </div>
+          <TeamSwitcher
+            variant="header"
+            teams={branchTeams}
+            activeTeamId={activeBranchId}
+            onTeamChange={(id) => setActiveBranchId(id)}
+            showAllBranches={canSwitchAllBranches}
+            onAllBranches={() => setActiveBranchId(null)}
+          />
 
-          <div className="app-header-center">
-            <ThemeModeControls />
-
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<button type="button" className="app-icon-button app-notification-trigger" />}>
-                <Bell className="h-4 w-4" />
-                <span aria-hidden />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="app-notification-menu" align="end" sideOffset={10}>
-                <DropdownMenuLabel>{shellCopy.notifications}</DropdownMenuLabel>
-                <DropdownMenuGroup>
-                  <DropdownMenuItem>
-                    <Bell className="h-4 w-4 text-blue-500" />
-                    <div>
-                      <strong>{isRtl ? 'النظام جاهز للعمل' : 'System ready'}</strong>
-                      <span>{isRtl ? 'تم تحميل مساحة العمل بنجاح' : 'Workspace loaded successfully'}</span>
-                    </div>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem>
-                    <LifeBuoy className="h-4 w-4 text-emerald-500" />
-                    <div>
-                      <strong>{isRtl ? 'الدعم والمتابعة' : 'Support center'}</strong>
-                      <span>{isRtl ? 'تابع التذاكر والتنبيهات من هنا' : 'Track tickets and alerts here'}</span>
-                    </div>
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<button type="button" className="app-icon-button app-fav-trigger" />}>
-                {isFavorite ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="app-command-menu" align="end" sideOffset={10}>
-                <DropdownMenuLabel>{shellCopy.favorites}</DropdownMenuLabel>
-                <DropdownMenuItem onClick={toggleFavorite}>
-                  <Star className="h-4 w-4" />
-                  {isFavorite ? shellCopy.removeFavorite : shellCopy.addFavorite}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  className="app-icon-button app-notification-trigger"
+                  title={isRtl ? 'الإشعارات' : 'Notifications'}
+                  aria-label={isRtl ? 'الإشعارات' : 'Notifications'}
+                />
+              }
+            >
+              <Bell className="h-3.5 w-3.5" />
+              <span className="app-notification-badge" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="app-notification-menu" align="end" sideOffset={10}>
+              <DropdownMenuLabel>{isRtl ? 'الإشعارات' : 'Notifications'}</DropdownMenuLabel>
+              <DropdownMenuGroup>
+                <DropdownMenuItem>
+                  <Bell className="h-4 w-4 text-orange-500" />
+                  <div>
+                    <strong>{isRtl ? 'النظام جاهز للعمل' : 'System ready'}</strong>
+                    <span>{isRtl ? 'تم تحميل مساحة العمل بنجاح' : 'Workspace loaded successfully'}</span>
+                  </div>
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                  {favoriteItems.length > 0 ? (
-                    favoriteItems.map((item) => (
-                      <DropdownMenuItem key={item.tab} onClick={() => navigateTo(item.tab)}>
-                        <Bookmark className="h-4 w-4" />
-                        {item.label}
-                      </DropdownMenuItem>
-                    ))
-                  ) : (
-                    <DropdownMenuItem disabled>{shellCopy.noFavorites}</DropdownMenuItem>
-                  )}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-
-          <div className="app-header-left">
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<button type="button" className="app-profile-trigger" />}>
-                <span className="app-profile-avatar">
-                  {user.avatar_url ? (
-                    <img src={user.avatar_url} alt={user.username || user.full_name || shellCopy.profile} />
-                  ) : (
-                    (user.username || user.full_name || 'U').slice(0, 2).toUpperCase()
-                  )}
-                </span>
-                <span className="app-profile-copy">
-                  <strong>{user.username || user.full_name}</strong>
-                  <small>{tenant?.name ?? shellCopy.workspace}</small>
-                </span>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="app-command-menu" align="end" sideOffset={10}>
-                <DropdownMenuLabel>{shellCopy.profile}</DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => setActiveTab('profile')}>
-                  <UserCircle className="h-4 w-4" />
-                  {isRtl ? 'الملف الشخصي' : 'Profile'}
+                <DropdownMenuItem>
+                  <LifeBuoy className="h-4 w-4 text-emerald-500" />
+                  <div>
+                    <strong>{isRtl ? 'الدعم والمتابعة' : 'Support center'}</strong>
+                    <span>{isRtl ? 'تابع التذاكر والتنبيهات من هنا' : 'Track tickets and alerts here'}</span>
+                  </div>
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setActiveTab('settings')}>
-                  <Settings className="h-4 w-4" />
-                  {isRtl ? 'الإعدادات' : 'Settings'}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => logout()}>
-                  <LogOut className="h-4 w-4" />
-                  {isRtl ? 'تسجيل الخروج' : 'Logout'}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
-            <LanguageSwitcher variant="header" />
-            <FullscreenToggle className="app-icon-button app-fullscreen-trigger" />
-          </div>
-        </div>
-      </div>
-
-      <div className="app-page-toolbar">
-        <div className="app-page-title">
-          <span className="app-page-title-eyebrow">{shellCopy.workspace}</span>
-          <h1>{activeNavItem.label}</h1>
-          <p className="app-page-title-meta">
-            {activeNavItem.group} · {shellCopy.currentBranch}: {branchName}
-          </p>
-        </div>
-        <div className="app-page-tools">
-          <button type="button" onClick={toggleFavorite}>
-            {isFavorite ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
-            <span className="app-page-tools-label">{isFavorite ? shellCopy.removeFavorite : shellCopy.addFavorite}</span>
-          </button>
-          <button type="button" onClick={() => navigateTo('home')}>
-            <Menu className="h-4 w-4" />
-            <span className="app-page-tools-label">{isRtl ? 'الرئيسية' : 'Home'}</span>
-          </button>
+          <LanguageSwitcher variant="header" />
+          <HeaderInstallPin />
+          <FullscreenToggle className="app-icon-button app-fullscreen-trigger" />
         </div>
       </div>
     </header>
@@ -835,20 +860,35 @@ export default function App() {
       data-purchases-canvas={isPurchasesCanvas ? 'true' : undefined}
       data-employees-canvas={isEmployeesCanvas ? 'true' : undefined}
       data-suppliers-canvas={isSuppliersCanvas ? 'true' : undefined}
+      data-customers-canvas={isCustomersCanvas ? 'true' : undefined}
+      data-sales-canvas={isSalesCanvas ? 'true' : undefined}
+      data-vouchers-canvas={isVouchersCanvas ? 'true' : undefined}
+      data-accounts-canvas={isAccountsCanvas ? 'true' : undefined}
+      data-reports-canvas={isReportsCanvas ? 'true' : undefined}
       className={
-        isProductCanvas || isPurchasesCanvas || isEmployeesCanvas || isSuppliersCanvas
+        isProductCanvas || isPurchasesCanvas || isEmployeesCanvas || isSuppliersCanvas || isCustomersCanvas || isSalesCanvas || isVouchersCanvas || isAccountsCanvas || isReportsCanvas
           ? 'music1-canvas-inset flex h-dvh min-h-dvh min-w-0 flex-1 flex-col overflow-hidden p-0'
           : 'flex min-h-svh flex-col overflow-hidden'
       }
     >
       {isProductCanvas ? (
         <Music1ProductCanvas activeTab={activeTab} onNavigate={setActiveTab} />
+      ) : isReportsCanvas ? (
+        <ReportsCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
       ) : isPurchasesCanvas ? (
         <PurchasesCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
       ) : isEmployeesCanvas ? (
         <EmployeesCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
       ) : isSuppliersCanvas ? (
         <SuppliersCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
+      ) : isCustomersCanvas ? (
+        <CustomersCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
+      ) : isSalesCanvas ? (
+        <SalesCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
+      ) : isVouchersCanvas ? (
+        <VouchersCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
+      ) : isAccountsCanvas ? (
+        <AccountsCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
       ) : (
         <TenantAppLayout header={appHeader} subscription={tenant?.subscription} pageKey={activeTab} moduleContext={moduleContext}>
           {renderContent()}
@@ -858,7 +898,7 @@ export default function App() {
   );
 
   return (
-    <SidebarProvider dir={dir} className="min-h-svh">
+    <SidebarProvider dir={dir} defaultOpen className="min-h-svh">
       {isRtl ? (
         <>
           {mainContent}

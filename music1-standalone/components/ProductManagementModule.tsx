@@ -41,8 +41,9 @@ const INVENTORY_SUBMENUS = [
   { id: 'item-addition', labelEn: 'Item Addition Vouchers', labelAr: 'اذون اضافه' },
   { id: 'item-destruction', labelEn: 'Destruction Vouchers', labelAr: 'اذون اهلاك' },
   { id: 'price-modification', labelEn: 'Modify Selling Prices', labelAr: 'تعديل اسعار البيع' },
+  { id: 'product-offers', labelEn: 'Product Offers', labelAr: 'عروض على المنتجات' },
   { id: 'inventory-check', labelEn: 'Inventory Check', labelAr: 'جرد اصناف' },
-  { id: 'barcode-printing', labelEn: 'Print Barcode', labelAr: 'طباعة باركود' },
+  { id: 'barcode-printing', labelEn: 'Print Barcode', labelAr: 'طباعه الباركود' },
   { id: 'product-reports-shortcut', labelEn: 'Product Reports', labelAr: 'تقارير المنتجات' },
 ] as const;
 

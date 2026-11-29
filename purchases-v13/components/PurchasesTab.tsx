@@ -62,6 +62,7 @@ export const PurchasesTab: React.FC<PurchasesTabProps> = (props) => {
               purchaseOrders={props.purchaseOrders || []}
               setPurchaseOrders={props.setPurchaseOrders || (() => {})}
               groups={props.groups || []}
+              showStateToast={props.showStateToast}
            />
         )}
 
@@ -71,6 +72,7 @@ export const PurchasesTab: React.FC<PurchasesTabProps> = (props) => {
               products={props.products}
               purchaseOrders={props.purchaseOrders || []}
               setPurchaseOrders={props.setPurchaseOrders || (() => {})}
+              groups={props.groups || []}
            />
         )}
 
@@ -79,6 +81,7 @@ export const PurchasesTab: React.FC<PurchasesTabProps> = (props) => {
               lang={lang}
               shippingCompanies={props.shippingCompanies || []}
               setShippingCompanies={props.setShippingCompanies || (() => {})}
+              showStateToast={props.showStateToast}
            />
         )}
 

@@ -1,0 +1,66 @@
+﻿ne==="vouchers"&&
+e.jsx(e.Fragment,{children:P==="supplier-payments"?
+e.jsx(xb,{lang:_,suppliers:y,setSuppliers:g,products:a,groups:b0}):P==="cheque-disbursements"?
+e.jsx(vb,{lang:_}):P==="expenses"?
+e.jsx(yb,{lang:_}):P==="owner-withdrawals"?
+e.jsx(sj,{lang:_}):P==="owner-deposits"?
+e.jsx(rj,{lang:_}):P==="bank-deposits"?
+e.jsx(aj,{lang:_}):P==="customer-installments"?
+e.jsx(wm,{lang:_,customers:w,actionCustomer:X,setActionCustomer:K}):P==="customer-payments"?
+e.jsx(Oh,{lang:_,customers:w,actionCustomer:X,setActionCustomer:K}):
+e.jsx(mb,{lang:_,activeSubTab:"disbursals",setActiveSubTab:U})}),
+ne!=="vouchers"&&(ne==="accounts"||ne==="account-categories"||ne==="bank-accounts-category"||ne==="visa-machines-category"||ne==="sales-payment-methods"||ne==="expense-types-category"||ne==="chart-of-accounts"||ne==="journal-entries"||ne==="general-ledger"||ne==="trial-balance"||ne==="income-statement"||ne==="expenses"||ne==="cheque-disbursements"||ne==="shift-management"||ne==="account-reports"||P==="account-categories"||P==="bank-accounts-category"||P==="visa-machines-category"||P==="sales-payment-methods"||P==="expense-types-category"||P==="chart-of-accounts"||P==="journal-entries"||P==="general-ledger"||P==="trial-balance"||P==="income-statement"||P==="expenses"||P==="cheque-disbursements"||P==="shift-management"||P==="account-reports")&&
+e.jsx(e.Fragment,{children:P==="bank-accounts-category"||ne==="bank-accounts-category"?
+e.jsx(Ky,{lang:_}):P==="visa-machines-category"||ne==="visa-machines-category"?
+e.jsx(Xy,{lang:_}):P==="sales-payment-methods"||ne==="sales-payment-methods"?
+e.jsx(Qb,{lang:_}):P==="expense-types-category"||ne==="expense-types-category"?
+e.jsx(tN,{lang:_}):P==="chart-of-accounts"||ne==="chart-of-accounts"?
+e.jsx(rN,{lang:_}):P==="journal-entries"||ne==="journal-entries"?
+e.jsx(nN,{lang:_}):P==="general-ledger"||ne==="general-ledger"?
+e.jsx(iN,{lang:_}):P==="trial-balance"||ne==="trial-balance"?
+e.jsx(dN,{lang:_}):P==="income-statement"||ne==="income-statement"?
+e.jsx(pN,{lang:_}):P==="expenses"||ne==="expenses"?
+e.jsx(yb,{lang:_}):P==="cheque-disbursements"||ne==="cheque-disbursements"?
+e.jsx(vb,{lang:_}):P==="shift-management"||ne==="shift-management"?
+e.jsx(zN,{lang:_,showStateToast:lt}):P==="account-reports"||ne==="account-reports"?
+e.jsx(kN,{lang:_}):
+e.jsx(Wy,{lang:_})}),
+ne==="reports"&&
+e.jsx("div",{className:"bg-white border border-slate-100 rounded-3xl p-6 shadow-xs space-y-6",children:[
+e.jsx("div",{children:[
+e.jsx("h3",{className:"text-lg font-bold text-slate-800 flex items-center gap-2",children:[
+e.jsx(rb,{className:"text-orange-500 w-5 h-5"}),
+Je.reportsTitle]}),
+
+e.jsx("p",{className:"text-slate-400 text-xs",children:"Top performing units breakdown and net profit ratios"})]}),
+
+e.jsx("div",{className:"grid grid-cols-1 lg:grid-cols-2 gap-6",children:[
+e.jsx("div",{className:"border border-slate-100 rounded-2xl p-5",children:[
+e.jsx("h4",{className:"text-sm font-bold text-slate-800 mb-4",children:Je.categoriesShare}),
+
+e.jsx("div",{className:"space-y-4",children:[
+e.jsx("div",{children:[
+e.jsx("div",{className:"flex justify-between text-xs font-semibold mb-1 text-slate-600",children:[
+e.jsx("span",{children:"T-Shirts & Tops"}),
+
+e.jsx("span",{children:"45 units (38%)"})]}),
+
+e.jsx("div",{className:"w-full bg-slate-100 h-2 rounded-full overflow-hidden",children:
+e.jsx("div",{className:"bg-orange-500 h-full rounded-full",style:{width:"38%"}})})]}),
+
+e.jsx("div",{children:[
+e.jsx("div",{className:"flex justify-between text-xs font-semibold mb-1 text-slate-600",children:[
+e.jsx("span",{children:"Slim Fit Jeans"}),
+
+e.jsx("span",{children:"85 units (48%)"})]}),
+
+e.jsx("div",{className:"w-full bg-slate-100 h-2 rounded-full overflow-hidden",children:
+e.jsx("div",{className:"bg-blue-500 h-full rounded-full",style:{width:"48%"}})})]}),
+
+e.jsx("div",{children:[
+e.jsx("div",{className:"flex justify-between text-xs font-semibold mb-1 text-slate-600",children:[
+e.jsx("span",{children:"Corporate Dresses"}),
+
+e.jsx("span",{children:"12 units (10%)"})]}),
+
+e.jsx("div

@@ -1,340 +1,79 @@
-import React, { useState, useMemo } from 'react';
-import { Plus, X, Search, Edit3, Trash2, CheckCircle2, AlertCircle, Truck } from 'lucide-react';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// @ts-nocheck
+/**
+ * Ported from AI Studio purchases — ey (.tmp-purch-ey_shipping.js).
+ */
+import React from 'react';
+import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
+import {
+  FileText,
+  Plus,
+  Columns3,
+  Download,
+  Printer,
+  ChevronRight,
+  ChevronLeft,
+  Save,
+  MapPin,
+  MoreHorizontal,
+  Eye,
+  Trash2,
+  ClipboardList,
+  Tags,
+  CreditCard,
+  TrendingUp,
+  FileBarChart2,
+  Calendar,
+  Bell,
+  RotateCcw,
+  Truck,
+  MessageCircle,
+  Phone,
+  Globe,
+  LayoutGrid,
+  Table2,
+  Filter,
+  ChevronUp,
+  ChevronDown,
+  ArrowUpDown,
+  Pencil,
+  CheckCircle2,
+  Search,
+  X as XIcon,
+  Check,
+  User,
+  Landmark,
+  Share2,
+  FileSpreadsheet,
+  Copy,
+  Package,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { cn } from '../lib/utils';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ExportDataButton } from './ui/ExportDataButton';
-import { ProductsListContainer } from './ProductsListContainer';
+import { ColumnCustomizerModal } from './purchaseStudioShared';
+import { ExportShareModal } from './ExportShareModal';
+import { ExportDataButton } from './purchaseStudioShared';
+
+
 
 export interface ShippingCompany {
-  id: string;
-  companyName: string;
-  officeNum1: string;
-  officeNum2: string;
-  repName: string;
-  repPhone: string;
+  [key: string]: any;
+  id?: string;
+  name?: string;
+  code?: string;
+  phone?: string;
+  barcode?: string;
+  contactPerson?: string;
+  sellPrice?: number;
+  coverage?: string;
+  groupId?: string;
+  status?: string;
+  address?: string;
+  notes?: string;
 }
 
-interface ShippingCompaniesTabProps {
-  lang: "ar" | "en";
-  shippingCompanies: ShippingCompany[];
-  setShippingCompanies: (items: ShippingCompany[]) => void;
-}
+const DEFAULT_SHIPPING_COMPANIES = [{id:"SC-101",name:"شركة أيرجنت للشحن السريع",code:"ARG-01",phone:"01012345678",barcode:"01012345678",contactPerson:"كابتن محمود عادل",sellPrice:45,coverage:"القاهرة والجيزة والإسكندرية",groupId:"القاهرة الكبرى",status:"نشط",address:"المعادي - القاهرة",notes:"تسليم خلال 24 ساعة - تحصيل فوري"},{id:"SC-102",name:"ميراج للخدمات اللوجستية والشحن",code:"MRG-02",phone:"01198765432",barcode:"01198765432",contactPerson:"أحمد النجار",sellPrice:55,coverage:"جميع محافظات الدلتا",groupId:"وجه بحري",status:"نشط",address:"المنصورة - شارع الجيش",notes:"شحن يومي لمحافظات الدلتا"},{id:"SC-103",name:"شركة رابيدو إكسبريس",code:"RPD-03",phone:"01234567890",barcode:"01234567890",contactPerson:"سامح إبراهيم",sellPrice:65,coverage:"محافظات الصعيد والوجه القبلي",groupId:"وجه قبلي",status:"نشط",address:"أسيوط - ميدان المحطة",notes:"تسليم خلال 48 ساعة"},{id:"SC-104",name:"برق ستار للشحن والتوزيع",code:"BRQ-04",phone:"01555554433",barcode:"01555554433",contactPerson:"خالد عبد الرحيم",sellPrice:50,coverage:"مدن القناة وسيناء",groupId:"مدن القناة",status:"نشط",address:"الإسماعيلية - الشيخ زايد",notes:"شحن سريع وتأمين على الشحنات"},{id:"SC-105",name:"شركة فيديكس / إيجي ترانس",code:"FDX-05",phone:"01000001122",barcode:"01000001122",contactPerson:"مروان سعيد",sellPrice:70,coverage:"تغطية دولية ومحلية شاملة",groupId:"شامل",status:"متوقف مؤقتاً",address:"مصر الجديدة - القاهرة",notes:"تحت تجديد التعاقد السنوي"}] as any[];
+const SHIPPING_COLUMN_DEFS = [{key:"code",labelAr:"كود الشركة",labelEn:"Company Code"},{key:"name",labelAr:"اسم شركة الشحن",labelEn:"Company Name"},{key:"phone",labelAr:"رقم الهاتف",labelEn:"Phone"},{key:"contactPerson",labelAr:"المسؤول",labelEn:"Contact Person"},{key:"sellPrice",labelAr:"تكلفة التوصيل",labelEn:"Delivery Fee"},{key:"coverage",labelAr:"نطاق التغطية",labelEn:"Coverage"},{key:"status",labelAr:"الحالة",labelEn:"Status"}] as any[];
 
-export function ShippingCompaniesTab({ lang, shippingCompanies, setShippingCompanies }: ShippingCompaniesTabProps) {
-  const isAr = lang === "ar";
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  // Form State
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [companyName, setCompanyName] = useState("");
-  const [officeNum1, setOfficeNum1] = useState("");
-  const [officeNum2, setOfficeNum2] = useState("");
-  const [repName, setRepName] = useState("");
-  const [repPhone, setRepPhone] = useState("");
-
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-  const [viewingItem, setViewingItem] = useState<any>(null);
-
-  // Filters State
-  const [prodSearchQuery, setProdSearchQuery] = useState("");
-  const [isColumnFiltersOpen, setIsColumnFiltersOpen] = useState(false);
-  const [advCode, setAdvCode] = useState("");
-  const [advBarcode, setAdvBarcode] = useState("");
-
-  const triggerToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
-
-  const resetForm = () => {
-    setEditingId(null);
-    setCompanyName("");
-    setOfficeNum1("");
-    setOfficeNum2("");
-    setRepName("");
-    setRepPhone("");
-    setIsModalOpen(false);
-  };
-
-  const handleEditComposite = (item: any) => {
-    setEditingId(item.id);
-    setCompanyName(item.companyName);
-    setOfficeNum1(item.officeNum1);
-    setOfficeNum2(item.officeNum2);
-    setRepName(item.repName);
-    setRepPhone(item.repPhone);
-    setIsModalOpen(true);
-  };
-
-  const handleAddComposite = () => {
-    if (!companyName) {
-      alert(isAr ? "يرجى إدخال اسم الشركة" : "Please enter company name");
-      return;
-    }
-    const newItem: ShippingCompany = {
-      id: "SHIP-" + Date.now(),
-      companyName,
-      officeNum1,
-      officeNum2,
-      repName,
-      repPhone
-    };
-    setShippingCompanies([...shippingCompanies, newItem]);
-    resetForm();
-    triggerToast(isAr ? "تم إضافة شركة الشحن بنجاح" : "Shipping company added successfully");
-  };
-
-  const handleUpdateComposite = () => {
-    if (!companyName) return;
-    setShippingCompanies(shippingCompanies.map(item => 
-      item.id === editingId 
-        ? { ...item, companyName, officeNum1, officeNum2, repName, repPhone }
-        : item
-    ));
-    resetForm();
-    triggerToast(isAr ? "تم تحديث شركة الشحن بنجاح" : "Shipping company updated successfully");
-  };
-
-  const handleDeleteComposite = (id: string) => {
-    if (confirm(isAr ? "هل أنت متأكد من حذف هذه الشركة؟" : "Are you sure you want to delete this company?")) {
-      setShippingCompanies(shippingCompanies.filter(item => item.id !== id));
-      triggerToast(isAr ? "تم حذف الشركة بنجاح" : "Company deleted successfully");
-    }
-  };
-
-  const mappedCompositeItems = useMemo(() => {
-    return shippingCompanies.map(item => {
-      return {
-        ...item,
-        nameAr: item.companyName,
-        nameEn: item.companyName,
-        costPrice: 0,
-        sellPrice: 0,
-        profitMargin: 0,
-        brandId: '',
-        groupId: '',
-        group: item.repPhone,
-        colorId: '',
-        sizeId: '',
-        promoPrice: null,
-        status: 'In Stock',
-        barcode: item.officeNum1 || '',
-        code: item.officeNum2 || '',
-        supplierName: item.repName,
-      };
-    });
-  }, [shippingCompanies, isAr]);
-
-  const filteredMappedItems = useMemo(() => {
-    let result = [...mappedCompositeItems];
-    if (prodSearchQuery) {
-      const q = prodSearchQuery.toLowerCase();
-      result = result.filter(item => 
-        (item.nameAr && item.nameAr.toLowerCase().includes(q)) ||
-        (item.nameEn && item.nameEn.toLowerCase().includes(q)) ||
-        (item.barcode && item.barcode.toLowerCase().includes(q)) ||
-        (item.code && item.code.toLowerCase().includes(q)) ||
-        (item.supplierName && item.supplierName.toLowerCase().includes(q)) ||
-        (item.group && item.group.toLowerCase().includes(q))
-      );
-    }
-    return result;
-  }, [mappedCompositeItems, prodSearchQuery]);
-
-  return (
-    <div className={cn("space-y-6 flex-1", isAr ? "rtl font-[Cairo]" : "ltr")} dir={isAr ? "rtl" : "ltr"}>
-      {toastMessage && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 bg-slate-800 text-white px-4 py-2 rounded-lg shadow-lg flex items-center gap-2">
-          <CheckCircle2 className="w-5 h-5 text-green-400" />
-          <span className="text-sm font-medium">{toastMessage}</span>
-        </div>
-      )}
-
-      {/* Header */}
-      <div className="bg-white shadow-sm border border-gray-300 rounded-[12px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px]">
-        <div className="flex items-center justify-between h-full gap-4">
-          <div className="space-y-0.5 overflow-hidden">
-            <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate">
-              <Truck className="w-5 h-5 text-orange-500 shrink-0" />
-              <span className="truncate">{isAr ? "شركات الشحن" : "Shipping Companies"}</span>
-            </h2>
-            <p className="text-[10px] sm:text-xs text-slate-500 truncate">
-              {isAr ? "اضافه شركات الشحن  وارقام هواتف المندوبين" : "Add shipping companies and representative phone numbers"}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => {
-                resetForm();
-                setIsModalOpen(true);
-              }}
-              className="px-3 w-[190px] bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer text-xs uppercase tracking-wider h-[36px]"
-            >
-              <Plus size={15} />
-              <span className="text-[11px] whitespace-nowrap font-black hidden sm:inline-block">
-                {isAr ? "اضافه شركه شحن" : "Add Shipping Company"}
-              </span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-8">
-        <ProductsListContainer
-          extraToolbarAction={
-            <ExportDataButton
-              hideText={true}
-              lang={lang}
-              onToast={triggerToast}
-              onCopy={() => triggerToast(isAr ? "تم نسخ البيانات إلى الحافظة" : "Data copied to clipboard!")}
-              onPrint={() => triggerToast(isAr ? "تم فتح خيارات الطباعة للجدول" : "Print dialog opened!")}
-              className="w-[32px] h-[32px]"
-            />
-          }
-          lang={lang}
-          nameFirst={true}
-          filteredProducts={filteredMappedItems}
-          richProducts={mappedCompositeItems}
-          brands={[]}
-          groups={[]}
-          colors={[]}
-          sizes={[]}
-          divisions={[]}
-          items={[]}
-          setViewingProduct={(p) => {
-            setViewingItem(p);
-            setIsViewModalOpen(true);
-          }}
-          openEditProductModal={(p) => handleEditComposite(p)}
-          handleDeleteProduct={(id) => handleDeleteComposite(id)}
-          triggerToast={() => {}}
-          prodSearchQuery={prodSearchQuery}
-          setProdSearchQuery={setProdSearchQuery}
-          isColumnFiltersOpen={isColumnFiltersOpen}
-          setIsColumnFiltersOpen={setIsColumnFiltersOpen}
-          advCode={advCode}
-          setAdvCode={setAdvCode}
-          advBarcode={advBarcode}
-          setAdvBarcode={setAdvBarcode}
-          advBrandId={""} setAdvBrandId={() => {}}
-          advGroupId={""} setAdvGroupId={() => {}}
-          advColorId={""} setAdvColorId={() => {}}
-          advSizeId={""} setAdvSizeId={() => {}}
-          advDivisionId={""} setAdvDivisionId={() => {}}
-          advItemId={""} setAdvItemId={() => {}}
-          advSupplierName={""} setAdvSupplierName={() => {}}
-          initialViewMode={window.innerWidth <= 1024 ? "kanban" : "table"}
-          customColumnLabels={{
-            name: { en: 'Company Name', ar: 'اسم الشركة' },
-            barcode: { en: 'Office Number 1', ar: 'رقم المكتب 1' },
-            code: { en: 'Office Number 2', ar: 'رقم 2' },
-            supplierName: { en: 'Rep Name', ar: 'اسم المندوب' },
-            group: { en: 'Rep Phone', ar: 'هاتف المندوب' }
-          }}
-          defaultVisibleColumns={{
-            name: true,
-            barcode: true,
-            code: true,
-            supplierName: true,
-            group: true
-          }}
-        />
-      </div>
-
-      {/* Add/Edit Modal */}
-      <AnimatePresence>
-        {isModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setIsModalOpen(false)} className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" />
-            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl relative z-10 overflow-hidden flex flex-col max-h-[90vh]">
-              <div className="px-4 h-[50px] border-b border-orange-600 flex items-center justify-between bg-orange-500 text-white">
-                <h3 className="text-xl font-bold">{editingId ? (isAr ? "تعديل بيانات الشركة" : "Edit Shipping Company") : (isAr ? "اضافه شركه شحن جديده" : "Add New Shipping Company")}</h3>
-                <button onClick={() => setIsModalOpen(false)} className="text-white hover:bg-orange-600 p-1.5 rounded-lg transition-colors">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="p-6 overflow-y-auto space-y-6 flex-1">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-                  <div className="flex flex-col gap-4 w-full">
-                    <div className="space-y-1.5 w-full">
-                      <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "اسم الشركة" : "Company Name"}</label>
-                      <input type="text" value={companyName} onChange={e => setCompanyName(e.target.value)} className="w-full h-[35px] border border-gray-300 rounded-lg py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-sm" placeholder={isAr ? "اسم الشركة" : "Company Name"} />
-                    </div>
-                    <div className="space-y-1.5 w-full">
-                      <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "اسم المندوب" : "Representative Name"}</label>
-                      <input type="text" value={repName} onChange={e => setRepName(e.target.value)} className="w-full h-[35px] border border-gray-300 rounded-lg py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-sm" placeholder={isAr ? "اسم المندوب" : "Rep Name"} />
-                    </div>
-                    <div className="space-y-1.5 w-full">
-                      <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "هاتف المندوب" : "Representative Phone"}</label>
-                      <input type="text" value={repPhone} onChange={e => setRepPhone(e.target.value)} className="w-full h-[35px] border border-gray-300 rounded-lg py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-sm" placeholder={isAr ? "هاتف المندوب" : "Rep Phone"} />
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-4 w-full">
-                    <div className="space-y-1.5 w-full">
-                      <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "رقم المكتب 1" : "Office Number 1"}</label>
-                      <input type="text" value={officeNum1} onChange={e => setOfficeNum1(e.target.value)} className="w-full h-[35px] border border-gray-300 rounded-lg py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-sm" placeholder={isAr ? "رقم المكتب 1" : "Office Num 1"} />
-                    </div>
-                    <div className="space-y-1.5 w-full">
-                      <label className="block text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "رقم المكتب 2" : "Office Number 2"}</label>
-                      <input type="text" value={officeNum2} onChange={e => setOfficeNum2(e.target.value)} className="w-full h-[35px] border border-gray-300 rounded-lg py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-sm" placeholder={isAr ? "رقم المكتب 2" : "Office Num 2"} />
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="px-6 bg-slate-50 border-t border-gray-300 flex justify-end items-center gap-3 py-3 w-full">
-                <button onClick={() => setIsModalOpen(false)} className="px-6 py-1 rounded-lg text-red-600 bg-red-50 hover:bg-red-500 hover:text-white transition-all shadow-sm active:scale-95 text-[12px] h-[32px] font-bold flex items-center justify-center">
-                  {isAr ? "إلغاء" : "Cancel"}
-                </button>
-                <button onClick={editingId ? handleUpdateComposite : handleAddComposite} className="px-6 py-2 text-sm font-bold text-white bg-[#FF6900] rounded-lg hover:bg-orange-600 transition-colors shadow-sm flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4" />
-                  {editingId ? (isAr ? "تحديث" : "Update") : (isAr ? "حفظ" : "Save")}
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* View Modal */}
-      <AnimatePresence>
-        {isViewModalOpen && viewingItem && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setIsViewModalOpen(false)} className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" />
-            <motion.div initial={{ scale: 0.95, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.95, opacity: 0, y: 20 }} className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl relative z-10 overflow-hidden flex flex-col">
-              <div className="px-4 h-[50px] border-b border-orange-600 flex items-center justify-between bg-orange-500 text-white">
-                <h3 className="text-xl font-bold">{isAr ? "عرض بيانات شركة الشحن" : "View Shipping Company Details"}</h3>
-                <button onClick={() => setIsViewModalOpen(false)} className="text-white hover:bg-orange-600 p-1.5 rounded-lg transition-colors">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="p-6 space-y-6 overflow-y-auto max-h-[80vh]">
-                <div className="flex flex-col md:flex-row gap-6">
-                  <div className="flex-1 space-y-4">
-                    <div>
-                      <h4 className="text-2xl font-black text-slate-800">{viewingItem?.companyName}</h4>
-                      <p className="text-slate-500 font-bold">{viewingItem?.repName} | {viewingItem?.repPhone}</p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="bg-slate-50 p-3 rounded-xl border border-gray-300">
-                        <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">{isAr ? "رقم المكتب 1" : "Office Number 1"}</span>
-                        <span className="text-lg font-black text-slate-700">{viewingItem?.officeNum1}</span>
-                      </div>
-                      <div className="bg-orange-50 p-3 rounded-xl border border-orange-100">
-                        <span className="block text-[10px] font-bold text-orange-400 uppercase tracking-wider">{isAr ? "رقم المكتب 2" : "Office Number 2"}</span>
-                        <span className="text-lg font-black text-orange-600">{viewingItem?.officeNum2}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
+export function ShippingCompaniesTab({lang:t,shippingCompanies:a=[],setShippingCompanies:n,showStateToast:o}){const l=t==="ar",r=React.useMemo(()=>a&&a.length>0?a:DEFAULT_SHIPPING_COMPANIES,[a]),[i,p]=React.useState(()=>typeof window<"u"&&window.innerWidth<=768?"cards":"table");React.useEffect(()=>{const Ye=()=>{window.innerWidth<=768&&p("cards")};return Ye(),window.addEventListener("resize",Ye),()=>window.removeEventListener("resize",Ye)},[]);const[x,j]=React.useState(""),[u,y]=React.useState(!1),[g,w]=React.useState(!1),[k,M]=React.useState(null),[F,c]=React.useState(!1),[T,se]=React.useState(!1),[B,W]=React.useState(null),[f,Z]=React.useState(null),[D,fe]=React.useState(null),[V,te]=React.useState(!1),[ae,_]=React.useState(""),[oe,ne]=React.useState([]),le=Ye=>{o?o(Ye):(fe(Ye),setTimeout(()=>fe(null),3e3))},[b,he]=React.useState([]),[v,S]=React.useState({select:!1,code:!0,name:!0,phone:!0,contactPerson:!0,sellPrice:!0,coverage:!0,status:!0}),[E,I]=React.useState({code:"",name:"",phone:"",contactPerson:"",sellPrice:"",coverage:"",status:""}),re=()=>{I({code:"",name:"",phone:"",contactPerson:"",sellPrice:"",coverage:"",status:""}),j("")},xe=React.useMemo(()=>Object.values(E).some(Ye=>Ye!=="")||x.trim()!=="",[E,x]),[C,N]=React.useState("name"),[q,Y]=React.useState("asc"),de=Ye=>{C===Ye?Y(Ue=>Ue==="asc"?"desc":"asc"):(N(Ye),Y("asc"))};React.useEffect(()=>{const Ye=Ue=>{Ue.target.closest(".action-menu-container")||M(null)};return document.addEventListener("click",Ye),()=>document.removeEventListener("click",Ye)},[]);const[z,$]=React.useState(""),[H,P]=React.useState(""),[U,X]=React.useState(""),[K,G]=React.useState(""),[Pe,be]=React.useState(""),[me,pe]=React.useState(""),[L,A]=React.useState("نشط"),[Ne,Ae]=React.useState(""),[O,ie]=React.useState(""),Me=()=>{Z(null),$(""),P(`SC-${String(Math.floor(100+Math.random()*900))}`),X(""),G(""),be(""),pe(""),A("نشط"),Ae(""),ie(""),c(!1)},we=()=>{Me(),c(!0)},Q=Ye=>{Z(Ye.id),$(Ye.name||""),P(Ye.code||""),X(Ye.phone||Ye.barcode||""),G(Ye.contactPerson||""),be(Ye.sellPrice??""),pe(Ye.coverage||Ye.groupId||""),A(Ye.status||"نشط"),Ae(Ye.address||""),ie(Ye.notes||""),c(!0),M(null)},J=Ye=>{W(Ye),se(!0),M(null)},ve=Ye=>{if(confirm(l?"هل أنت متأكد من حذف شركة الشحن هذه؟":"Are you sure you want to delete this shipping company?")){const Ue=r.filter(Pt=>Pt.id!==Ye);n(Ue),he(Pt=>Pt.filter($e=>$e!==Ye)),le(l?"تم حذف شركة الشحن بنجاح":"Shipping company deleted successfully")}},We=Ye=>{if(Ye.preventDefault(),!z.trim()){alert(l?"يرجى كتابة اسم شركة الشحن":"Please enter company name");return}if(f){const Ue=r.map(Pt=>Pt.id===f?{...Pt,name:z,code:H,phone:U,barcode:U,contactPerson:K,sellPrice:Pe===""?0:Number(Pe),coverage:me,groupId:me,status:L,address:Ne,notes:O}:Pt);n(Ue),le(l?"تم تحديث بيانات شركة الشحن بنجاح":"Shipping company updated successfully")}else{const Ue={id:`SC-${Date.now()}`,name:z,code:H||`SC-${Date.now().toString().slice(-4)}`,phone:U,barcode:U,contactPerson:K,sellPrice:Pe===""?0:Number(Pe),coverage:me,groupId:me,status:L,address:Ne,notes:O};n([Ue,...r]),le(l?"تمت إضافة شركة الشحن بنجاح":"Shipping company added successfully")}Me()},Fe=React.useMemo(()=>r.filter(Ye=>{const Ue=Ye.phone||Ye.barcode||"",Pt=Ye.coverage||Ye.groupId||"",$e=x.trim().toLowerCase();return!($e&&!(Ye.code&&Ye.code.toLowerCase().includes($e)||Ye.name&&Ye.name.toLowerCase().includes($e)||Ue&&Ue.toLowerCase().includes($e)||Ye.contactPerson&&Ye.contactPerson.toLowerCase().includes($e)||Pt&&Pt.toLowerCase().includes($e)||Ye.status&&Ye.status.toLowerCase().includes($e))||E.code&&!String(Ye.code||"").toLowerCase().includes(E.code.toLowerCase())||E.name&&!String(Ye.name||"").toLowerCase().includes(E.name.toLowerCase())||E.phone&&!String(Ue).includes(E.phone)||E.contactPerson&&!String(Ye.contactPerson||"").toLowerCase().includes(E.contactPerson.toLowerCase())||E.sellPrice&&!String(Ye.sellPrice??"").includes(E.sellPrice)||E.coverage&&!String(Pt).toLowerCase().includes(E.coverage.toLowerCase())||E.status&&String(Ye.status||"").toLowerCase()!==E.status.toLowerCase())}).sort((Ye,Ue)=>{let Pt=Ye[C]??"",$e=Ue[C]??"";return typeof Pt=="number"&&typeof $e=="number"?q==="asc"?Pt-$e:$e-Pt:q==="asc"?String(Pt).localeCompare(String($e)):String($e).localeCompare(String(Pt))}),[r,x,E,C,q]),[Se,Le]=React.useState(0),[et,qe]=React.useState(10),Te=Math.ceil(Fe.length/et)||1,pt=React.useMemo(()=>{const Ye=Se*et;return Fe.slice(Ye,Ye+et)},[Fe,Se,et]),St=pt.length>0&&pt.every(Ye=>b.includes(Ye.id)),_t=pt.some(Ye=>b.includes(Ye.id))&&!St,zt=()=>{St?(he([]),S(Ye=>({...Ye,select:!1}))):(he(pt.map(Ye=>Ye.id)),S(Ye=>({...Ye,select:!0})))},nt=Ye=>{he(Ue=>{const $e=Ue.includes(Ye)?Ue.filter(st=>st!==Ye):[...Ue,Ye];return $e.length>0?S(st=>({...st,select:!0})):S(st=>({...st,select:!1})),$e})};return jsxs("div",{className:cn("space-y-4",l?"rtl font-sans":"ltr font-sans"),children:[D&&jsxs("div",{className:"fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#0f172a] text-white py-3 px-6 rounded-xl shadow-xl flex items-center gap-3 border border-slate-700 animate-in fade-in",children:[jsx(CheckCircle2,{className:"text-emerald-500 w-5 h-5 flex-shrink-0"}),jsx("span",{className:"text-sm font-semibold",children:D})]}),jsx("div",{className:"bg-white shadow-sm border border-gray-300 rounded-[12px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px]",children:jsxs("div",{className:"flex items-center justify-between h-full gap-4",children:[jsxs("div",{className:"space-y-0.5 overflow-hidden",children:[jsxs("h2",{className:"text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate",children:[jsx(Truck,{className:"w-5 h-5 text-orange-500 shrink-0"}),jsx("span",{className:"truncate",children:l?"شركات الشحن":"Shipping Companies"})]}),jsx("p",{className:"text-[10px] sm:text-xs text-slate-500 truncate",children:l?"إدارة ومتابعة شركات ومناديب الشحن والتوصيل":"Manage and track shipping carriers and delivery"})]}),jsx("div",{className:"flex items-center gap-2 shrink-0",children:jsxs("button",{onClick:we,className:"px-3 w-[70px] sm:w-auto sm:min-w-[190px] bg-[#FF6900] hover:bg-[#e65c00] text-white font-extrabold rounded-[8px] shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer text-xs uppercase tracking-wider h-[36px]",title:l?"إضافة شركة شحن":"Add Shipping Company",children:[jsx(Plus,{size:15}),jsx("span",{className:"text-[11px] whitespace-nowrap font-black hidden sm:inline-block",children:l?"إضافة شركة شحن":"Add Company"})]})})]})}),jsxs("div",{className:"bg-white border border-gray-300 rounded-[12px] shadow-sm overflow-hidden -mx-[8px] max-sm:mt-[10px]",children:[jsxs("div",{className:"hidden sm:flex h-[50px] px-3 border-b border-gray-200 items-center justify-between gap-3 bg-white shrink-0",children:[jsxs("div",{className:"flex items-center gap-2",children:[jsx("button",{onClick:()=>w(!0),className:"w-[32px] h-[32px] flex items-center justify-center text-orange-500 bg-white border border-gray-300 hover:border-orange-400 hover:bg-orange-50 rounded-[6px] shadow-none transition-all cursor-pointer shrink-0",title:l?"تخصيص الأعمدة":"Customize Columns",children:jsx(Columns3,{size:15})}),jsx(ExportDataButton,{onToast:()=>{},hideText:!0,lang:t,title:l?"شركات الشحن":"Shipping Companies",data:Fe.map((Ye,Ue)=>({"#":Ue+1,[l?"كود الشركة":"Code"]:Ye.code,[l?"اسم الشركة":"Company Name"]:Ye.name,[l?"الهاتف":"Phone"]:Ye.phone||Ye.barcode||"—",[l?"المسؤول":"Contact"]:Ye.contactPerson||"—",[l?"سعر التوصيل":"Delivery Fee"]:Ye.sellPrice??0,[l?"نطاق التغطية":"Coverage"]:Ye.coverage||Ye.groupId||"—",[l?"الحالة":"Status"]:Ye.status||"نشط"})),className:"w-[32px] h-[32px] shrink-0",buttonClassName:"rounded-[6px] shadow-none bg-white text-orange-500 border border-gray-300 hover:border-orange-400 hover:bg-orange-50"}),b.length>0&&jsxs("div",{className:"flex items-center gap-1.5 px-2 py-0.5 bg-orange-50 border border-orange-200 rounded-[6px] text-[11px] font-bold text-orange-700 animate-in fade-in duration-200 shrink-0",children:[jsx("span",{children:l?`تم تحديد: ${b.length}`:`Selected: ${b.length}`}),jsx("button",{onClick:()=>{he([]),S(Ye=>({...Ye,select:!1}))},className:"text-orange-500 hover:text-red-600 p-0.5 cursor-pointer",title:l?"إلغاء التحديد":"Clear selection",children:jsx(XIcon,{size:12})})]}),jsx("button",{onClick:()=>p(i==="table"?"cards":"table"),className:"h-[32px] px-2 flex items-center justify-center gap-1 bg-white border border-gray-300 rounded-[6px] hover:border-orange-400 hover:text-orange-500 text-slate-700 shadow-none transition-all cursor-pointer select-none font-bold text-[11px] shrink-0",title:l?"تبديل العرض":"Toggle View",children:i==="table"?jsxs(Fragment,{children:[jsx(LayoutGrid,{size:14,className:"text-[#FF6900]"}),jsx("span",{children:l?"بطاقات":"Cards"})]}):jsxs(Fragment,{children:[jsx(Table2,{size:14,className:"text-[#FF6900]"}),jsx("span",{children:l?"جدول":"Table"})]})})]}),jsxs("div",{className:"flex items-center gap-2 flex-1 max-w-md justify-end",children:[jsx("button",{onClick:()=>y(!u),className:cn("w-[32px] h-[32px] flex items-center justify-center rounded-[6px] border transition-all cursor-pointer select-none shrink-0 shadow-none",u?"bg-[#0a1945] text-white border-[#0a1945]":"bg-white text-orange-500 border-gray-300 hover:border-orange-400 hover:bg-orange-50"),title:l?"بحث متقدم برؤوس الأعمدة":"Filter by Columns",children:jsx(Filter,{size:15})}),jsxs("div",{className:"relative flex-1 max-w-[280px]",children:[jsx(Search,{size:14,className:"absolute left-3 rtl:right-3 rtl:left-auto top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"}),jsx("input",{type:"text",placeholder:l?"بحث عام في شركات الشحن...":"Search shipping companies...",value:x,onChange:Ye=>{j(Ye.target.value),Le(0)},className:"w-full h-[32px] text-xs pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-[6px] outline-none focus:border-[#FF6900] transition-colors font-bold text-slate-700 shadow-none"}),x&&jsx("button",{onClick:()=>j(""),className:"absolute right-2.5 rtl:left-2.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600",children:jsx(XIcon,{size:12})})]})]})]}),jsxs("div",{className:"sm:hidden flex flex-col gap-2 p-2.5 bg-white border-b border-gray-200",children:[jsxs("div",{className:"flex items-center gap-2 w-full",children:[jsx(ExportDataButton,{onToast:()=>{},hideText:!0,lang:t,title:l?"شركات الشحن":"Shipping Companies",data:Fe.map((Ye,Ue)=>({"#":Ue+1,[l?"الشركة":"Name"]:Ye.name,[l?"الهاتف":"Phone"]:Ye.phone||Ye.barcode||"—",[l?"سعر التوصيل":"Fee"]:Ye.sellPrice??0,[l?"الحالة":"Status"]:Ye.status||"نشط"})),className:"w-[36px] h-[36px] shrink-0",buttonClassName:"w-[36px] h-[36px] rounded-[8px] shadow-none bg-white text-orange-500 border border-gray-300 hover:border-orange-400 hover:bg-orange-50 flex items-center justify-center p-0"}),jsxs("div",{className:"relative flex-1 min-w-0",children:[jsx(Search,{size:14,className:"absolute left-2.5 rtl:right-2.5 rtl:left-auto top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"}),jsx("input",{type:"text",placeholder:l?"بحث في شركات الشحن...":"Search carriers...",value:x,onChange:Ye=>{j(Ye.target.value),Le(0)},className:"w-full h-[36px] text-xs pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-[8px] outline-none focus:border-[#FF6900] transition-colors font-bold text-slate-700"}),x&&jsx("button",{onClick:()=>j(""),className:"absolute right-2 rtl:left-2 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 p-1",children:jsx(XIcon,{size:12})})]}),jsx("button",{onClick:()=>w(!0),className:"w-[36px] h-[36px] flex items-center justify-center text-orange-500 bg-white border border-gray-300 hover:border-orange-400 hover:bg-orange-50 rounded-[8px] shadow-none transition-all cursor-pointer shrink-0",title:l?"تخصيص الأعمدة":"Customize Columns",children:jsx(Columns3,{size:16})})]}),b.length>0&&jsxs("div",{className:"w-full bg-[#FF6900] text-white rounded-[8px] px-3 py-2 flex items-center justify-between text-xs font-bold shadow-xs animate-in fade-in",children:[jsx("span",{children:l?`تم تحديد: ${b.length}`:`Selected: ${b.length}`}),jsx("button",{onClick:()=>{he([]),S(Ye=>({...Ye,select:!1}))},className:"bg-white/20 hover:bg-white/30 text-white px-2 py-1 rounded text-[10px] font-bold cursor-pointer transition-colors",children:l?"إلغاء التحديد":"Clear"})]})]}),i==="table"?jsx("div",{className:"overflow-x-auto",children:jsxs("table",{className:"w-full text-start border-collapse text-xs",children:[jsxs("thead",{children:[jsxs("tr",{className:"bg-[#FF6900] text-white border-b border-orange-600 font-extrabold select-none h-[40px] font-[Cairo]",children:[jsx("th",{className:"w-[36px] min-w-[36px] max-w-[36px] p-0 text-center border-e border-orange-400/50",children:jsx("span",{className:"sr-only",children:"Actions"})}),v.select&&jsx("th",{className:"w-[28px] min-w-[28px] max-w-[28px] px-1 py-3 text-center border-e border-orange-400/50",children:jsx("div",{className:"flex items-center justify-center",children:jsx("input",{type:"checkbox",checked:St,ref:Ye=>{Ye&&(Ye.indeterminate=!St&&_t)},onChange:zt,className:"w-3.5 h-3.5 text-[#FF6900] bg-white border-white/60 rounded focus:ring-orange-400 cursor-pointer accent-[#FF6900]",title:l?St?"إلغاء تحديد الكل وإخفاء العمود":"تحديد الكل":St?"Deselect all":"Select all"})})}),v.code&&jsx("th",{onClick:()=>de("code"),className:"px-3.5 py-3 text-start cursor-pointer hover:bg-orange-600/50 transition-colors border-e border-orange-400/50 font-bold select-none",children:jsxs("div",{className:"flex items-center justify-between gap-1",children:[jsx("span",{children:l?"كود الشركة":"Company Code"}),C==="code"?q==="asc"?jsx(ChevronUp,{size:12,className:"text-white shrink-0"}):jsx(ChevronDown,{size:12,className:"text-white shrink-0"}):jsx(ArrowUpDown,{size:12,className:"opacity-40 shrink-0"})]})}),v.name&&jsx("th",{onClick:()=>de("name"),className:"px-3.5 py-3 text-start cursor-pointer hover:bg-orange-600/50 transition-colors border-e border-orange-400/50 font-bold select-none",children:jsxs("div",{className:"flex items-center justify-between gap-1",children:[jsx("span",{children:l?"اسم شركة الشحن":"Company Name"}),C==="name"?q==="asc"?jsx(ChevronUp,{size:12,className:"text-white shrink-0"}):jsx(ChevronDown,{size:12,className:"text-white shrink-0"}):jsx(ArrowUpDown,{size:12,className:"opacity-40 shrink-0"})]})}),v.phone&&jsx("th",{onClick:()=>de("phone"),className:"px-3.5 py-3 text-start cursor-pointer hover:bg-orange-600/50 transition-colors border-e border-orange-400/50 font-bold select-none",children:jsxs("div",{className:"flex items-center justify-between gap-1",children:[jsx("span",{children:l?"رقم الهاتف":"Phone"}),C==="phone"?q==="asc"?jsx(ChevronUp,{size:12,className:"text-white shrink-0"}):jsx(ChevronDown,{size:12,className:"text-white shrink-0"}):jsx(ArrowUpDown,{size:12,className:"opacity-40 shrink-0"})]})}),v.contactPerson&&jsx("th",{onClick:()=>de("contactPerson"),className:"px-3.5 py-3 text-start cursor-pointer hover:bg-orange-600/50 transition-colors border-e border-orange-400/50 font-bold select-none",children:jsxs("div",{className:"flex items-center justify-between gap-1",children:[jsx("span",{children:l?"المسؤول":"Contact Person"}),C==="contactPerson"?q==="asc"?jsx(ChevronUp,{size:12,className:"text-white shrink-0"}):jsx(ChevronDown,{size:12,className:"text-white shrink-0"}):jsx(ArrowUpDown,{size:12,className:"opacity-40 shrink-0"})]})}),v.sellPrice&&jsx("th",{onClick:()=>de("sellPrice"),className:"px-3.5 py-3 text-start cursor-pointer hover:bg-orange-600/50 transition-colors border-e border-orange-400/50 font-bold select-none",children:jsxs("div",{className:"flex items-center justify-between gap-1",children:[jsx("span",{children:l?"تكلفة التوصيل":"Delivery Fee"}),C==="sellPrice"?q==="asc"?jsx(ChevronUp,{size:12,className:"text-white shrink-0"}):jsx(ChevronDown,{size:12,className:"text-white shrink-0"}):jsx(ArrowUpDown,{size:12,className:"opacity-40 shrink-0"})]})}),v.coverage&&jsx("th",{onClick:()=>de("coverage"),className:"px-3.5 py-3 text-start cursor-pointer hover:bg-orange-600/50 transition-colors border-e border-orange-400/50 font-bold select-none",children:jsxs("div",{className:"flex items-center justify-between gap-1",children:[jsx("span",{children:l?"نطاق التغطية":"Coverage"}),C==="coverage"?q==="asc"?jsx(ChevronUp,{size:12,className:"text-white shrink-0"}):jsx(ChevronDown,{size:12,className:"text-white shrink-0"}):jsx(ArrowUpDown,{size:12,className:"opacity-40 shrink-0"})]})}),v.status&&jsx("th",{onClick:()=>de("status"),className:"px-3.5 py-3 text-start cursor-pointer hover:bg-orange-600/50 transition-colors border-e border-orange-400/50 font-bold select-none",children:jsxs("div",{className:"flex items-center justify-between gap-1",children:[jsx("span",{children:l?"الحالة":"Status"}),C==="status"?q==="asc"?jsx(ChevronUp,{size:12,className:"text-white shrink-0"}):jsx(ChevronDown,{size:12,className:"text-white shrink-0"}):jsx(ArrowUpDown,{size:12,className:"opacity-40 shrink-0"})]})})]}),u&&jsxs("tr",{className:"bg-white border-b border-gray-200 animate-in fade-in slide-in-from-top-1 duration-150",children:[jsx("td",{className:"w-[36px] min-w-[36px] max-w-[36px] p-[1.5px] text-center border-e border-gray-200 h-[34px]",children:jsx("button",{onClick:re,className:cn("w-full h-full flex items-center justify-center transition-colors cursor-pointer rounded-[3px] hover:bg-red-50",xe?"text-red-500 hover:text-red-700":"text-gray-300"),title:l?"مسح جميع الفلاتر":"Clear all filters",children:jsx(XIcon,{size:15,className:"stroke-[2.5]"})})}),v.select&&jsx("td",{className:"w-[28px] min-w-[28px] max-w-[28px] p-0 border-e border-gray-200 h-[34px]"}),v.code&&jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]",children:jsxs("div",{className:"relative flex items-center",children:[jsx("input",{type:"text",value:E.code,onChange:Ye=>{I(Ue=>({...Ue,code:Ye.target.value})),Le(0)},placeholder:l?"بحث...":"Search...",className:"w-full h-[34px] px-2 text-xs bg-transparent border border-transparent focus:border-[#FF6900] focus:bg-white rounded-[3px] outline-none font-bold text-slate-700 transition-colors"}),jsx(Search,{size:11,className:"absolute left-1.5 rtl:right-1.5 rtl:left-auto text-slate-400 pointer-events-none opacity-40"})]})}),v.name&&jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]",children:jsxs("div",{className:"relative flex items-center",children:[jsx("input",{type:"text",value:E.name,onChange:Ye=>{I(Ue=>({...Ue,name:Ye.target.value})),Le(0)},placeholder:l?"بحث...":"Search...",className:"w-full h-[34px] px-2 text-xs bg-transparent border border-transparent focus:border-[#FF6900] focus:bg-white rounded-[3px] outline-none font-bold text-slate-700 transition-colors"}),jsx(Search,{size:11,className:"absolute left-1.5 rtl:right-1.5 rtl:left-auto text-slate-400 pointer-events-none opacity-40"})]})}),v.phone&&jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]",children:jsxs("div",{className:"relative flex items-center",children:[jsx("input",{type:"text",value:E.phone,onChange:Ye=>{I(Ue=>({...Ue,phone:Ye.target.value})),Le(0)},placeholder:l?"بحث...":"Search...",className:"w-full h-[34px] px-2 text-xs bg-transparent border border-transparent focus:border-[#FF6900] focus:bg-white rounded-[3px] outline-none font-bold text-slate-700 transition-colors"}),jsx(Search,{size:11,className:"absolute left-1.5 rtl:right-1.5 rtl:left-auto text-slate-400 pointer-events-none opacity-40"})]})}),v.contactPerson&&jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]",children:jsxs("div",{className:"relative flex items-center",children:[jsx("input",{type:"text",value:E.contactPerson,onChange:Ye=>{I(Ue=>({...Ue,contactPerson:Ye.target.value})),Le(0)},placeholder:l?"بحث...":"Search...",className:"w-full h-[34px] px-2 text-xs bg-transparent border border-transparent focus:border-[#FF6900] focus:bg-white rounded-[3px] outline-none font-bold text-slate-700 transition-colors"}),jsx(Search,{size:11,className:"absolute left-1.5 rtl:right-1.5 rtl:left-auto text-slate-400 pointer-events-none opacity-40"})]})}),v.sellPrice&&jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]",children:jsxs("div",{className:"relative flex items-center",children:[jsx("input",{type:"text",value:E.sellPrice,onChange:Ye=>{I(Ue=>({...Ue,sellPrice:Ye.target.value})),Le(0)},placeholder:l?"بحث...":"Search...",className:"w-full h-[34px] px-2 text-xs bg-transparent border border-transparent focus:border-[#FF6900] focus:bg-white rounded-[3px] outline-none font-bold text-slate-700 transition-colors"}),jsx(Search,{size:11,className:"absolute left-1.5 rtl:right-1.5 rtl:left-auto text-slate-400 pointer-events-none opacity-40"})]})}),v.coverage&&jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]",children:jsxs("div",{className:"relative flex items-center",children:[jsx("input",{type:"text",value:E.coverage,onChange:Ye=>{I(Ue=>({...Ue,coverage:Ye.target.value})),Le(0)},placeholder:l?"بحث...":"Search...",className:"w-full h-[34px] px-2 text-xs bg-transparent border border-transparent focus:border-[#FF6900] focus:bg-white rounded-[3px] outline-none font-bold text-slate-700 transition-colors"}),jsx(Search,{size:11,className:"absolute left-1.5 rtl:right-1.5 rtl:left-auto text-slate-400 pointer-events-none opacity-40"})]})}),v.status&&jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]",children:jsxs("select",{value:E.status,onChange:Ye=>{I(Ue=>({...Ue,status:Ye.target.value})),Le(0)},className:"w-full h-[34px] px-1.5 text-xs bg-transparent border border-transparent focus:border-[#FF6900] focus:bg-white rounded-[3px] outline-none font-bold text-slate-700 transition-colors cursor-pointer",children:[jsx("option",{value:"",children:l?"الكل":"All"}),jsx("option",{value:"نشط",children:l?"نشط":"Active"}),jsx("option",{value:"متوقف مؤقتاً",children:l?"متوقف مؤقتاً":"Paused"}),jsx("option",{value:"غير نشط",children:l?"غير نشط":"Inactive"})]})})]})]}),jsx("tbody",{className:"divide-y divide-gray-200 font-bold text-slate-700",children:pt.length===0?jsx("tr",{children:jsxs("td",{colSpan:8,className:"py-12 text-center text-slate-400",children:[jsx(Truck,{className:"w-10 h-10 mx-auto mb-2 opacity-30 text-[#FF6900]"}),jsx("p",{className:"font-bold text-sm",children:l?"لا توجد شركات شحن تطابق البحث":"No shipping companies found"})]})}):pt.map(Ye=>{const Ue=Ye.id,Pt=b.includes(Ue),$e=k===Ue,st=Ye.phone||Ye.barcode||"—",at=Ye.coverage||Ye.groupId||"—";return jsxs("tr",{onClick:()=>nt(Ue),className:cn("h-[40px] transition-colors border-b border-gray-100 cursor-pointer select-none",Pt?"bg-orange-100/70 hover:bg-orange-200/70 border-orange-200":"hover:bg-slate-200/80"),children:[jsxs("td",{onClick:ge=>ge.stopPropagation(),className:"w-[36px] min-w-[36px] max-w-[36px] p-0 text-center border-e border-gray-200 relative action-menu-container",children:[jsx("div",{className:"flex items-center justify-center h-full",children:jsx("button",{onClick:ge=>{ge.stopPropagation(),M($e?null:Ue)},className:cn("w-[28px] h-[28px] rounded-[4px] flex items-center justify-center transition-all duration-150 cursor-pointer mx-auto",$e?"border border-[#FF6900] text-[#FF6900] bg-orange-50/40 shadow-2xs":"border border-transparent hover:border-[#FF6900] text-slate-500 hover:text-[#FF6900] hover:bg-orange-50/20"),title:l?"خيارات":"Actions",children:jsx(MoreHorizontal,{size:16})})}),$e&&jsxs("div",{className:cn("absolute top-full z-50 mt-1 w-36 bg-white border border-gray-200 rounded-lg shadow-xl py-1 text-xs font-bold animate-in fade-in zoom-in-95 duration-100",l?"right-1 text-right":"left-1 text-left"),children:[jsxs("button",{onClick:()=>J(Ye),className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-orange-50 hover:text-[#FF6900] text-slate-700 transition-colors cursor-pointer",children:[jsx(Eye,{size:13,className:"text-[#FF6900]"}),jsx("span",{children:l?"عرض":"View"})]}),jsxs("button",{onClick:()=>Q(Ye),className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-orange-50 hover:text-[#FF6900] text-slate-700 transition-colors cursor-pointer",children:[jsx(Pencil,{size:13,className:"text-blue-600"}),jsx("span",{children:l?"تعديل":"Edit"})]}),st!=="—"&&jsxs("a",{href:`tel:${st}`,className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-emerald-50 text-emerald-700 transition-colors cursor-pointer",children:[jsx(Phone,{size:13,className:"text-emerald-600"}),jsx("span",{children:l?"اتصال":"Call"})]}),jsx("div",{className:"border-t border-red-200 my-1 mx-2"}),jsxs("button",{onClick:()=>ve(Ue),className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-red-50 text-red-600 transition-colors cursor-pointer",children:[jsx(Trash2,{size:13}),jsx("span",{children:l?"حذف":"Delete"})]})]})]}),v.select&&jsx("td",{onClick:ge=>ge.stopPropagation(),className:"w-[28px] min-w-[28px] max-w-[28px] px-1 py-0 text-center align-middle border-e border-gray-200",children:jsx("div",{className:"flex items-center justify-center",children:jsx("input",{type:"checkbox",checked:Pt,onChange:()=>nt(Ue),className:"w-3.5 h-3.5 text-[#FF6900] bg-white border-gray-300 rounded focus:ring-[#FF6900] cursor-pointer accent-[#FF6900]"})})}),v.code&&jsx("td",{className:"px-3.5 py-2 font-mono font-bold text-slate-800 border-e border-gray-200 whitespace-nowrap",children:Ye.code}),v.name&&jsx("td",{className:"px-3.5 py-2 font-bold text-slate-800 border-e border-gray-200 whitespace-nowrap",children:Ye.name}),v.phone&&jsx("td",{className:"px-3.5 py-2 font-mono text-slate-600 border-e border-gray-200 whitespace-nowrap",children:st}),v.contactPerson&&jsx("td",{className:"px-3.5 py-2 text-slate-700 border-e border-gray-200 whitespace-nowrap",children:Ye.contactPerson||"—"}),v.sellPrice&&jsxs("td",{className:"px-3.5 py-2 font-bold text-emerald-700 border-e border-gray-200 whitespace-nowrap font-mono",children:[Number(Ye.sellPrice||0).toLocaleString()," ",l?"ج.م":"EGP"]}),v.coverage&&jsx("td",{className:"px-3.5 py-2 text-slate-600 border-e border-gray-200 whitespace-nowrap",children:at}),v.status&&jsx("td",{className:"px-3.5 py-2 text-slate-700 whitespace-nowrap border-e border-gray-200",children:Ye.status||(l?"نشط":"Active")})]},Ue)})})]})}):jsx("div",{className:"p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3",children:pt.length===0?jsxs("div",{className:"col-span-full py-12 text-center text-slate-400",children:[jsx(Truck,{className:"w-10 h-10 mx-auto mb-2 opacity-30 text-[#FF6900]"}),jsx("p",{className:"font-bold text-sm",children:l?"لا توجد شركات شحن":"No carriers found"})]}):pt.map(Ye=>{const Ue=Ye.id,Pt=b.includes(Ue),$e=k===Ue,st=Ye.phone||Ye.barcode||"—",at=Ye.coverage||Ye.groupId||"—";return jsxs("div",{onClick:()=>nt(Ue),className:cn("relative bg-white border rounded-xl p-3.5 shadow-xs transition-all flex flex-col justify-between gap-2.5 cursor-pointer select-none",Pt?"border-[#FF6900] bg-orange-100/70 hover:bg-orange-200/70 ring-1 ring-[#FF6900]":"border-gray-200 hover:bg-slate-200/80"),children:[jsxs("div",{className:"flex items-start justify-between gap-2",children:[jsxs("div",{className:"flex items-center gap-2 min-w-0 flex-1",onClick:ge=>ge.stopPropagation(),children:[jsx("input",{type:"checkbox",checked:Pt,onChange:()=>nt(Ue),className:"w-4 h-4 rounded border-gray-300 text-[#FF6900] focus:ring-[#FF6900] cursor-pointer shrink-0 accent-[#FF6900]"}),jsx("div",{className:"p-2 rounded-lg bg-orange-50 text-[#FF6900] shrink-0",children:jsx(Truck,{size:18})}),jsxs("div",{className:"min-w-0",children:[jsx("h4",{className:"text-xs font-black text-slate-800 truncate",children:Ye.name}),jsx("span",{className:"text-[11px] font-mono font-bold text-slate-500 block truncate",children:Ye.code})]})]}),jsxs("div",{className:"relative action-menu-container shrink-0",children:[jsx("button",{onClick:ge=>{ge.stopPropagation(),M($e?null:Ue)},className:"w-[28px] h-[28px] flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer",children:jsx(MoreHorizontal,{size:16})}),$e&&jsxs("div",{className:cn("absolute top-full z-50 mt-1 w-36 bg-white border border-gray-200 rounded-lg shadow-xl py-1 text-xs font-bold animate-in fade-in zoom-in-95 duration-100",l?"left-0 text-right":"right-0 text-left"),children:[jsxs("button",{onClick:()=>J(Ye),className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-orange-50 hover:text-[#FF6900] text-slate-700 transition-colors cursor-pointer",children:[jsx(Eye,{size:13,className:"text-[#FF6900]"}),jsx("span",{children:l?"عرض":"View"})]}),jsxs("button",{onClick:()=>Q(Ye),className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-orange-50 hover:text-[#FF6900] text-slate-700 transition-colors cursor-pointer",children:[jsx(Pencil,{size:13,className:"text-blue-600"}),jsx("span",{children:l?"تعديل":"Edit"})]}),st!=="—"&&jsxs("a",{href:`tel:${st}`,className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-emerald-50 text-emerald-700 transition-colors cursor-pointer",children:[jsx(Phone,{size:13,className:"text-emerald-600"}),jsx("span",{children:l?"اتصال":"Call"})]}),jsx("div",{className:"border-t border-red-200 my-1 mx-2"}),jsxs("button",{onClick:()=>ve(Ue),className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-red-50 text-red-600 transition-colors cursor-pointer",children:[jsx(Trash2,{size:13}),jsx("span",{children:l?"حذف":"Delete"})]})]})]})]}),jsxs("div",{className:"grid grid-cols-2 gap-2 text-[11px] pt-1 border-t border-gray-100",children:[jsxs("div",{children:[jsxs("span",{className:"text-slate-400 font-bold block",children:[l?"سعر التوصيل":"Fee",":"]}),jsxs("span",{className:"font-extrabold text-emerald-600 font-mono text-xs",children:[Number(Ye.sellPrice||0).toLocaleString()," ",l?"ج.م":"EGP"]})]}),jsxs("div",{children:[jsxs("span",{className:"text-slate-400 font-bold block",children:[l?"الحالة":"Status",":"]}),jsx("span",{className:"font-bold text-slate-700",children:Ye.status||(l?"نشط":"Active")})]}),jsxs("div",{children:[jsxs("span",{className:"text-slate-400 font-bold block",children:[l?"الهاتف":"Phone",":"]}),jsx("span",{className:"font-mono text-slate-600",children:st})]}),jsxs("div",{children:[jsxs("span",{className:"text-slate-400 font-bold block",children:[l?"المسؤول":"Contact",":"]}),jsx("span",{className:"font-medium text-slate-600 truncate block",children:Ye.contactPerson||"—"})]})]}),at!=="—"&&jsxs("div",{className:"flex items-center gap-1.5 pt-2 border-t border-gray-100 text-[10px] text-slate-500 font-bold",children:[jsx(Globe,{size:12,className:"text-orange-500 shrink-0"}),jsx("span",{className:"truncate",children:at})]})]},Ue)})}),jsxs("div",{className:"h-[44px] px-3 bg-white border-t border-gray-200 flex items-center justify-between text-xs font-bold text-slate-500 shrink-0 select-none",children:[jsxs("div",{className:"flex items-center gap-2",children:[jsx("span",{children:l?"عرض":"Show"}),jsx("select",{value:et,onChange:Ye=>{qe(Number(Ye.target.value)),Le(0)},className:"border border-gray-300 rounded px-1.5 py-0.5 text-xs bg-white text-slate-700 outline-none focus:border-[#FF6900] cursor-pointer",children:[10,20,50,100].map(Ye=>jsx("option",{value:Ye,children:Ye},Ye))}),jsx("span",{children:l?"سجلات لكل صفحة":"entries per page"}),jsx("span",{className:"hidden sm:inline-block text-slate-400",children:"|"}),jsx("span",{className:"hidden sm:inline-block",children:l?jsxs(Fragment,{children:["إجمالي: ",jsx("strong",{className:"text-slate-700",children:Fe.length})," شركة شحن"]}):jsxs(Fragment,{children:["Total: ",jsx("strong",{className:"text-slate-700",children:Fe.length})," companies"]})})]}),jsxs("div",{className:"flex items-center gap-1",children:[jsxs("span",{className:"text-slate-600 font-mono text-[11px] ml-1 rtl:ml-0 rtl:mr-1",children:[Se+1," / ",Te]}),jsx("button",{onClick:()=>Le(Ye=>Math.max(0,Ye-1)),disabled:Se===0,className:"w-7 h-7 flex items-center justify-center border border-gray-300 rounded hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer text-slate-600",title:l?"السابق":"Previous",children:l?jsx(ChevronLeft,{size:14}):jsx(ChevronRight,{size:14})}),jsx("button",{onClick:()=>Le(Ye=>Math.min(Te-1,Ye+1)),disabled:Se>=Te-1,className:"w-7 h-7 flex items-center justify-center border border-gray-300 rounded hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer text-slate-600",title:l?"التالي":"Next",children:l?jsx(ChevronRight,{size:14}):jsx(ChevronLeft,{size:14})})]})]})]}),jsx(AnimatePresence,{children:F&&jsxs("div",{className:"fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4",children:[jsx(motion.div,{initial:{opacity:0},animate:{opacity:1},exit:{opacity:0},onClick:Me,className:"absolute inset-0 bg-slate-900/50 backdrop-blur-xs"}),jsxs(motion.div,{initial:{opacity:0,scale:.95,y:15},animate:{opacity:1,scale:1,y:0},exit:{opacity:0,scale:.95,y:15},className:"relative w-full max-w-xl bg-white rounded-[8px] shadow-2xl overflow-hidden border border-gray-300 flex flex-col max-h-[85vh]",children:[jsxs("div",{className:"h-[56px] px-4 bg-[#FF6900] text-white flex items-center justify-between rounded-t-[8px] shrink-0",children:[jsxs("div",{className:"flex items-center gap-2.5",children:[jsx(Truck,{className:"w-5 h-5 text-white"}),jsx("h3",{className:"text-sm sm:text-base font-black text-white",children:f?l?"تعديل شركة الشحن":"Edit Shipping Company":l?"إضافة شركة شحن جديدة":"New Shipping Company"})]}),jsx("button",{onClick:Me,className:"w-8 h-8 rounded-full flex items-center justify-center text-white hover:bg-white/20 transition-all cursor-pointer",children:jsx(XIcon,{size:18})})]}),jsx("form",{id:"shipping-company-form",onSubmit:We,className:"flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-5 space-y-4",children:jsxs("div",{className:"grid grid-cols-1 sm:grid-cols-2 gap-3",children:[jsxs("div",{className:"space-y-1 sm:col-span-2",children:[jsxs("label",{className:"text-xs font-bold text-slate-700 block",children:[l?"اسم شركة الشحن":"Company Name"," ",jsx("span",{className:"text-red-500",children:"*"})]}),jsx("input",{type:"text",required:!0,value:z,onChange:Ye=>$(Ye.target.value),placeholder:l?"مثال: شركة أيرجنت إكسبريس":"e.g. Aramex Express",className:"w-full h-[36px] border border-gray-300 rounded-lg px-3 text-xs font-bold text-slate-800 focus:border-[#FF6900] outline-none"})]}),jsxs("div",{className:"space-y-1",children:[jsx("label",{className:"text-xs font-bold text-slate-700 block",children:l?"كود الشركة":"Company Code"}),jsx("input",{type:"text",value:H,onChange:Ye=>P(Ye.target.value),className:"w-full h-[36px] border border-gray-300 rounded-lg px-3 text-xs font-mono font-bold text-slate-800 focus:border-[#FF6900] outline-none"})]}),jsxs("div",{className:"space-y-1",children:[jsx("label",{className:"text-xs font-bold text-slate-700 block",children:l?"رقم الهاتف / التواصل":"Phone Number"}),jsx("input",{type:"text",value:U,onChange:Ye=>X(Ye.target.value),placeholder:"01XXXXXXXXX",className:"w-full h-[36px] border border-gray-300 rounded-lg px-3 text-xs font-mono text-slate-800 focus:border-[#FF6900] outline-none"})]}),jsxs("div",{className:"space-y-1",children:[jsx("label",{className:"text-xs font-bold text-slate-700 block",children:l?"اسم المسؤول / المندوب":"Contact Person"}),jsx("input",{type:"text",value:K,onChange:Ye=>G(Ye.target.value),placeholder:l?"اسم جهة الاتصال":"Contact name",className:"w-full h-[36px] border border-gray-300 rounded-lg px-3 text-xs font-bold text-slate-800 focus:border-[#FF6900] outline-none"})]}),jsxs("div",{className:"space-y-1",children:[jsx("label",{className:"text-xs font-bold text-slate-700 block",children:l?"تكلفة التوصيل الافتراضية":"Delivery Fee"}),jsx("input",{type:"number",value:Pe,onChange:Ye=>be(Ye.target.value===""?"":Number(Ye.target.value)),placeholder:"0",min:"0",className:"w-full h-[36px] border border-gray-300 rounded-lg px-3 text-xs font-mono font-bold text-slate-800 focus:border-[#FF6900] outline-none"})]}),jsxs("div",{className:"space-y-1",children:[jsx("label",{className:"text-xs font-bold text-slate-700 block",children:l?"نطاق التغطية والمحافظات":"Coverage Area"}),jsx("input",{type:"text",value:me,onChange:Ye=>pe(Ye.target.value),placeholder:l?"مثال: القاهرة الكبرى / الصعيد":"e.g. Nationwide",className:"w-full h-[36px] border border-gray-300 rounded-lg px-3 text-xs font-bold text-slate-800 focus:border-[#FF6900] outline-none"})]}),jsxs("div",{className:"space-y-1",children:[jsx("label",{className:"text-xs font-bold text-slate-700 block",children:l?"حالة الشركة":"Status"}),jsxs("select",{value:L,onChange:Ye=>A(Ye.target.value),className:"w-full h-[36px] border border-gray-300 rounded-lg px-3 text-xs font-bold text-slate-700 focus:border-[#FF6900] outline-none cursor-pointer",children:[jsx("option",{value:"نشط",children:l?"نشط":"Active"}),jsx("option",{value:"متوقف مؤقتاً",children:l?"متوقف مؤقتاً":"Paused"}),jsx("option",{value:"غير نشط",children:l?"غير نشط":"Inactive"})]})]}),jsxs("div",{className:"space-y-1 sm:col-span-2",children:[jsx("label",{className:"text-xs font-bold text-slate-700 block",children:l?"العنوان والمقر":"Address"}),jsx("input",{type:"text",value:Ne,onChange:Ye=>Ae(Ye.target.value),placeholder:l?"عنوان مقر الشركة أو الفرع الرئيسي...":"Headquarters address...",className:"w-full h-[36px] border border-gray-300 rounded-lg px-3 text-xs font-medium text-slate-700 focus:border-[#FF6900] outline-none"})]}),jsxs("div",{className:"space-y-1 sm:col-span-2",children:[jsx("label",{className:"text-xs font-bold text-slate-700 block",children:l?"ملاحظات وتفاصيل التعاقد":"Notes"}),jsx("textarea",{value:O,onChange:Ye=>ie(Ye.target.value),rows:2,placeholder:l?"مواعيد التسليم، نسبة التحصيل، شروط الشحن...":"Special contract terms...",className:"w-full border border-gray-300 rounded-lg p-2 text-xs font-medium text-slate-700 focus:border-[#FF6900] outline-none"})]})]})}),jsxs("div",{className:"h-[46px] px-4 bg-[#f3f4f6] border-t border-gray-200 flex items-center justify-between shrink-0 rounded-b-[8px]",children:[jsxs("button",{type:"submit",form:"shipping-company-form",className:"h-[32px] px-4 bg-[#FF6900] hover:bg-[#e65c00] text-white rounded-[8px] text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5",children:[jsx(Check,{size:14}),jsx("span",{children:f?l?"حفظ التعديلات":"Save Changes":l?"إضافة الشركة":"Add Company"})]}),jsx("button",{type:"button",onClick:Me,className:"h-[32px] px-4 bg-white hover:bg-gray-100 text-slate-700 border border-gray-300 rounded-[8px] text-xs font-bold transition-all cursor-pointer flex items-center justify-center",children:l?"إلغاء ورجوع":"Cancel"})]})]})]})}),jsx(AnimatePresence,{children:T&&B&&jsxs("div",{className:"fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4",children:[jsx(motion.div,{initial:{opacity:0},animate:{opacity:1},exit:{opacity:0},onClick:()=>se(!1),className:"absolute inset-0 bg-slate-900/50 backdrop-blur-xs"}),jsxs(motion.div,{initial:{opacity:0,scale:.95,y:15},animate:{opacity:1,scale:1,y:0},exit:{opacity:0,scale:.95,y:15},className:"relative w-full max-w-xl bg-white rounded-[8px] shadow-2xl overflow-hidden border border-gray-300 flex flex-col max-h-[85vh]",children:[jsxs("div",{className:"h-[56px] px-4 bg-[#FF6900] text-white flex items-center justify-between rounded-t-[8px] shrink-0",children:[jsxs("div",{className:"flex items-center gap-2.5",children:[jsx(Truck,{className:"w-5 h-5 text-white"}),jsx("h3",{className:"text-sm sm:text-base font-black text-white",children:B.name})]}),jsxs("div",{className:"flex items-center gap-1.5 shrink-0",children:[jsx("button",{type:"button",onClick:()=>window.print(),className:"w-7 h-7 rounded-[6px] bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-colors cursor-pointer",title:l?"طباعة":"Print",children:jsx(Printer,{size:15})}),jsx("button",{type:"button",onClick:()=>{_(l?`بيانات شركة الشحن - ${B.name}`:`Shipping Company - ${B.name}`),ne([{...l?{"كود الشركة":B.code,"اسم الشركة":B.name,"رقم الهاتف":B.phone||B.barcode||"",المسؤول:B.contactPerson||"","تكلفة التوصيل":B.sellPrice||0,"نطاق التغطية":B.coverage||B.groupId||"",الحالة:B.status||"نشط",العنوان:B.address||""}:{Code:B.code,Name:B.name,Phone:B.phone||B.barcode||"",Contact:B.contactPerson||"","Delivery Fee":B.sellPrice||0,Coverage:B.coverage||B.groupId||"",Status:B.status||"Active",Address:B.address||""}}]),te(!0)},className:"w-7 h-7 rounded-[6px] bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-colors cursor-pointer",title:l?"تصدير البيانات":"Export Data",children:jsx(Download,{size:15})}),jsx("button",{onClick:()=>se(!1),className:"w-7 h-7 rounded-[6px] bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-colors cursor-pointer",title:l?"إغلاق":"Close",children:jsx(XIcon,{size:15})})]})]}),jsxs("div",{className:"flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-5 space-y-4",children:[jsxs("div",{className:"grid grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-gray-200 text-xs",children:[jsxs("div",{children:[jsxs("span",{className:"text-slate-400 font-bold block",children:[l?"كود الشركة":"Code",":"]}),jsx("span",{className:"font-mono font-bold text-slate-800",children:B.code})]}),jsxs("div",{children:[jsxs("span",{className:"text-slate-400 font-bold block",children:[l?"الحالة":"Status",":"]}),jsx("span",{className:"font-bold text-slate-700",children:B.status||(l?"نشط":"Active")})]}),jsxs("div",{children:[jsxs("span",{className:"text-slate-400 font-bold block",children:[l?"رقم الهاتف":"Phone",":"]}),jsx("span",{className:"font-mono font-bold text-slate-800",children:B.phone||B.barcode||"—"})]}),jsxs("div",{children:[jsxs("span",{className:"text-slate-400 font-bold block",children:[l?"المسؤول":"Contact",":"]}),jsx("span",{className:"font-bold text-slate-700",children:B.contactPerson||"—"})]}),jsxs("div",{children:[jsxs("span",{className:"text-slate-400 font-bold block",children:[l?"تكلفة التوصيل الافتراضية":"Delivery Fee",":"]}),jsxs("span",{className:"font-extrabold text-[#FF6900] font-mono text-sm",children:[Number(B.sellPrice||0).toLocaleString()," ",l?"ج.م":"EGP"]})]}),jsxs("div",{children:[jsxs("span",{className:"text-slate-400 font-bold block",children:[l?"نطاق التغطية":"Coverage",":"]}),jsx("span",{className:"font-bold text-slate-700",children:B.coverage||B.groupId||"—"})]}),B.address&&jsxs("div",{className:"col-span-2",children:[jsxs("span",{className:"text-slate-400 font-bold block",children:[l?"العنوان":"Address",":"]}),jsx("span",{className:"font-bold text-slate-700",children:B.address})]})]}),B.notes&&jsxs("div",{className:"bg-amber-50 p-3 rounded-lg border border-amber-200 text-xs",children:[jsx("span",{className:"font-bold text-amber-800 block mb-1",children:l?"ملاحظات التعاقد والتسليم:":"Notes:"}),jsx("p",{className:"text-amber-700",children:B.notes})]})]}),jsxs("div",{className:"h-[46px] px-4 bg-[#f3f4f6] border-t border-gray-200 flex items-center justify-between shrink-0 rounded-b-[8px]",children:[jsxs("div",{className:"flex items-center gap-2",children:[jsxs("button",{onClick:()=>{se(!1),Q(B)},className:"h-[32px] px-4 bg-[#FF6900] hover:bg-[#e65c00] text-white rounded-[8px] text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5",children:[jsx(Pencil,{size:13}),jsx("span",{children:l?"تعديل الشركة":"Edit Company"})]}),(B.phone||B.barcode)&&jsxs("a",{href:`tel:${B.phone||B.barcode}`,className:"h-[32px] px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-[8px] text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5",children:[jsx(Phone,{size:13}),jsx("span",{children:l?"اتصال":"Call"})]})]}),jsx("button",{onClick:()=>se(!1),className:"h-[32px] px-4 bg-white hover:bg-gray-100 text-slate-700 border border-gray-300 rounded-[8px] text-xs font-bold transition-all cursor-pointer flex items-center justify-center",children:l?"إلغاء ورجوع":"Close"})]})]})]})}),jsx(ColumnCustomizerModal,{isOpen:g,onClose:()=>w(!1),title:l?"تخصيص أعمدة شركات الشحن":"Customize Shipping Companies Columns",columns:SHIPPING_COLUMN_DEFS,visibleColumns:v,onApply:Ye=>{S(Ye),w(!1),le(l?"تم حفظ ترتيب وتخصيص الأعمدة":"Columns updated")},lang:t}),jsx(ExportShareModal,{isOpen:V,onClose:()=>te(!1),title:ae,data:oe})]})}

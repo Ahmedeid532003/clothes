@@ -398,3 +398,4 @@ from erp.accounting_models import (  # noqa: E402, F401
     TreasuryAuditLog,
     TreasuryMovement,
 )
+from erp.cash_voucher_models import CashVoucher  # noqa: E402, F401

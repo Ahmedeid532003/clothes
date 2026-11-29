@@ -1,0 +1,13 @@
+---
+description: Always deploy after production-facing changes
+alwaysApply: true
+---
+
+# Always Deploy
+
+After implementing features or fixes for production: deploy without waiting to be asked again.
+
+1. Backend changed → `npm run deploy:fly`
+2. Frontend changed → `npm run deploy:cloudflare`
+3. Share `https://mahalyerp.pages.dev` when done
+4. If disk/auth blocks deploy, fix then finish deploy in the same turn

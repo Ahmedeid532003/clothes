@@ -149,17 +149,30 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Tenant ERP users live in each tenant database (erp.User).
 AUTH_USER_MODEL = "auth.User"
 
-CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
+CORS_ALLOWED_ORIGINS = list(env("CORS_ALLOWED_ORIGINS"))
+# Always allow the production Cloudflare Pages origin (demo / live site)
+_production_origins = [
+    "https://mahalyerp.pages.dev",
+]
+for _origin in _production_origins:
+    if _origin not in CORS_ALLOWED_ORIGINS:
+        CORS_ALLOWED_ORIGINS.append(_origin)
+
 CORS_ALLOW_CREDENTIALS = True
-CSRF_TRUSTED_ORIGINS = env("CSRF_TRUSTED_ORIGINS") or CORS_ALLOWED_ORIGINS
-if CLOUD_SHARED_DB:
-    CORS_ALLOWED_ORIGIN_REGEXES = [
-        r"^https://.*\.netlify\.app$",
-        r"^https://.*\.pages\.dev$",
-        # Local Vite (`npm run dev` / `dev:online`) against Fly API
-        r"^http://(localhost|127\.0\.0\.1):8787$",
-        r"^http://(localhost|127\.0\.0\.1):3000$",
-    ]
+CSRF_TRUSTED_ORIGINS = list(env("CSRF_TRUSTED_ORIGINS") or CORS_ALLOWED_ORIGINS)
+for _origin in _production_origins:
+    if _origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_origin)
+
+# Allow Cloudflare Pages / Netlify preview URLs even when CLOUD_SHARED_DB is off
+# (missing ACAO on preflight looks like a CORS error in the browser).
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://.*\.netlify\.app$",
+    r"^https://.*\.pages\.dev$",
+    # Local Vite (`npm run dev` / `dev:online`) against Fly API
+    r"^http://(localhost|127\.0\.0\.1):8787$",
+    r"^http://(localhost|127\.0\.0\.1):3000$",
+]
 
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

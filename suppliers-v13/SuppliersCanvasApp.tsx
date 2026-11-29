@@ -1,16 +1,15 @@
 /**
- * Host-only shell for original suppliers module.
- * Tab components under suppliers-v13 are verbatim zip copies — not modified.
- * When embed/hideChrome: content only (ERP icon rail stays outside) — same as products.
+ * Host shell for Studio-parity suppliers module (suppliers-v13).
+ * When embed/hideChrome: content only (ERP icon rail stays outside).
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Building2 } from 'lucide-react';
 import { initialProducts, type Product } from './mockData';
-import { initialSuppliers } from './initialSuppliers';
+import { initialSuppliers, type SupplierItem } from './initialSuppliers';
 import { SupplierCategoriesTab } from './components/SupplierCategoriesTab';
 import {
   SupplierDataTab,
-  type SupplierItem,
+  STUDIO_SUPPLIER_GROUPS,
 } from './components/SupplierDataTab';
 import { SaleDiscountNoteTab } from './components/SaleDiscountNoteTab';
 import { SupplierDiscountNoteTab } from './components/SupplierDiscountNoteTab';
@@ -48,18 +47,14 @@ export const SUPPLIERS_SUBMENUS = [
 
 export type SuppliersSubTabId = (typeof SUPPLIERS_SUBMENUS)[number]['id'];
 
-const SUPPLIER_GROUPS = [
-  { id: 'grp-1', nameAr: 'امانات', nameEn: 'Consignments' },
-  { id: 'grp-2', nameAr: 'اجل ومرتجعات بمواعيد', nameEn: 'Credit & Returns with dates' },
-  { id: 'grp-3', nameAr: 'نقدى', nameEn: 'Cash' },
-  { id: 'grp-4', nameAr: 'اجل بدون مرتجعات', nameEn: 'Credit without returns' },
-];
+/** Bump to force a new canvas asset hash after Studio UI ports. */
+export const SUPPLIERS_CANVAS_BUILD_ID = 'sup-studio-20261127b';
 
 type Props = {
   lang: 'en' | 'ar';
   initialSubTab: string;
   onSubTabChange: (tab: string) => void;
-  /** When true: no original App sidebar/header — ERP rail handles navigation (product pattern). */
+  /** When true: no original App sidebar/header — ERP rail handles navigation. */
   hideChrome?: boolean;
 };
 
@@ -76,9 +71,7 @@ export default function SuppliersCanvasApp({
   const [activeSubTab, setActiveSubTab] = useState<string>(
     valid.has(initialSubTab) ? initialSubTab : 'supplier-data',
   );
-  const [suppliers, setSuppliers] = useState<SupplierItem[]>(
-    initialSuppliers as unknown as SupplierItem[],
-  );
+  const [suppliers, setSuppliers] = useState<SupplierItem[]>(initialSuppliers);
   const [products] = useState<Product[]>(initialProducts);
 
   useEffect(() => {
@@ -86,6 +79,8 @@ export default function SuppliersCanvasApp({
       setActiveSubTab(initialSubTab);
     }
   }, [initialSubTab, valid, activeSubTab]);
+
+  const groups = STUDIO_SUPPLIER_GROUPS;
 
   const content = (() => {
     switch (activeSubTab) {
@@ -97,7 +92,7 @@ export default function SuppliersCanvasApp({
             lang={lang}
             suppliers={suppliers}
             setSuppliers={setSuppliers}
-            groups={SUPPLIER_GROUPS}
+            groups={groups}
           />
         );
       case 'sale-discount-note':
@@ -107,7 +102,7 @@ export default function SuppliersCanvasApp({
             suppliers={suppliers}
             setSuppliers={setSuppliers}
             products={products}
-            groups={SUPPLIER_GROUPS}
+            groups={groups}
           />
         );
       case 'supplier-discount-note':
@@ -116,8 +111,7 @@ export default function SuppliersCanvasApp({
             lang={lang}
             suppliers={suppliers}
             setSuppliers={setSuppliers}
-            products={products}
-            groups={SUPPLIER_GROUPS}
+            groups={groups}
           />
         );
       case 'supplier-payments':
@@ -127,7 +121,7 @@ export default function SuppliersCanvasApp({
             suppliers={suppliers}
             setSuppliers={setSuppliers}
             products={products}
-            groups={SUPPLIER_GROUPS}
+            groups={groups}
           />
         );
       case 'supplier-reports':
@@ -149,6 +143,8 @@ export default function SuppliersCanvasApp({
   if (hideChrome) {
     return (
       <div
+        data-suppliers-host
+        data-suppliers-build={SUPPLIERS_CANVAS_BUILD_ID}
         className="h-full min-h-0 overflow-y-auto bg-slate-50 transition-all duration-300"
         dir={lang === 'ar' ? 'rtl' : 'ltr'}
       >
@@ -159,9 +155,10 @@ export default function SuppliersCanvasApp({
     );
   }
 
-  // Non-embed fallback (standalone): content only — ERP always owns the rail
   return (
     <div
+      data-suppliers-host
+      data-suppliers-build={SUPPLIERS_CANVAS_BUILD_ID}
       className="h-full min-h-0 overflow-y-auto bg-slate-50"
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
     >

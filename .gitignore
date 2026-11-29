@@ -32,5 +32,7 @@ release/mahalyerp-*.zip
 # Ephemeral Cloudflare staging folders and local inspect dumps
 .pages-deploy/
 .pages-deploy-*/
-.tmp-*/
+.tmp-*
 deploy-log.txt
+
+.cf-deploy-env.ps1

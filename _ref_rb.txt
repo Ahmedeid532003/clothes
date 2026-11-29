@@ -1,0 +1,274 @@
+﻿isPaymentNotes:D=!1,onViewSupplierDetails:fe})=>{const V=t==="ar",[te,ae]=s.useState(Z),[_,oe]=s.useState(!1),[ne,le]=s.useState(null);s.useEffect(()=>{if(!ne)return;const me=()=>le(null),pe=setTimeout(()=>{window.addEventListener("click",me)},0);return()=>{clearTimeout(pe),window.removeEventListener("click",me)}},[ne]);const[b,he]=s.useState([]),[v,S]=s.useState(null),E=me=>{S(pe=>!pe||pe.key!==me?{key:me,direction:"asc"}:pe.direction==="asc"?{key:me,direction:"desc"}:null)},[I,re]=s.useState(1),[xe,C]=s.useState(10),[N,q]=s.useState(f||{select:!1,name:!0,type:!0,group:!0,phone:!0,whatsapp:!0,inventoryDay:!0,address:!0,contactPerson:!0,checkName:!0,departments:!0,balance:!0,status:!0});s.useEffect(()=>{f&&q(me=>({...f,select:b.length>0}))},[JSON.stringify(f)]),s.useEffect(()=>{re(1)},[j,a.length]);const Y=me=>{he(pe=>{const A=pe.includes(me)?pe.filter(Ne=>Ne!==me):[...pe,me];return q(Ne=>({...Ne,select:A.length>0})),A})},de=s.useMemo(()=>v?[...a].sort((me,pe)=>{const L=me[v.key]??"",A=pe[v.key]??"";if(typeof L=="number"&&typeof A=="number")return v.direction==="asc"?L-A:A-L;const Ne=String(L).toLowerCase(),Ae=String(A).toLowerCase();return Ne<Ae?v.direction==="asc"?-1:1:Ne>Ae?v.direction==="asc"?1:-1:0}):a,[a,v]),z=Math.ceil(de.length/xe)||1,$=Math.min(I,z),H=($-1)*xe,P=s.useMemo(()=>de.slice(H,H+xe),[de,H,xe]),U=P.length>0&&P.every(me=>b.includes(me.id)),X=P.some(me=>b.includes(me.id))&&!U,K=()=>{if(U)he([]),q(me=>({...me,select:!1}));else{const me=P.map(pe=>pe.id);he(me),q(pe=>({...pe,select:!0}))}},G={documentNo:{en:"Permit No",ar:"رقم الإذن"},supplierName:{en:"Supplier Name",ar:"اسم المورد"},documentDate:{en:"Date",ar:"تاريخ الإذن"},documentValue:{en:"Amount",ar:"قيمة الإذن"},documentType:{en:"Payment Method",ar:"طريقة الدفع"},user:{en:"User",ar:"المستخدم"},name:{en:"Supplier Name",ar:"اسم المورد"},type:{en:"Type",ar:"النوع"},group:{en:"Group",ar:"المجموعة"},phone:{en:"Phone",ar:"الهاتف"},whatsapp:{en:"WhatsApp",ar:"واتساب"},inventoryDay:{en:"Inventory Day",ar:"يوم الجرد"},address:{en:"Address",ar:"العنوان"},contactPerson:{en:"Contact Person",ar:"المسؤول"},checkName:{en:"Check Name",ar:"اسم الشيكات"},departments:{en:"Departments",ar:"الأقسام"},balance:{en:"Current Balance",ar:"الرصيد الحالي"},status:{en:"Status",ar:"الحالة"}},Pe=s.useMemo(()=>(b.length>0?a.filter(pe=>b.includes(pe.id)):a).map((pe,L)=>({"#":L+1,[V?"اسم المورد":"Supplier Name"]:pe.name,[V?"النوع":"Type"]:pe.type||"",[V?"المجموعة":"Group"]:pe.group||"",[V?"الهاتف":"Phone"]:pe.phone||"",[V?"واتساب":"WhatsApp"]:pe.whatsapp||"",[V?"يوم الجرد":"Inventory Day"]:pe.inventoryDay||"",[V?"العنوان":"Address"]:pe.address||"",[V?"المسؤول":"Contact Person"]:pe.contactPerson||"",[V?"الأقسام":"Departments"]:Array.isArray(pe.departments)?pe.departments.join(", "):"",[V?"الرصيد الحالي":"Balance"]:pe.balance||0,[V?"الحالة":"Status"]:pe.status||(V?"نشط":"Active")})),[a,b,V]),be=me=>(v==null?void 0:v.key)!==me?
+e.jsx(ws,{size:12,className:"opacity-40 shrink-0"}):v.direction==="asc"?
+e.jsx(os,{size:12,className:"text-white shrink-0"}):
+e.jsx(is,{size:12,className:"text-white shrink-0"});return 
+e.jsx("div",{className:"bg-white rounded-[8px] shadow-sm border border-gray-200 overflow-hidden -mx-[8px] flex flex-col justify-between",children:[
+e.jsx("div",{className:"hidden sm:flex h-[50px] px-3 border-b border-gray-200 items-center justify-between gap-3 bg-white shrink-0",children:[
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx("button",{onClick:()=>oe(!0),className:"w-[32px] h-[32px] flex items-center justify-center text-orange-500 bg-white border border-gray-300 hover:border-orange-400 hover:bg-orange-50 rounded-[6px] shadow-none transition-all cursor-pointer active:scale-95 shrink-0",title:V?"تخصيص الأعمدة":"Customize Columns",children:
+e.jsx(ds,{size:15})}),
+w?
+e.jsx("div",{className:"flex items-center h-[32px]",children:w}):
+e.jsx(hs,{hideText:!0,lang:t,title:b.length>0?V?`بيانات الموردين المحددة (${b.length})`:`Selected Suppliers (${b.length})`:V?"بيانات الموردين":"Supplier Data",data:Pe,className:"w-[32px] h-[32px] shrink-0",buttonClassName:"rounded-[6px] shadow-none bg-white text-orange-500 border border-gray-300 hover:border-orange-400 hover:bg-orange-50"}),
+b.length>0&&
+e.jsx("div",{className:"flex items-center gap-1.5 px-2 py-0.5 bg-orange-50 border border-orange-200 rounded-[6px] text-[11px] font-bold text-orange-700 animate-in fade-in duration-200 shrink-0",children:[
+e.jsx("span",{children:V?`تم تحديد: ${b.length}`:`Selected: ${b.length}`}),
+
+e.jsx("button",{onClick:()=>{he([]),q(me=>({...me,select:!1}))},className:"text-orange-500 hover:text-red-600 p-0.5 cursor-pointer",title:V?"إلغاء التحديد":"Clear selection",children:
+e.jsx(je,{size:12})})]}),
+
+e.jsx("button",{onClick:()=>ae(te==="table"?"cards":"table"),className:"h-[32px] px-2 flex items-center justify-center gap-1 bg-white border border-gray-300 rounded-[6px] hover:border-orange-400 hover:text-orange-500 text-slate-700 shadow-none transition-all cursor-pointer select-none font-bold text-[11px] shrink-0",title:V?"تبديل العرض":"Toggle View",children:te==="table"?
+e.jsx(e.Fragment,{children:[
+e.jsx(Lr,{size:14,className:"text-[#FF6900]"}),
+
+e.jsx("span",{children:V?"بطاقات":"Cards"})]}):
+e.jsx(e.Fragment,{children:[
+e.jsx(Ks,{size:14,className:"text-[#FF6900]"}),
+
+e.jsx("span",{children:V?"جدول":"Table"})]})})]}),
+
+e.jsx("div",{className:"flex items-center gap-2 flex-1 max-w-md justify-end",children:[
+e.jsx("button",{onClick:()=>g(!y),className:m("w-[32px] h-[32px] flex items-center justify-center rounded-[6px] border transition-all cursor-pointer select-none shrink-0 shadow-none",y?"bg-[#0a1945] text-white border-[#0a1945]":"bg-white text-orange-500 border-gray-300 hover:border-orange-400 hover:bg-orange-50"),title:V?"تصفية (بحث متقدم برؤوس الأعمدة)":"Filter by Column Headers",children:
+e.jsx(Rs,{size:15})}),
+
+e.jsx("div",{className:"relative flex-1 max-w-[280px]",children:[
+e.jsx(Ee,{size:14,className:"absolute left-3 rtl:right-3 rtl:left-auto top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"}),
+
+e.jsx("input",{type:"text",placeholder:V?"البحث بالاسم...":"Search by name...",value:j,onChange:me=>{u(me.target.value),re(1)},className:"w-full h-[32px] text-xs pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-[6px] outline-none focus:border-[#FF6900] transition-colors font-bold text-slate-700 shadow-none"}),
+j&&
+e.jsx("button",{onClick:()=>{u(""),re(1)},className:"absolute right-2.5 rtl:left-2.5 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer",children:
+e.jsx(je,{size:12})})]})]})]}),
+
+e.jsx("div",{className:"sm:hidden flex flex-col gap-2 p-2.5 bg-white border-b border-gray-200",children:[
+e.jsx("div",{className:"flex items-center gap-2 w-full",children:[w?
+e.jsx("div",{className:"flex items-center w-[36px] h-[36px]",children:w}):
+e.jsx(hs,{hideText:!0,lang:t,title:b.length>0?V?`بيانات الموردين المحددة (${b.length})`:`Selected Suppliers (${b.length})`:V?"بيانات الموردين":"Supplier Data",data:Pe,className:"w-[36px] h-[36px] shrink-0",buttonClassName:"w-[36px] h-[36px] rounded-[8px] shadow-none bg-white text-orange-500 border border-gray-300 hover:border-orange-400 hover:bg-orange-50 flex items-center justify-center p-0"}),
+
+e.jsx("div",{className:"relative flex-1 min-w-0",children:[
+e.jsx(Ee,{size:14,className:"absolute left-2.5 rtl:right-2.5 rtl:left-auto top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"}),
+
+e.jsx("input",{type:"text",placeholder:V?"بحث في الموردين...":"Search suppliers...",value:j,onChange:me=>{u(me.target.value),re(1)},className:"w-full h-[36px] text-xs pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-[8px] outline-none focus:border-[#FF6900] transition-colors font-bold text-slate-700"}),
+j&&
+e.jsx("button",{onClick:()=>{u(""),re(1)},className:"absolute right-2 rtl:left-2 rtl:right-auto top-1/2 -translate-y-1/2 text-slate-400 p-1 cursor-pointer",children:
+e.jsx(je,{size:12})})]}),
+
+e.jsx("button",{onClick:()=>oe(!0),className:"w-[36px] h-[36px] flex items-center justify-center text-orange-500 bg-white border border-gray-300 hover:border-orange-400 hover:bg-orange-50 rounded-[8px] shadow-none transition-all cursor-pointer shrink-0",title:V?"تخصيص الأعمدة":"Customize Columns",children:
+e.jsx(ds,{size:16})})]}),
+b.length>0&&
+e.jsx("div",{className:"w-full bg-[#FF6900] text-white rounded-[8px] px-3 py-2 flex items-center justify-between text-xs font-bold shadow-xs animate-in fade-in",children:[
+e.jsx("span",{children:V?`تم تحديد: ${b.length}`:`Selected: ${b.length}`}),
+
+e.jsx("button",{onClick:()=>{he([]),q(me=>({...me,select:!1}))},className:"bg-white/20 hover:bg-white/30 text-white px-2 py-1 rounded text-[10px] font-bold cursor-pointer transition-colors",children:V?"إلغاء التحديد":"Clear"})]})]}),
+te==="table"?
+e.jsx("div",{className:"hidden sm:block overflow-x-auto min-h-[380px]",children:
+e.jsx("table",{className:"w-full text-sm text-left rtl:text-right border-collapse font-[Cairo]",children:[
+e.jsx("thead",{className:"text-xs uppercase bg-[#FF6900] text-white select-none",children:[
+e.jsx("tr",{children:[
+e.jsx("th",{className:"w-[36px] min-w-[36px] max-w-[36px] px-1 py-3 text-center font-bold border-e border-orange-400/50"}),
+N.select&&
+e.jsx("th",{className:"w-[28px] min-w-[28px] max-w-[28px] px-1 py-3 text-center border-e border-orange-400/50",children:
+e.jsx("div",{className:"flex items-center justify-center",children:
+e.jsx("input",{type:"checkbox",checked:U,ref:me=>{me&&(me.indeterminate=!U&&X)},onChange:K,className:"w-3.5 h-3.5 text-[#FF6900] bg-white border-white/60 rounded focus:ring-orange-400 cursor-pointer accent-[#FF6900]",title:V?U?"إلغاء تحديد الكل وإخفاء العمود":"تحديد الكل":U?"Deselect all":"Select all"})})}),
+N.documentNo&&
+e.jsx("th",{onClick:()=>E("documentNo"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"رقم الإذن":"Permit No"}),
+be("documentNo")]})}),
+N.supplierName&&
+e.jsx("th",{onClick:()=>E("supplierName"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"اسم المورد":"Supplier Name"}),
+be("supplierName")]})}),
+N.documentDate&&
+e.jsx("th",{onClick:()=>E("documentDate"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"تاريخ الإذن":"Date"}),
+be("documentDate")]})}),
+N.documentValue&&
+e.jsx("th",{onClick:()=>E("documentValue"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"قيمة الإذن":"Amount"}),
+be("documentValue")]})}),
+N.documentType&&
+e.jsx("th",{onClick:()=>E("documentType"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"طريقة الدفع":"Payment Method"}),
+be("documentType")]})}),
+N.user&&
+e.jsx("th",{onClick:()=>E("user"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"المستخدم":"User"}),
+be("user")]})}),
+N.name&&
+e.jsx("th",{onClick:()=>E("name"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"اسم المورد":"Supplier Name"}),
+be("name")]})}),
+N.type&&
+e.jsx("th",{onClick:()=>E("type"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"النوع":"Type"}),
+be("type")]})}),
+N.group&&
+e.jsx("th",{onClick:()=>E("group"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"المجموعة":"Group"}),
+be("group")]})}),
+N.phone&&
+e.jsx("th",{onClick:()=>E("phone"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"الهاتف":"Phone"}),
+be("phone")]})}),
+N.whatsapp&&
+e.jsx("th",{onClick:()=>E("whatsapp"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"واتساب":"WhatsApp"}),
+be("whatsapp")]})}),
+N.inventoryDay&&
+e.jsx("th",{onClick:()=>E("inventoryDay"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"يوم الجرد":"Inventory Day"}),
+be("inventoryDay")]})}),
+N.address&&
+e.jsx("th",{onClick:()=>E("address"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"العنوان":"Address"}),
+be("address")]})}),
+N.contactPerson&&
+e.jsx("th",{onClick:()=>E("contactPerson"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"المسؤول":"Contact Person"}),
+be("contactPerson")]})}),
+N.checkName&&
+e.jsx("th",{onClick:()=>E("checkName"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none",children:
+e.jsx("div",{className:"flex items-center justify-between gap-1",children:[
+e.jsx("span",{children:V?"اسم الشيكات":"Check Name"}),
+be("checkName")]})}),
+N.departments&&
+e.jsx("th",{className:"px-3.5 py-3 font-bold border-e border-orange-400/50 select-none",children:
+e.jsx("span",{children:V?"الأقسام":"Departments"})}),
+N.balance&&
+e.jsx("th",{onClick:()=>E("balance"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none text-center",children:
+e.jsx("div",{className:"flex items-center justify-center gap-1",children:[
+e.jsx("span",{children:V?"الرصيد الحالي":"Current Balance"}),
+be("balance")]})}),
+N.status&&
+e.jsx("th",{onClick:()=>E("status"),className:"px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none text-center",children:
+e.jsx("div",{className:"flex items-center justify-center gap-1",children:[
+e.jsx("span",{children:V?"الحالة":"Status"}),
+be("status")]})})]}),
+y&&
+e.jsx("tr",{className:"bg-white border-b border-gray-200 text-slate-700 animate-in fade-in slide-from-top-1 duration-150",children:[
+e.jsx("td",{className:"w-[36px] min-w-[36px] max-w-[36px] p-[1.5px] text-center border-e border-gray-200 h-[34px]",children:
+e.jsx("button",{onClick:()=>{M(""),c(""),se(""),W(""),u(""),re(1)},title:V?"مسح وإعادة ضبط كل فلاتر البحث":"Reset all filters",className:"w-full h-full flex items-center justify-center rounded-[3px] hover:bg-red-50 text-red-500 hover:text-red-700 cursor-pointer transition-colors",children:
+e.jsx(je,{size:15,className:"text-red-500 hover:text-red-700 stroke-[2.5]"})})}),
+N.select&&
+e.jsx("td",{className:"w-[28px] min-w-[28px] max-w-[28px] p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.documentNo&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.supplierName&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.documentDate&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.documentValue&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.documentType&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.user&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.name&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]",children:
+e.jsx("div",{className:"relative flex items-center h-full w-full",children:[
+e.jsx("input",{type:"text",value:k,onChange:me=>{M(me.target.value),re(1)},placeholder:V?"بحث...":"Search...",className:"w-full h-full text-xs px-2 rtl:pl-7 rtl:pr-2 ltr:pr-7 ltr:pl-2 bg-transparent border border-transparent focus:border-[#FF6900] focus:bg-white rounded-[3px] outline-none font-bold text-slate-700 placeholder:text-slate-400 placeholder:font-normal transition-colors text-right rtl:text-right"}),
+
+e.jsx(Ee,{size:13,className:"absolute rtl:left-2 rtl:right-auto ltr:right-2 ltr:left-auto top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"}),
+k&&
+e.jsx("button",{onClick:()=>{M(""),re(1)},className:"absolute rtl:left-5 rtl:right-auto ltr:right-5 ltr:left-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500 cursor-pointer p-0.5",children:
+e.jsx(je,{size:10})})]})}),
+N.type&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]",children:
+e.jsx("div",{className:"relative flex items-center h-full w-full",children:[
+e.jsx("input",{type:"text",value:T,onChange:me=>{se(me.target.value),re(1)},placeholder:V?"بحث...":"Search...",className:"w-full h-full text-xs px-2 rtl:pl-7 rtl:pr-2 ltr:pr-7 ltr:pl-2 bg-transparent border border-transparent focus:border-[#FF6900] focus:bg-white rounded-[3px] outline-none font-bold text-slate-700 placeholder:text-slate-400 placeholder:font-normal transition-colors text-right rtl:text-right"}),
+
+e.jsx(Ee,{size:13,className:"absolute rtl:left-2 rtl:right-auto ltr:right-2 ltr:left-auto top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"}),
+T&&
+e.jsx("button",{onClick:()=>{se(""),re(1)},className:"absolute rtl:left-5 rtl:right-auto ltr:right-5 ltr:left-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500 cursor-pointer p-0.5",children:
+e.jsx(je,{size:10})})]})}),
+N.group&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]",children:
+e.jsx("div",{className:"relative flex items-center h-full w-full",children:
+e.jsx("select",{value:B,onChange:me=>{W(me.target.value),re(1)},className:"w-full h-full text-xs px-2 bg-transparent border border-transparent focus:border-[#FF6900] focus:bg-white rounded-[3px] outline-none font-bold text-slate-700 transition-colors",children:[
+e.jsx("option",{value:"",children:V?"الكل":"All"}),
+n.map(me=>
+e.jsx("option",{value:me.id,children:V?me.nameAr:me.nameEn},me.id))]})})}),
+N.phone&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]",children:
+e.jsx("div",{className:"relative flex items-center h-full w-full",children:[
+e.jsx("input",{type:"text",value:F,onChange:me=>{c(me.target.value),re(1)},placeholder:V?"بحث...":"Search...",className:"w-full h-full text-xs px-2 rtl:pl-7 rtl:pr-2 ltr:pr-7 ltr:pl-2 bg-transparent border border-transparent focus:border-[#FF6900] focus:bg-white rounded-[3px] outline-none font-bold text-slate-700 placeholder:text-slate-400 placeholder:font-normal transition-colors text-right rtl:text-right"}),
+
+e.jsx(Ee,{size:13,className:"absolute rtl:left-2 rtl:right-auto ltr:right-2 ltr:left-auto top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"}),
+F&&
+e.jsx("button",{onClick:()=>{c(""),re(1)},className:"absolute rtl:left-5 rtl:right-auto ltr:right-5 ltr:left-auto top-1/2 -translate-y-1/2 text-slate-400 hover:text-red-500 cursor-pointer p-0.5",children:
+e.jsx(je,{size:10})})]})}),
+N.whatsapp&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.inventoryDay&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.address&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.contactPerson&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.checkName&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.departments&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.balance&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"}),
+N.status&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200 h-[34px]"})]})]}),
+
+e.jsx("tbody",{className:"divide-y divide-gray-200",children:P.length===0?
+e.jsx("tr",{children:
+e.jsx("td",{colSpan:15,className:"p-10 text-center text-slate-400",children:[
+e.jsx(pa,{className:"mx-auto w-10 h-10 text-amber-500 mb-2"}),
+
+e.jsx("p",{className:"font-extrabold",children:V?"لا يوجد أية موردين مطابقة لمعايير البحث":"No suppliers matched filters."})]})}):P.map(me=>{const pe=b.includes(me.id),L=ne===me.id;return 
+e.jsx("tr",{onClick:()=>Y(me.id),className:m("h-[40px] border-b border-gray-200 transition-colors cursor-pointer select-none",pe?"bg-orange-100/70 hover:bg-orange-200/70 border-orange-200":"hover:bg-slate-200/80"),children:[
+e.jsx("td",{className:m("w-[36px] min-w-[36px] max-w-[36px] px-1 py-0 text-center align-middle border-e border-gray-200 relative supplier-action-dropdown",L?"z-50":"z-10"),onClick:A=>A.stopPropagation(),children:[
+e.jsx("button",{onClick:A=>{A.stopPropagation(),le(L?null:me.id)},className:m("w-[28px] h-[28px] rounded-[4px] flex items-center justify-center transition-all duration-150 cursor-pointer mx-auto",L?"border border-[#FF6900] text-[#FF6900] bg-orange-50/40 shadow-2xs":"border border-transparent hover:border-[#FF6900] text-slate-500 hover:text-[#FF6900] hover:bg-orange-50/20"),title:V?"خيارات":"Options",children:
+e.jsx(ls,{size:14,className:"transition-colors"})}),
+L&&
+e.jsx("div",{onClick:A=>A.stopPropagation(),className:m("absolute z-[100] top-8 bg-white border border-gray-200 rounded-[8px] shadow-2xl py-1 min-w-[190px] w-max text-xs font-bold text-slate-700",V?"right-1":"left-1"),children:[
+e.jsx("button",{onClick:()=>{le(null),o(me)},className:"w-full px-3 py-2 text-start hover:bg-slate-200/80 flex items-center gap-2.5 transition-colors cursor-pointer text-slate-700",children:[
+e.jsx(as,{size:14,className:"text-[#FF6900]"}),
+
+e.jsx("span",{children:D?V?"عرض اذن الدفع":"View Payment Note":V?"عرض بيانات المورد":"View supplier data"})]}),
+
+e.jsx("button",{onClick:()=>{le(null),l(me)},className:"w-full px-3 py-2 text-start hover:bg-slate-200/80 flex items-center gap-2.5 transition-colors cursor-pointer text-slate-700",children:[
+e.jsx($t,{size:14,className:"text-blue-500"}),
+
+e.jsx("span",{children:D?V?"تعديل اذن الدفع":"Edit Payment Note":V?"تعديل بيانات المورد":"Edit supplier data"})]}),
+D&&fe&&
+e.jsx("button",{type:"button",onClick:()=>{le(null),fe(me)},className:"w-full px-3 py-2 text-start hover:bg-slate-200/80 flex items-center gap-2.5 transition-colors cursor-pointer text-slate-700",children:[
+e.jsx(wr,{size:14,className:"text-blue-600"}),
+
+e.jsx("span",{children:V?"عرض بيانات المورد":"View Supplier Details"})]}),
+i&&
+e.jsx("button",{onClick:()=>{le(null),i(me)},className:"w-full px-3 py-2 text-start hover:bg-slate-200/80 flex items-center gap-2.5 transition-colors cursor-pointer text-slate-700",children:[
+e.jsx(wn,{size:14,className:"text-[#FF6900]"}),
+
+e.jsx("span",{children:D?V?"عرض كشف حساب المورد":"View Supplier Statement":V?"كشف حساب المورد":"Supplier statement"})]}),
+p&&
+e.jsx("button",{onClick:()=>{le(null),p(me)},className:"w-full px-3 py-2 text-start hover:bg-slate-200/80 flex items-center gap-2.5 transition-colors cursor-pointer text-slate-700",children:[
+e.jsx(dd,{size:14,className:"text-[#FF6900]"}),
+
+e.jsx("span",{children:V?"تسجيل دفعه للمورد":"Record payment"})]}),
+
+e.jsx("div",{className:"border-t border-red-200 my-1 mx-2"}),
+
+e.jsx("button",{onClick:()=>{le(null),confirm(D?V?"هل أنت متأكد من حذف إذن الدفع هذا؟":"Are you sure you want to delete this payment note?":V?"هل أنت متأكد من حذف هذا المورد؟":"Are you sure you want to delete this?")&&r(me.id)},className:"w-full px-3 py-2 text-start hover:bg-rose-50 flex items-center gap-2.5 transition-colors cursor-pointer text-rose-600",children:[
+e.jsx(vt,{size:14,className:"text-rose-500"}),
+
+e.jsx("span",{children:D?V?"حذف اذن الدفع":"Delete Payment Note":V?"حذف":"Delete"})]})]})]}),
+N.select&&
+e.jsx("td",{className:"w-[28px] min-w-[28px] max-w-[28px] px-1 py-0 text-center align-middle border-e border-gray-200",onClic

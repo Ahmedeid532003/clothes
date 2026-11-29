@@ -1,0 +1,412 @@
+﻿nChange:d=>Nu(d.target.value),className:"w-full h-[34px] px-2 text-xs font-bold rounded-[3px] bg-transparent border border-transparent hover:border-transparent focus:border-[#FF6900] focus:bg-white outline-none transition-colors cursor-pointer text-center",children:[
+e.jsx("option",{value:"all",children:t==="ar"?"الكل":"All"}),
+
+e.jsx("option",{value:"salary",children:t==="ar"?"صرف راتب شهري":"Monthly Salary"}),
+
+e.jsx("option",{value:"advance",children:t==="ar"?"سلفة ( من الشهر الحالى )":"Advance (Current Month)"}),
+
+e.jsx("option",{value:"advance_carried",children:t==="ar"?"سلفة مرحلة مجدولة":"Carried Over Advance"})]})}),
+ga.safeName&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200",children:
+e.jsx("select",{value:bp,onChange:d=>vu(d.target.value),className:"w-full h-[34px] px-2 text-xs font-bold rounded-[3px] bg-transparent border border-transparent hover:border-transparent focus:border-[#FF6900] focus:bg-white outline-none transition-colors cursor-pointer text-center",children:[
+e.jsx("option",{value:"all",children:t==="ar"?"الكل":"All"}),
+Km.map(d=>
+e.jsx("option",{value:d.id,children:t==="ar"?d.labelAr:d.labelEn},d.id))]})}),
+ga.amount&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200",children:
+e.jsx("input",{type:"text",value:fp,onChange:d=>wu(d.target.value),placeholder:t==="ar"?"بحث...":"Search...",className:"w-full h-[34px] px-2 text-xs font-bold rounded-[3px] bg-transparent border border-transparent hover:border-transparent focus:border-[#FF6900] focus:bg-white outline-none transition-colors text-center"})}),
+ga.date&&
+e.jsx("td",{className:"p-[1.5px] border-e border-gray-200",children:
+e.jsx("input",{type:"text",value:gp,onChange:d=>ku(d.target.value),placeholder:t==="ar"?"بحث...":"Search...",className:"w-full h-[34px] px-2 text-xs font-bold rounded-[3px] bg-transparent border border-transparent hover:border-transparent focus:border-[#FF6900] focus:bg-white outline-none transition-colors text-center"})})]})]}),
+
+e.jsx("tbody",{className:"divide-y divide-gray-200 text-slate-700 font-sans",children:[dc.map(d=>{const ze=b.find(Lt=>Lt.id===d.empId),Ce=ze?t==="ar"?ze.nameAr:ze.name:d.empId,Ve=So.includes(d.id),it=d.type==="salary"?t==="ar"?"صرف راتب شهري":"Monthly Salary":d.type==="advance"?t==="ar"?"سلفة ( من الشهر الحالى )":"Advance (Current Month)":t==="ar"?"سلفة مرحلة مجدولة":"Carried Over Advance";return 
+e.jsx("tr",{onClick:()=>Jm(d.id),className:m("h-[40px] border-b transition-colors cursor-pointer select-none",Ve?"bg-orange-100/70 hover:bg-orange-200/70 border-orange-200 font-medium":"bg-white hover:bg-slate-200/80 border-gray-200"),children:[
+e.jsx("td",{className:"w-[36px] min-w-[36px] max-w-[36px] text-center p-0.5 border-e border-gray-200 relative",onClick:Lt=>Lt.stopPropagation(),children:
+e.jsx("div",{className:"relative inline-block text-center",children:[
+e.jsx("button",{type:"button",onClick:Lt=>{Lt.stopPropagation(),li(_x===d.id?null:d.id)},className:m("w-[28px] h-[28px] rounded-[4px] flex items-center justify-center transition-all duration-150 cursor-pointer mx-auto",_x===d.id?"border border-[#FF6900] text-[#FF6900] bg-orange-50/40 shadow-2xs":"border border-transparent hover:border-[#FF6900] text-slate-500 hover:text-[#FF6900] hover:bg-orange-50/20 focus:border-[#FF6900] focus:text-[#FF6900]"),title:t==="ar"?"خيارات الإجراءات":"Actions",children:
+e.jsx(ls,{size:15})}),
+_x===d.id&&
+e.jsx(e.Fragment,{children:[
+e.jsx("div",{className:"fixed inset-0 z-40",onClick:Lt=>{Lt.stopPropagation(),li(null)}}),
+
+e.jsx("div",{className:"absolute top-8 left-1 rtl:right-1 rtl:left-auto bg-white rounded-[8px] shadow-xl border border-gray-200 py-1 z-50 min-w-[130px] text-xs font-bold animate-in fade-in zoom-in-95 duration-100",children:[
+e.jsx("button",{type:"button",onClick:Lt=>{Lt.stopPropagation(),li(null),Ni(d)},className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-orange-50 text-slate-700 hover:text-[#FF6900] text-left rtl:text-right cursor-pointer",children:[
+e.jsx(as,{size:13,className:"text-[#FF6900]"}),
+
+e.jsx("span",{children:t==="ar"?"عرض إذن الصرف":"View Disbursal"})]}),
+
+e.jsx("button",{type:"button",onClick:Lt=>{Lt.stopPropagation(),li(null),$u(d)},className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-orange-50 text-slate-700 hover:text-[#FF6900] text-left rtl:text-right cursor-pointer",children:[
+e.jsx($t,{size:13,className:"text-[#FF6900]"}),
+
+e.jsx("span",{children:t==="ar"?"تعديل الإذن":"Edit Disbursal"})]}),
+
+e.jsx("div",{className:"h-px bg-gray-100 my-1"}),
+
+e.jsx("button",{type:"button",onClick:Lt=>{Lt.stopPropagation(),li(null),_u(d.id)},className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-red-50 text-red-600 text-left rtl:text-right cursor-pointer",children:[
+e.jsx(vt,{size:13,className:"text-red-500"}),
+
+e.jsx("span",{children:t==="ar"?"حذف الإذن":"Delete Disbursal"})]})]})]})]})}),
+ga.selection&&
+e.jsx("td",{className:"w-[36px] min-w-[36px] max-w-[36px] p-0 text-center border-e border-gray-200",onClick:Lt=>Lt.stopPropagation(),children:
+e.jsx("input",{type:"checkbox",checked:Ve,onChange:()=>Jm(d.id),className:"w-3.5 h-3.5 rounded border-gray-300 text-[#FF6900] focus:ring-[#FF6900] cursor-pointer accent-[#FF6900]"})}),
+ga.id&&
+e.jsx("td",{className:"py-2 px-3 text-center font-mono font-bold text-slate-600 bg-slate-50/40 border-e border-gray-200",children:d.id}),
+ga.name&&
+e.jsx("td",{className:"py-2 px-3 text-center font-bold text-slate-800 border-e border-gray-200",children:Ce}),
+ga.empId&&
+e.jsx("td",{className:"py-2 px-3 text-center font-mono font-bold text-slate-600 border-e border-gray-200",children:d.empId}),
+ga.type&&
+e.jsx("td",{className:"py-2 px-3 text-center font-bold text-slate-700 border-e border-gray-200",children:it}),
+ga.safeName&&
+e.jsx("td",{className:"py-2 px-3 text-center font-bold text-slate-700 border-e border-gray-200",children:d.safeName}),
+ga.amount&&
+e.jsx("td",{className:"py-2 px-3 text-center font-mono font-black text-rose-600 border-e border-gray-200",children:[d.amount.toLocaleString()," ",
+e.jsx("span",{className:"text-[10px] font-sans font-bold text-slate-400",children:t==="ar"?"ج.م":"EGP"})]}),
+ga.date&&
+e.jsx("td",{className:"py-2 px-3 text-center font-mono text-slate-600 border-e border-gray-200",children:d.date})]},d.id)}),
+dc.length===0&&
+e.jsx("tr",{children:
+e.jsx("td",{colSpan:10,className:"py-12 text-center text-slate-400 font-bold bg-white",children:t==="ar"?"لا توجد أذونات صرف مسجلة لهذا الشهر أو البحث":"No disbursals found for this month or query"})})]})]})}):null,
+e.jsx("div",{className:m("p-3 space-y-2.5",$x==="cards"?"block":"sm:hidden block"),children:[dc.map(d=>{const ze=b.find(Lt=>Lt.id===d.empId),Ce=ze?t==="ar"?ze.nameAr:ze.name:d.empId,Ve=So.includes(d.id),it=d.type==="salary"?t==="ar"?"صرف راتب شهري":"Monthly Salary":d.type==="advance"?t==="ar"?"سلفة ( من الشهر الحالى )":"Advance (Current Month)":t==="ar"?"سلفة مرحلة مجدولة":"Carried Over Advance";return 
+e.jsx("div",{className:m("bg-white rounded-[8px] p-3 border border-gray-200 shadow-xs hover:border-[#FF6900] transition-colors relative",Ve&&"border-[#FF6900] bg-orange-50/20"),children:[
+e.jsx("div",{className:"flex items-start justify-between gap-2",children:[
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx("input",{type:"checkbox",checked:Ve,onChange:()=>Jm(d.id),className:"w-4 h-4 rounded-[4px] border-gray-300 text-[#FF6900] focus:ring-orange-500 cursor-pointer shrink-0 mt-0.5 accent-[#FF6900]"}),
+
+e.jsx("div",{children:[
+e.jsx("h4",{className:"text-xs font-black text-slate-800 leading-tight",children:Ce}),
+
+e.jsx("span",{className:"text-[10px] font-mono text-slate-500 font-bold",children:[d.id," • ",d.empId]})]})]}),
+
+e.jsx("div",{className:"relative",children:[
+e.jsx("button",{type:"button",onClick:Lt=>{Lt.stopPropagation(),li(_x===d.id?null:d.id)},className:"w-[28px] h-[28px] rounded-[5px] flex items-center justify-center text-slate-400 hover:text-[#FF6900] hover:bg-orange-50/50 cursor-pointer",title:t==="ar"?"خيارات الإجراءات":"Actions",children:
+e.jsx(ls,{size:16})}),
+_x===d.id&&
+e.jsx(e.Fragment,{children:[
+e.jsx("div",{className:"fixed inset-0 z-40",onClick:()=>li(null)}),
+
+e.jsx("div",{className:"absolute top-8 left-0 rtl:right-0 rtl:left-auto bg-white rounded-[8px] shadow-xl border border-gray-200 py-1 z-50 min-w-[130px] text-xs font-bold animate-in fade-in zoom-in-95 duration-100",children:[
+e.jsx("button",{type:"button",onClick:()=>{li(null),Ni(d)},className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-orange-50 text-slate-700 hover:text-[#FF6900] text-left rtl:text-right cursor-pointer",children:[
+e.jsx(as,{size:13,className:"text-[#FF6900]"}),
+
+e.jsx("span",{children:t==="ar"?"عرض إذن الصرف":"View Disbursal"})]}),
+
+e.jsx("button",{type:"button",onClick:()=>{li(null),$u(d)},className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-orange-50 text-slate-700 hover:text-[#FF6900] text-left rtl:text-right cursor-pointer",children:[
+e.jsx($t,{size:13,className:"text-[#FF6900]"}),
+
+e.jsx("span",{children:t==="ar"?"تعديل الإذن":"Edit Disbursal"})]}),
+
+e.jsx("div",{className:"h-px bg-gray-100 my-1"}),
+
+e.jsx("button",{type:"button",onClick:()=>{li(null),_u(d.id)},className:"w-full px-3 py-2 flex items-center gap-2 hover:bg-red-50 text-red-600 text-left rtl:text-right cursor-pointer",children:[
+e.jsx(vt,{size:13,className:"text-red-500"}),
+
+e.jsx("span",{children:t==="ar"?"حذف الإذن":"Delete Disbursal"})]})]})]})]})]}),
+
+e.jsx("div",{className:"mt-2.5 pt-2 border-t border-gray-100 flex items-center justify-between text-xs",children:[
+e.jsx("div",{className:"flex flex-col",children:[
+e.jsx("span",{className:"text-slate-700 font-bold",children:it}),
+
+e.jsx("span",{className:"text-[10px] text-slate-400 font-medium",children:[d.safeName," • ",d.date]})]}),
+
+e.jsx("span",{className:"font-mono font-black text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-[4px]",children:[d.amount.toLocaleString()," ",t==="ar"?"ج.م":"EGP"]})]}),
+d.notes&&
+e.jsx("div",{className:"mt-1.5 text-[10px] text-slate-500 bg-slate-50 p-1.5 rounded-[4px]",children:d.notes})]},d.id)}),
+dc.length===0&&
+e.jsx("div",{className:"py-8 text-center text-slate-400 font-bold bg-white rounded-[8px] border border-gray-200",children:t==="ar"?"لا توجد أذونات صرف مسجلة":"No disbursals registered"})]}),
+
+e.jsx("div",{className:"p-3 border-t border-gray-200 bg-white flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 font-bold",children:[
+e.jsx("div",{className:"flex items-center gap-1.5",children:[
+e.jsx("span",{children:t==="ar"?"عرض":"Showing"}),
+Ci.length===0?
+e.jsx("span",{className:"font-mono font-extrabold text-slate-800",children:"0"}):
+e.jsx(e.Fragment,{children:[
+e.jsx("span",{className:"font-mono font-extrabold text-slate-800",children:vp+1}),
+
+e.jsx("span",{children:"-"}),
+
+e.jsx("span",{className:"font-mono font-extrabold text-slate-800",children:Math.min(vp+Vx,Ci.length)}),
+
+e.jsx("span",{children:t==="ar"?"من أصل":"of"}),
+
+e.jsx("span",{className:"font-mono font-extrabold text-orange-600",children:Ci.length})]})]}),
+
+e.jsx("div",{className:"flex items-center gap-1",children:[
+e.jsx("button",{type:"button",disabled:Np===1,onClick:()=>Yd(d=>Math.max(1,d-1)),className:"w-7 h-7 flex items-center justify-center rounded-[5px] border border-gray-300 hover:border-[#FF6900] disabled:opacity-40 disabled:pointer-events-none bg-white text-slate-700 hover:bg-orange-50 cursor-pointer transition-colors",title:t==="ar"?"الصفحة السابقة":"Previous page",children:t==="ar"?
+e.jsx(ts,{size:14}):
+e.jsx(ms,{size:14})}),
+Array.from({length:Math.min(yp,5)},(d,ze)=>ze+1).map(d=>
+e.jsx("button",{type:"button",onClick:()=>Yd(d),className:m("w-7 h-7 rounded-[5px] font-mono font-bold text-xs flex items-center justify-center border transition-colors cursor-pointer",d===Np?"bg-[#0a1945] text-white border-[#0a1945]":"bg-white text-slate-700 border-gray-300 hover:border-[#FF6900]"),children:d},d)),
+e.jsx("button",{type:"button",disabled:Np===yp,onClick:()=>Yd(d=>Math.min(yp,d+1)),className:"w-7 h-7 flex items-center justify-center rounded-[5px] border border-gray-300 hover:border-[#FF6900] disabled:opacity-40 disabled:pointer-events-none bg-white text-slate-700 hover:bg-orange-50 cursor-pointer transition-colors",title:t==="ar"?"الصفحة التالية":"Next page",children:t==="ar"?
+e.jsx(ms,{size:14}):
+e.jsx(ts,{size:14})})]}),
+
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx("span",{children:t==="ar"?"عرض":"Show"}),
+
+e.jsx("select",{value:Vx,onChange:d=>{df(Number(d.target.value)),Yd(1)},className:"h-[28px] px-2 bg-white border border-gray-300 rounded-[5px] text-xs font-bold text-slate-700 outline-none focus:border-[#FF6900] cursor-pointer",children:[
+e.jsx("option",{value:5,children:"5"}),
+
+e.jsx("option",{value:10,children:"10"}),
+
+e.jsx("option",{value:15,children:"15"}),
+
+e.jsx("option",{value:20,children:"20"}),
+
+e.jsx("option",{value:50,children:"50"}),
+
+e.jsx("option",{value:100,children:"100"}),
+
+e.jsx("option",{value:99999,children:t==="ar"?"الكل":"All"})]})]})]})]}),
+Zb&&
+e.jsx("div",{className:"fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-[100] p-4",children:
+e.jsx("div",{className:"bg-white rounded-[8px] shadow-2xl border border-gray-200 w-full max-w-[680px] h-[580px] max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150",children:[
+e.jsx("div",{className:"bg-[#FF6900] h-[45px] px-4 rounded-t-[8px] flex items-center justify-between shrink-0 text-white select-none",children:[
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx(ka,{size:17,className:"text-white shrink-0"}),
+
+e.jsx("h3",{className:"font-black text-sm text-white",children:Ud?t==="ar"?"تعديل إذن صرف":"Edit Disbursal Order":t==="ar"?"إضافة إذن صرف جديد":"Add New Disbursal Order"})]}),
+
+e.jsx("button",{type:"button",onClick:()=>Tx(!1),className:"w-6 h-6 rounded-[5px] bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-colors cursor-pointer",title:t==="ar"?"إغلاق":"Close",children:
+e.jsx(je,{size:14})})]}),
+
+e.jsx("form",{onSubmit:d=>{d.preventDefault(),og()},className:"flex flex-col flex-1 overflow-hidden",children:[
+e.jsx("div",{className:"p-4 overflow-y-auto overflow-x-hidden flex-1 text-left rtl:text-right",children:
+e.jsx("div",{className:"grid grid-cols-1 sm:grid-cols-2 gap-3.5",children:[
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"اسم الموظف *":"Employee Name *"}),
+
+e.jsx(Ns,{label:"",placeholder:t==="ar"?"اختر اسم الموظف ...":"Select employee name...",options:op.map(d=>t==="ar"?d.labelAr:d.labelEn),value:rf,onChange:d=>{const ze=op.find(Ce=>(t==="ar"?Ce.labelAr:Ce.labelEn)===d);ze?(Mx(ze.id),Ud||(Qd(""),Wa==="advance_carried"&&cc(0,lc,oc))):(Mx(""),Ud||(Qd(""),Wa==="advance_carried"&&cc(0,lc,oc)))},isAr:t==="ar",triggerClassName:"h-[36px] bg-slate-50 border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 hover:bg-white focus:border-[#FF6900]",valueClassName:"text-xs font-bold text-slate-800"}),
+Ox&&
+e.jsx("div",{className:"mt-1.5 px-2.5 py-1 bg-orange-50/70 border border-orange-200/80 rounded-[5px] text-[11px] text-slate-700 flex items-center justify-between",children:[
+e.jsx("span",{className:"font-bold text-slate-800 truncate",children:t==="ar"&&Ox.roleAr||Ox.role}),
+
+e.jsx("span",{className:"font-black text-[#FF6900] font-mono shrink-0",children:[t==="ar"?"الراتب: ":"Salary: ",((Gu=Ox.baseSalary)==null?void 0:Gu.toLocaleString())||0," ",t==="ar"?"ج.م":"EGP"]})]})]}),
+
+e.jsx("div",{children:[
+e.jsx("div",{className:"flex items-center justify-between mb-1",children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700",children:t==="ar"?"نوع إذن الصرف *":"Disbursal Type *"}),
+(Wa==="salary"||Wa==="advance")&&
+e.jsx("label",{className:"flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-orange-600 hover:text-orange-700 select-none",children:[
+e.jsx("input",{type:"checkbox",checked:mu,onChange:d=>{hu(d.target.checked),d.target.checked||Wm("")},className:"accent-[#FF6900] w-3.5 h-3.5 rounded-[3px] cursor-pointer"}),
+
+e.jsx("span",{children:t==="ar"?"تحويل من محفظه - انستا":"Transfer from Wallet - InstaPay"})]})]}),
+
+e.jsx(Ns,{label:"",placeholder:t==="ar"?"اختر نوع الصرف":"Select Disbursal Type",options:ip.map(d=>t==="ar"?d.labelAr:d.labelEn),value:af,onChange:d=>{const ze=ip.find(Ce=>(t==="ar"?Ce.labelAr:Ce.labelEn)===d);ze&&($m(ze.id),ze.id==="advance_carried"&&(hu(!1),Wm(""),ic.length===0&&cc(Kn,lc,oc)))},isAr:t==="ar",triggerClassName:"h-[36px] bg-slate-50 border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 hover:bg-white focus:border-[#FF6900]",valueClassName:"text-xs font-bold text-slate-800"}),
+mu&&(Wa==="salary"||Wa==="advance")&&
+e.jsx("div",{className:"mt-2 space-y-1",children:[
+e.jsx("label",{className:"block text-xs font-black text-slate-800",children:t==="ar"?"المحفظة الإلكترونية":"E-Wallet"}),
+
+e.jsx(Li,{value:ef,onChange:Wm,isAr:t==="ar",placeholder:t==="ar"?"اختر المحفظة":"Select Wallet"})]})]}),
+
+e.jsx("div",{children:[
+e.jsx("div",{className:"flex items-center justify-between mb-1",children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700",children:t==="ar"?"الخزينة المنصرف منها":"Paying Safe"}),
+
+e.jsx("span",{className:"text-[10px] font-bold text-slate-400 flex items-center gap-1",children:[
+e.jsx(Dn,{size:10,className:"text-slate-400"}),
+t==="ar"?"خزينة المستخدم الحالي":"Current User Safe"]})]}),
+
+e.jsx("div",{className:"w-full h-[36px] px-3 bg-slate-100 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-700 flex items-center justify-between select-none cursor-not-allowed",children:[
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx(Za,{size:14,className:"text-slate-500 shrink-0"}),
+
+e.jsx("span",{className:"font-bold text-slate-800",children:t==="ar"?Gd||"الخزينة الرئيسية":"Main Cash Safe"})]}),
+
+e.jsx("span",{className:"text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded border border-gray-200",children:t==="ar"?"أحمد عبد الرحمن المنشاوي":"Current User"})]})]}),
+
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"المبلغ المنصرف (ج.م) *":"Disbursal Amount (EGP) *"}),
+
+e.jsx("input",{type:"number",min:"1",value:Kn===""||Kn===null||Kn===void 0?"":Kn,onChange:d=>{const ze=d.target.value,Ce=ze===""?"":Number(ze);Qd(Ce),Wa==="advance_carried"&&cc(Number(Ce)||0,lc,oc)},className:"w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-sm font-black font-mono text-emerald-600 outline-none focus:border-[#FF6900] focus:bg-white transition-colors",placeholder:t==="ar"?"أدخل المبلغ...":"Enter amount...",required:!0})]}),
+
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"تاريخ إذن الصرف":"Disbursal Date"}),
+
+e.jsx("input",{type:"date",value:_m,onChange:d=>Vm(d.target.value),className:"w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 outline-none focus:border-[#FF6900] focus:bg-white transition-colors font-mono",required:!0})]}),
+Wa==="advance"&&
+e.jsx("div",{children:[
+e.jsx("div",{className:"flex items-center justify-between mb-1",children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700",children:t==="ar"?"تخصم من شهر":"Deduct from Month"}),
+
+e.jsx("span",{className:"text-[10px] font-bold text-slate-400 flex items-center gap-1",children:[
+e.jsx(Dn,{size:10,className:"text-slate-400"}),
+t==="ar"?"غير قابل للتغيير":"Non-editable"]})]}),
+
+e.jsx("div",{className:"w-full h-[36px] px-3 bg-slate-100 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 flex items-center justify-between select-none cursor-not-allowed",children:[
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx(Xs,{size:13,className:"text-[#FF6900] shrink-0"}),
+
+e.jsx("span",{className:"font-bold text-slate-800 font-mono",children:t==="ar"?ki:Si})]}),
+
+e.jsx("span",{className:"text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded border border-gray-200",children:t==="ar"?"الشهر الحالي":"Current Month"})]})]}),
+Wa==="salary"&&
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"عن راتب شهر *":"For Salary Month *"}),
+
+e.jsx(Ns,{label:"",placeholder:t==="ar"?"اختر شهر الراتب":"Select Salary Month",options:cp.map(d=>t==="ar"?d.labelAr:d.labelEn),value:nf,onChange:d=>{const ze=cp.find(Ce=>(t==="ar"?Ce.labelAr:Ce.labelEn)===d);ze&&Gm(ze.id)},isAr:t==="ar",triggerClassName:"h-[36px] bg-slate-50 border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 hover:bg-white focus:border-[#FF6900]",valueClassName:"text-xs font-bold text-slate-800"})]}),
+Wa==="advance_carried"&&
+e.jsx(e.Fragment,{children:[
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"عدد الأقساط ( شهور ) *":"Installment Months *"}),
+
+e.jsx("input",{type:"number",min:"1",max:"60",value:lc||"",onChange:d=>{const ze=parseInt(d.target.value),Ce=isNaN(ze)?1:Math.max(1,Math.min(60,ze));Hm(Ce),cc(Number(Kn)||0,Ce,oc)},className:"w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold font-mono text-slate-800 outline-none focus:border-[#FF6900] focus:bg-white transition-colors",placeholder:"3",required:!0})]}),
+
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"شهر بداية الخصم *":"First Deduction Month *"}),
+
+e.jsx(Ns,{label:"",placeholder:t==="ar"?"اختر شهر بداية الخصم":"Select Deduction Start Month",options:dp.map(d=>t==="ar"?d.labelAr:d.labelEn),value:lf,onChange:d=>{const ze=dp.find(Ce=>(t==="ar"?Ce.labelAr:Ce.labelEn)===d);ze&&(uu(ze.id),cc(Number(Kn)||0,lc,ze.id))},isAr:t==="ar",triggerClassName:"h-[36px] bg-slate-50 border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 hover:bg-white focus:border-[#FF6900]",valueClassName:"text-xs font-bold text-slate-800"})]}),
+
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"متوسط القسط الشهري":"Avg Monthly Deduction"}),
+
+e.jsx("div",{className:"w-full h-[36px] px-3 bg-orange-50/60 border border-orange-200 rounded-[5px] text-xs font-black font-mono text-orange-700 flex items-center justify-between",children:[
+e.jsx("span",{children:Math.round((Number(Kn)||0)/(lc||1)).toLocaleString()}),
+
+e.jsx("span",{className:"text-[10px] font-sans font-bold",children:t==="ar"?"ج.م / شهر":"EGP/mo"})]})]})]}),
+
+e.jsx("div",{className:"col-span-1 sm:col-span-2",children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"البيان / ملاحظات الصرف":"Disbursal Statement / Notes"}),
+
+e.jsx("input",{type:"text",value:qm,onChange:d=>ap(d.target.value),placeholder:t==="ar"?"البيان والسبب...":"Statement / Notes...",className:"w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 outline-none focus:border-[#FF6900] focus:bg-white transition-colors"})]}),
+Wa==="advance_carried"&&
+e.jsx("div",{className:"col-span-1 sm:col-span-2 space-y-2.5 pt-2.5 mt-1 border-t border-dashed border-orange-200",children:[
+e.jsx("div",{className:"flex items-center justify-between flex-wrap gap-2",children:[
+e.jsx("span",{className:"text-xs font-black text-slate-800 flex items-center gap-1.5",children:[
+e.jsx(Xs,{size:14,className:"text-[#FF6900]"}),
+t==="ar"?"جدول توزيع أقساط السلفة المجدولة:":"Installments Distribution Schedule:"]}),
+
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx("span",{className:m("text-[10.5px] font-bold px-2 py-0.5 rounded-[4px] border",ic.reduce((d,ze)=>d+(Number(ze.amount)||0),0)===Number(Kn||0)?"bg-emerald-50 text-emerald-700 border-emerald-200":"bg-amber-50 text-amber-700 border-amber-200"),children:t==="ar"?`الموزع: ${ic.reduce((d,ze)=>d+(Number(ze.amount)||0),0).toLocaleString()} من ${(Number(Kn)||0).toLocaleString()} ج.م`:`Allocated: ${ic.reduce((d,ze)=>d+(Number(ze.amount)||0),0)} of ${Number(Kn)||0} EGP`}),
+
+e.jsx("button",{type:"button",onClick:()=>cc(Number(Kn)||0,lc,oc),className:"text-[10px] font-bold text-[#FF6900] hover:underline cursor-pointer flex items-center gap-1",title:t==="ar"?"إعادة توزيع متساوٍ على الشهور":"Equal split",children:[
+e.jsx(Qh,{size:11}),
+
+e.jsx("span",{children:t==="ar"?"توزيع متساوٍ":"Equal split"})]})]})]}),
+
+e.jsx("div",{className:"grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[220px] overflow-y-auto p-1 bg-slate-50/50 rounded-[5px] border border-gray-200",children:ic.map((d,ze)=>
+e.jsx("div",{className:"p-2.5 bg-white border border-gray-200 hover:border-orange-300 rounded-[5px] space-y-1.5 transition-colors shadow-2xs",children:[
+e.jsx("div",{className:"flex items-center justify-between",children:[
+e.jsx("span",{className:"text-[11px] font-extrabold text-slate-800 flex items-center gap-1",children:[
+e.jsx("span",{className:"w-4 h-4 rounded-full bg-orange-100 text-[#FF6900] text-[9px] font-black flex items-center justify-center",children:ze+1}),
+
+e.jsx("span",{children:t==="ar"?`القسط (${ze+1})`:`Inst. ${ze+1}`})]}),
+
+e.jsx("span",{className:"text-[9.5px] font-bold text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded",children:pu(d.month,t==="ar")})]}),
+
+e.jsx("div",{className:"grid grid-cols-2 gap-1.5",children:[
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-[9px] font-bold text-slate-400 mb-0.5 flex items-center gap-0.5",children:[
+e.jsx(Dn,{size:8,className:"text-slate-400"}),
+
+e.jsx("span",{children:t==="ar"?"شهر الخصم (ثابت)":"Month (Locked)"})]}),
+
+e.jsx("div",{className:"w-full h-[28px] px-1.5 bg-slate-100 border border-gray-200 rounded-[4px] text-[10px] font-bold text-slate-700 flex items-center select-none cursor-not-allowed",children:
+e.jsx("span",{className:"truncate",children:pu(d.month,t==="ar")})})]}),
+
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-[9px] font-bold text-slate-400 mb-0.5",children:t==="ar"?"المبلغ (ج.م)":"Amount"}),
+
+e.jsx("input",{type:"number",min:"0",value:d.amount,onChange:Ce=>{const Ve=[...ic];Ve[ze]={...Ve[ze],amount:Number(Ce.target.value)||0},Um(Ve)},className:"w-full h-[28px] px-1.5 bg-slate-50 border border-gray-300 focus:bg-white rounded-[4px] text-[10.5px] font-black font-mono text-emerald-700 outline-none focus:border-[#FF6900]"})]})]})]},ze))})]})]})}),
+
+e.jsx("div",{className:"bg-[#f3f4f6] h-[45px] px-4 border-t border-gray-200 flex items-center justify-between gap-3 shrink-0 rounded-b-[8px]",children:[
+e.jsx("button",{type:"submit",className:"h-[34px] px-4 rounded-[5px] font-black text-xs text-white bg-[#FF6900] hover:bg-[#e65c00] flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer",children:[
+e.jsx(Rt,{size:14,className:"stroke-[3]"}),
+
+e.jsx("span",{children:Ud?t==="ar"?"حفظ التعديلات":"Save Changes":t==="ar"?"اعتماد وصرف الإذن":"Approve & Issue Disbursal"})]}),
+
+e.jsx("button",{type:"button",onClick:()=>Tx(!1),className:"h-[34px] px-3.5 rounded-[5px] font-bold text-xs bg-white text-slate-700 border border-gray-300 hover:bg-gray-100 flex items-center gap-1.5 transition-colors cursor-pointer",children:[t==="ar"?
+e.jsx(Yt,{size:13}):
+e.jsx(Gt,{size:13}),
+
+e.jsx("span",{children:t==="ar"?"إلغاء ورجوع":"Cancel & Back"})]})]})]})]})}),
+Ya&&(()=>{var ir;const d=b.find(Cr=>Cr.id===Ya.empId),ze=d?t==="ar"?d.nameAr:d.name:Ya.empId,Ce=d?t==="ar"&&d.roleAr||d.role:"",Ve=(d==null?void 0:d.baseSalary)||0,it=Ya.type==="salary"?t==="ar"?"صرف راتب شهري":"Monthly Salary Disbursal":Ya.type==="advance"?t==="ar"?"سلفة مؤقتة (من الشهر الحالي)":"Advance (Current Month)":t==="ar"?"سلفة مرحلة مجدولة على أقساط":"Carried Over Advance (Installments)",Lt=()=>{window.print()},ps=()=>{const Ea="\uFEFF"+[[t==="ar"?"نوع السجل":"Record Type",t==="ar"?"إذن صرف رواتب وسلف":"Disbursal Voucher"],[t==="ar"?"رقم الإذن":"Disbursal ID",Ya.id],[t==="ar"?"كود الموظف":"Employee ID",Ya.empId],[t==="ar"?"اسم الموظف":"Employee Name",ze],[t==="ar"?"الوظيفة":"Job Title",Ce],[t==="ar"?"نوع الصرف":"Disbursal Type",it],[t==="ar"?"المبلغ المنصرف (ج.م)":"Amount (EGP)",String(Ya.amount||0)],[t==="ar"?"الخزينة المنصرف منها":"Safe Name",Ya.safeName||""],[t==="ar"?"تاريخ إذن الصرف":"Disbursal Date",Ya.date||""],[t==="ar"?"البيان والملاحظات":"Notes",Ya.notes||""]].map(dx=>`"${dx[0]}","${String(dx[1]).replace(/"/g,'""')}"`).join(`
+`),Zr=new Blob([Ea],{type:"text/csv;charset=utf-8;"}),
+Oa=URL.createObjectURL(Zr),qr=document.createElement("a");qr.setAttribute("href",Oa),qr.setAttribute("download",`disbursal_${Ya.id}_${(ze||"voucher").replace(/\s+/g,"_")}.csv`),document.body.appendChild(qr),qr.click(),document.body.removeChild(qr)};return 
+e.jsx("div",{className:"fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-[100] p-4",children:
+e.jsx("div",{className:"bg-white rounded-[8px] shadow-2xl border border-gray-200 w-full max-w-[680px] max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150",children:[
+e.jsx("div",{className:"bg-[#FF6900] h-[45px] px-4 rounded-t-[8px] flex items-center justify-between shrink-0 text-white select-none",children:[
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx(ka,{size:17,className:"text-white shrink-0"}),
+
+e.jsx("h3",{className:"font-black text-sm text-white",children:t==="ar"?"عرض تفاصيل إذن الصرف":"View Disbursal Order Details"})]}),
+
+e.jsx("div",{className:"flex items-center shrink-0",children:[
+e.jsx("div",{className:"flex items-center gap-1.5",children:[
+e.jsx("button",{type:"button",onClick:Lt,className:"w-7 h-7 rounded-[5px] bg-white/35 hover:bg-white/50 text-white flex items-center justify-center transition-colors cursor-pointer shadow-xs",title:t==="ar"?"طباعة":"Print",children:
+e.jsx(ns,{size:15})}),
+
+e.jsx("button",{type:"button",onClick:ps,className:"w-7 h-7 rounded-[5px] bg-white/35 hover:bg-white/50 text-white flex items-center justify-center transition-colors cursor-pointer shadow-xs",title:t==="ar"?"تصدير البيانات":"Export Data",children:
+e.jsx(Ts,{size:15})})]}),
+
+e.jsx("div",{className:"w-[35px]"}),
+
+e.jsx("button",{type:"button",onClick:()=>Ni(null),className:"w-6 h-6 rounded-[5px] bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-colors cursor-pointer",title:t==="ar"?"إغلاق":"Close",children:
+e.jsx(je,{size:14})})]})]}),
+
+e.jsx("div",{className:"flex flex-col flex-1 overflow-hidden",children:[
+e.jsx("div",{className:"p-4 overflow-y-auto overflow-x-hidden flex-1 text-left rtl:text-right",children:
+e.jsx("div",{className:"grid grid-cols-1 sm:grid-cols-2 gap-3.5",children:[
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"اسم الموظف":"Employee Name"}),
+
+e.jsx("div",{className:"w-full min-h-[36px] px-3 py-1.5 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 flex items-center select-none cursor-not-allowed",children:
+e.jsx("span",{children:d?`${d.id} - ${t==="ar"?d.nameAr:d.name}`:Ya.empId})}),
+d&&
+e.jsx("div",{className:"mt-1.5 px-2.5 py-1 bg-orange-50/70 border border-orange-200/80 rounded-[5px] text-[11px] text-slate-700 flex items-center justify-between",children:[
+e.jsx("span",{className:"font-bold text-slate-800 truncate",children:t==="ar"&&d.roleAr||d.role}),
+
+e.jsx("span",{className:"font-black text-[#FF6900] font-mono shrink-0",children:[t==="ar"?"الراتب: ":"Salary: ",Ve==null?void 0:Ve.toLocaleString()," ",t==="ar"?"ج.م":"EGP"]})]})]}),
+
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"نوع إذن الصرف":"Disbursal Type"}),
+
+e.jsx("div",{className:"w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 flex items-center select-none cursor-not-allowed",children:
+e.jsx("span",{children:it})})]}),
+
+e.jsx("div",{children:[
+e.jsx("div",{className:"flex items-center justify-between mb-1",children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700",children:t==="ar"?"الخزينة المنصرف منها":"Paying Safe"}),
+
+e.jsx("span",{className:"text-[10px] font-bold text-slate-400 flex items-center gap-1",children:[
+e.jsx(Dn,{size:10,className:"text-slate-400"}),
+t==="ar"?"خزينة الفرع":"Branch Safe"]})]}),
+
+e.jsx("div",{className:"w-full h-[36px] px-3 bg-slate-100 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-700 flex items-center justify-between select-none cursor-not-allowed",children:[
+e.jsx("div",{className:"flex items-center gap-2",children:[
+e.jsx(Za,{size:14,className:"text-slate-500 shrink-0"}),
+
+e.jsx("span",{className:"font-bold text-slate-800",children:Ya.safeName||(t==="ar"?"الخزينة الرئيسية":"Main Cash Safe")})]}),
+
+e.jsx("span",{className:"text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded border border-gray-200",children:t==="ar"?"معتمد":"Authorized"})]})]}),
+
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"المبلغ المنصرف (ج.م)":"Disbursal Amount (EGP)"}),
+
+e.jsx("div",{className:"w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-sm font-black font-mono text-emerald-600 flex items-center select-none cursor-not-allowed",children:
+e.jsx("span",{children:[(ir=Ya.amount)==null?void 0:ir.toLocaleString()," ",t==="ar"?"ج.م":"EGP"]})})]}),
+
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"تاريخ إذن الصرف":"Disbursal Date"}),
+
+e.jsx("input",{type:"date",disabled:!0,value:Ya.date,className:"w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold font-mono text-slate-800 cursor-not-allowed select-none"})]}),
+
+e.jsx("div",{children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"رقم / كود إذن الصرف":"Disbursal Ref"}),
+
+e.jsx("input",{type:"text",disabled:!0,value:Ya.id,className:"w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold font-mono text-slate-600 cursor-not-allowed select-none"})]}),
+
+e.jsx("div",{className:"col-span-1 sm:col-span-2",children:[
+e.jsx("label",{className:"block text-xs font-bold text-slate-700 mb-1",children:t==="ar"?"البيان / ملاحظات الصرف":"Disbursal Statement / Notes"}),
+
+e.jsx("input",{type:"text",disabled:!0,value:Ya.notes||(t==="ar"?"لا توجد ملاحظات مدونة":"No notes"),className:"w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 cursor-not-allowed select-none"})]})]})}),
+
+e.jsx("div",{className:"bg-[#f3f4f6] h-[45px] px-4 border-t border-gray-200 flex items-center justify-end shrink-0 rounded-b-[8px]",children:
+e.jsx("button",{type:"button",onClick:()=>Ni(null),className:"h-[34px] px-3.5 rounded-[5px] font-bold text-xs bg-white text-slate-700 border border-gray-300 hover:bg-gray-100 flex items-center gap-1.5 transition-colors cursor-pointer",children:[t==="ar"?
+e.jsx(Yt,{size:13}):
+e.jsx(Gt,{size:13}),
+
+e.jsx("span",{children:t==="ar"?"إلغاء ورجوع":"Cancel & Back"})]})})]})]})})})()]}),
+o==="reports"&&
+e.jsx("div",{className:"space-y-6 animate-fadeIn",children:
+e.jsx(n1,{lang:t,staff:b,departments:j,sections:y,jobTitles:w,shifts:Ja,empl

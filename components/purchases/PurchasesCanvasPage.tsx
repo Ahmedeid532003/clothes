@@ -29,7 +29,7 @@ export function PurchasesCanvasPage({ activeTab, onNavigate }: Props) {
       tab: purchasesTabToSubTab(activeTab),
       lang: locale === 'en' ? 'en' : 'ar',
       accent: getStoredAccent(),
-      v: 'accent-restore-orange-20260808a',
+      v: 'purchases-ai-studio-match-20261123b',
     }).toString()}`,
   );
 

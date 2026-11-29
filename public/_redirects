@@ -7,4 +7,18 @@
 /canvas/employees/  /canvas/employees/index.html  200
 /canvas/suppliers  /canvas/suppliers/index.html  200
 /canvas/suppliers/  /canvas/suppliers/index.html  200
+/canvas/customers  /canvas/customers/index.html  200
+/canvas/customers/  /canvas/customers/index.html  200
+/canvas/sales  /canvas/sales/index.html  200
+/canvas/sales/  /canvas/sales/index.html  200
+/canvas/vouchers  /canvas/vouchers/index.html  200
+/canvas/vouchers/  /canvas/vouchers/index.html  200
+/canvas/accounts  /canvas/accounts/index.html  200
+/canvas/accounts/  /canvas/accounts/index.html  200
+/canvas/reports  /canvas/reports/index.html  200
+/canvas/reports/  /canvas/reports/index.html  200
+# Keep PWA assets from being swallowed by the SPA fallback
+/sw.js  /sw.js  200
+/manifest.webmanifest  /manifest.webmanifest  200
+/icons/*  /icons/:splat  200
 /*  /index.html  200

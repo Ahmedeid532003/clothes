@@ -1,4 +1,4 @@
-/** ERP tab keys ↔ original purchases-v13 sub-tabs (6 branches). */
+/** ERP tab keys ↔ original purchases-v13 sub-tabs (6 branches) — same as ma7aly-erp.ai.studio */
 
 export const PURCHASES_CANVAS_TABS = [
   'purchase-invoices',
@@ -15,7 +15,6 @@ export type PurchasesCanvasTab = (typeof PURCHASES_CANVAS_TABS)[number];
 const LEGACY_TAB_MAP: Record<string, PurchasesCanvasTab> = {
   'purchase-return-invoices': 'purchase-returns',
   'reorder-alerts': 'purchase-alerts',
-  purchasesWorkspace: 'purchase-invoices',
 };
 
 export function isPurchasesCanvasRoute(tab: string): boolean {

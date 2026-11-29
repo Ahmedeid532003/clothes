@@ -41,6 +41,7 @@ import {
   Minimize2,
   Camera,
   Image as ImageIcon,
+  Scale,
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { motion, AnimatePresence } from "motion/react";
@@ -53,6 +54,7 @@ import { BarcodePrintingTab } from "./BarcodePrintingTab";
 import { PriceModificationTab } from "./PriceModificationTab";
 import { InventoryCheckTab } from "./InventoryCheckTab";
 import { ProductReportsTab } from "./ProductReportsTab";
+import { ProductOffersTab } from "./ProductOffersTab";
 
 interface ProductsTabProps {
   lang: "ar" | "en";
@@ -199,6 +201,13 @@ export function ProductsTab({
     { id: "CLR4", nameAr: "أزرق كحلي", nameEn: "Navy Blue", hex: "#1e3a8a" },
   ]);
 
+  // 7. وحدات الأصناف (Item Units)
+  const [units, setUnits] = useState([
+    { id: "UNT1", nameAr: "قطعه", nameEn: "Piece" },
+    { id: "UNT2", nameAr: "دسته", nameEn: "Dozen" },
+    { id: "UNT3", nameAr: "ثرى", nameEn: "Three-pack" },
+  ]);
+
   // Search and filter states
   const [searchDivision, setSearchDivision] = useState("");
   const [searchGroup, setSearchGroup] = useState("");
@@ -206,6 +215,7 @@ export function ProductsTab({
   const [searchItem, setSearchItem] = useState("");
   const [searchSize, setSearchSize] = useState("");
   const [searchColor, setSearchColor] = useState("");
+  const [searchUnit, setSearchUnit] = useState("");
 
   // --- Products Registry Tab States ---
   const [prodSearchQuery, setProdSearchQuery] = useState("");
@@ -303,7 +313,7 @@ export function ProductsTab({
   // ------------------------------------
 
   // Modal forms management states
-  const [activeModal, setActiveModal] = useState<string | null>(null); // 'division' | 'group' | 'brand' | 'item' | 'size' | 'color'
+  const [activeModal, setActiveModal] = useState<string | null>(null); // 'division' | 'group' | 'brand' | 'item' | 'size' | 'color' | 'unit'
   const [editingId, setEditingId] = useState<string | null>(null);
 
   // Common input states
@@ -1266,6 +1276,36 @@ export function ProductsTab({
             : "New color added successfully",
         );
       }
+    } else if (activeModal === "unit") {
+      if (editingId) {
+        setUnits(
+          units.map((u) =>
+            u.id === editingId
+              ? { ...u, nameAr: modalNameAr, nameEn: formattedEn }
+              : u,
+          ),
+        );
+        triggerToast(
+          lang === "ar"
+            ? "تم تعديل وحدة الصنف بنجاح"
+            : "Item unit updated successfully",
+        );
+      } else {
+        const maxNum = units.reduce((max, u) => {
+          const n = parseInt(String(u.id).replace(/\D/g, ""), 10);
+          return Number.isFinite(n) && n > max ? n : max;
+        }, 0);
+        const newId = `UNT${maxNum + 1}`;
+        setUnits([
+          { id: newId, nameAr: modalNameAr, nameEn: formattedEn },
+          ...units,
+        ]);
+        triggerToast(
+          lang === "ar"
+            ? "تم إضافة وحدة الصنف بنجاح"
+            : "New item unit added successfully",
+        );
+      }
     }
 
     setActiveModal(null);
@@ -1313,6 +1353,13 @@ export function ProductsTab({
       setColors(colors.filter((c) => c.id !== id));
       triggerToast(
         lang === "ar" ? "تم حذف اللون بنجاح" : "Color removed successfully",
+      );
+    } else if (type === "unit") {
+      setUnits(units.filter((u) => u.id !== id));
+      triggerToast(
+        lang === "ar"
+          ? "تم حذف وحدة الصنف بنجاح"
+          : "Item unit removed successfully",
       );
     }
   };
@@ -1386,6 +1433,16 @@ export function ProductsTab({
     );
   });
 
+  const filteredUnits = units.filter((u) => {
+    const term = searchUnit.toLowerCase().trim();
+    if (!term) return true;
+    return (
+      u.nameAr.toLowerCase().includes(term) ||
+      u.nameEn.toLowerCase().includes(term) ||
+      u.id.toLowerCase().includes(term)
+    );
+  });
+
   if (activeSubTab === "composite-items") {
     return <CompositeItemsTab lang={lang} products={products} compositeItems={compositeItems} setCompositeItems={setCompositeItems} groups={groups} />;
   }
@@ -1402,12 +1459,23 @@ export function ProductsTab({
     return <PriceModificationTab lang={lang} products={products} setActiveSubTab={setActiveSubTab} />;
   }
 
+  if (activeSubTab === "product-offers") {
+    return (
+      <ProductOffersTab
+        lang={lang}
+        products={products}
+        setActiveSubTab={setActiveSubTab}
+        triggerToast={triggerToast}
+      />
+    );
+  }
+
   if (activeSubTab === "inventory-check") {
     return <InventoryCheckTab lang={lang} products={products} />;
   }
   
   if (activeSubTab === "product-reports-shortcut") {
-    return <ProductReportsTab lang={lang} />;
+    return <ProductReportsTab lang={lang} products={products} groups={groups} />;
   }
   
   if (
@@ -1507,7 +1575,8 @@ export function ProductsTab({
         return;
       }
 
-      if (tfItemQty <= 0) {
+      const qtyNum = typeof tfItemQty === "number" ? tfItemQty : Number(tfItemQty);
+      if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
         triggerToast(
           lang === "ar"
             ? "يرجى إدخال كمية صحيحة!"
@@ -1522,7 +1591,7 @@ export function ProductsTab({
         barcode: prod.barcode,
         nameAr: prod.nameAr,
         nameEn: prod.nameEn,
-        quantity: tfItemQty,
+        quantity: qtyNum,
         buyPrice: prod.costPrice || 250,
         currentStock: prod.qty !== undefined ? prod.qty : 10,
       };
@@ -3138,7 +3207,7 @@ export function ProductsTab({
                   setTrfPageSize(size);
                   setTrfPage(1);
                 }}
-                className="rounded-b-[12px] rounded-t-none border-x-0 border-b-0 border-t border-gray-200"
+                className="mt-0 border-t-0 rounded-t-none"
               />
             </div>
           </div>
@@ -6436,12 +6505,12 @@ export function ProductsTab({
               className="bg-orange-50 text-orange-600 text-xs font-black px-3 py-1.5 rounded-xl border border-orange-100"
               style={{ textAlign: "center" }}
             >
-              {lang === "ar" ? "6 تصنيفات رئيسية" : "6 Core Metrics"}
+              {lang === "ar" ? "7 تصنيفات رئيسية" : "7 Core Metrics"}
             </span>
           </div>
         </div>
 
-        {/* 6 Grid Classifications Layout (Replicating Org Structure format) */}
+        {/* 7 Grid Classifications Layout (Replicating Org Structure format) */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-6">
           {/* Card 1: الأقسام */}
           {(!maximizedBox || maximizedBox === "division") && (
@@ -7200,6 +7269,128 @@ export function ProductsTab({
               </div>
             </div>
           )}
+
+          {/* Card 7: وحدات الأصناف */}
+          {(!maximizedBox || maximizedBox === "unit") && (
+            <div
+              className={`bg-white border border-slate-200 rounded-3xl p-5 shadow-xs space-y-4 flex flex-col justify-between hover:border-slate-300 transition-all ${maximizedBox === "unit" ? "col-span-1 md:col-span-2 lg:col-span-3" : ""}`}
+            >
+              <div>
+                <div className="flex items-center justify-between border-b pb-2.5" dir="ltr">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleCatMaximize("unit")}
+                      className={maximizedBox === "unit" ? catCircleBtnFill : catCircleBtnOutline}
+                      title={maximizedBox === "unit" ? (lang === "ar" ? "تصغير" : "Minimize") : (lang === "ar" ? "تكبير" : "Maximize")}
+                    >
+                      {maximizedBox === "unit" ? (
+                        <Minimize2 className="w-3.5 h-3.5" strokeWidth={2.5} />
+                      ) : (
+                        <Maximize2 className="w-3.5 h-3.5" strokeWidth={2.5} />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleCatData("unit")}
+                      className={catCircleBtnFill}
+                      title={catDataCollapsed.unit ? (lang === "ar" ? "عرض البيانات" : "Show data") : (lang === "ar" ? "إخفاء البيانات" : "Hide data")}
+                    >
+                      {catDataCollapsed.unit ? (
+                        <ChevronDown className="w-3.5 h-3.5" strokeWidth={2.75} />
+                      ) : (
+                        <ChevronUp className="w-3.5 h-3.5" strokeWidth={2.75} />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenAdd("unit")}
+                      className="text-[11.5px] font-extrabold bg-orange-500 hover:bg-orange-600 text-white px-3 py-1 rounded-lg flex items-center gap-1 transition shadow-xs cursor-pointer"
+                    >
+                      <Plus size={12} strokeWidth={3} />
+                      <span>{lang === "ar" ? "إضافة" : "Add"}</span>
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2" dir="rtl">
+                    <div className="w-8 h-8 rounded-full bg-teal-50 border border-teal-100 flex items-center justify-center shrink-0">
+                      <Scale className="w-4 h-4 text-teal-600" strokeWidth={2.25} />
+                    </div>
+                    <h4 className="text-[13.8px] font-black text-teal-700">
+                      {lang === "ar" ? "وحدات الأصناف" : "Item Units"}
+                    </h4>
+                    <span className="bg-teal-50 text-teal-700 text-[11.5px] font-bold px-2 py-0.5 rounded border border-teal-100">
+                      {units.length}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <div className="relative w-full" dir="ltr">
+                    <Search className="absolute top-2.5 left-2.5 text-slate-400 pointer-events-none" size={12} />
+                    <input
+                      type="text"
+                      value={searchUnit}
+                      onChange={(e) => setSearchUnit(e.target.value)}
+                      placeholder={
+                        lang === "ar"
+                          ? "البحث والتصفية..."
+                          : "Search and filter..."
+                      }
+                      className="w-full h-8 pl-8 pr-3 text-[11.5px] bg-slate-50 border border-slate-200 rounded-lg outline-none focus:bg-white focus:border-orange-500 transition-all font-sans text-right"
+                    />
+                    {searchUnit && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchUnit("")}
+                        className="absolute top-2 right-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {!catDataCollapsed.unit && (
+                <div className="max-h-[480px] overflow-y-auto space-y-1.5 pt-3">
+                  {filteredUnits.map((unt) => (
+                    <div
+                      key={unt.id}
+                      dir="ltr"
+                      className="p-2.5 border border-slate-100 bg-slate-50/60 rounded-xl text-[12.7px] flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-1 bg-white border border-slate-150 shadow-xs rounded-lg p-0.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEdit("unit", unt)}
+                          className="p-1 hover:bg-slate-50 text-sky-600 rounded-lg transition cursor-pointer"
+                          title={lang === "ar" ? "تعديل" : "Edit"}
+                        >
+                          <Edit2 size={11} strokeWidth={3} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete("unit", unt.id)}
+                          className="p-1 hover:bg-slate-50 text-rose-600 rounded-lg transition cursor-pointer"
+                          title={lang === "ar" ? "حذف" : "Delete"}
+                        >
+                          <Trash2 size={11} strokeWidth={3} />
+                        </button>
+                      </div>
+                      <div className="flex-1 text-right min-w-0">
+                        <p className="font-bold text-slate-800">
+                          {lang === "ar" ? unt.nameAr : unt.nameEn}
+                        </p>
+                        <p className="text-[10px] text-slate-400 font-mono">
+                          ID: {unt.id}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -7271,6 +7462,15 @@ export function ProductsTab({
                           ? "إضافة لون جديد"
                           : "Add New Color";
                     }
+                    if (activeModal === "unit") {
+                      return isEdit
+                        ? lang === "ar"
+                          ? "تعديل وحدة صنف"
+                          : "Edit Item Unit"
+                        : lang === "ar"
+                          ? "إضافة وحدة صنف جديدة"
+                          : "Add New Item Unit";
+                    }
                     return "";
                   })()}
                 </h3>
@@ -7292,17 +7492,25 @@ export function ProductsTab({
               {/* Generic Name Input */}
               <div className="space-y-1" style={{ height: "66px" }}>
                 <label className="text-xs font-bold text-slate-500 block text-right">
-                  {lang === "ar"
-                    ? "الاسم بالكامل"
-                    : "Full Name"}
+                  {activeModal === "unit"
+                    ? lang === "ar"
+                      ? "مسمى الوحدة"
+                      : "Unit Name"
+                    : lang === "ar"
+                      ? "الاسم بالكامل"
+                      : "Full Name"}
                 </label>
                 <input
                   type="text"
                   required
                   placeholder={
-                    lang === "ar"
-                      ? "مثال: ملابس أطفال قطنية"
-                      : "e.g. Kids cotton apparel"
+                    activeModal === "unit"
+                      ? lang === "ar"
+                        ? "مثال: قطعه، دسته، ثرى..."
+                        : "e.g. Piece, Dozen, Three-pack..."
+                      : lang === "ar"
+                        ? "مثال: ملابس أطفال قطنية"
+                        : "e.g. Kids cotton apparel"
                   }
                   value={modalNameAr}
                   onChange={(e) => {
@@ -7414,8 +7622,11 @@ export function ProductsTab({
                 </div>
               )}
 
-              {/* Modal Actions */}
-              <div className="flex gap-3 pt-4">
+              {/* Modal Actions — RTL: Save left / Cancel right (matches screenshots) */}
+              <div
+                className="flex gap-3 pt-4"
+                dir={lang === "ar" ? "rtl" : "ltr"}
+              >
                 <button
                   type="button"
                   onClick={() => setActiveModal(null)}

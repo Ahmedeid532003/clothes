@@ -1,10 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#111827"/>
-      <stop offset="100%" stop-color="#374151"/>
-    </linearGradient>
-  </defs>
-  <rect width="32" height="32" rx="8" fill="url(#g)"/>
-  <text x="16" y="22" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#fff">M</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Kipu">
+  <rect width="64" height="64" rx="12" fill="#ffffff"/>
+  <!-- Simplified Kipu K mark -->
+  <g transform="translate(10,8)">
+    <rect x="0" y="0" width="12" height="48" rx="1.5" fill="#002D72"/>
+    <path d="M14 22 L34 4 L42 4 L22 24 Z" fill="#FF7900"/>
+    <path d="M14 26 L36 48 L28 48 L14 34 Z" fill="#FF7900"/>
+    <path d="M16 24 L30 10 L34 10 L34 14 L22 26 Z" fill="#002D72"/>
+    <circle cx="16" cy="24" r="2.5" fill="#FF7900"/>
+    <circle cx="16" cy="30" r="2.5" fill="#FF7900"/>
+  </g>
 </svg>
