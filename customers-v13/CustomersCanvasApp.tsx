@@ -1,20 +1,22 @@
 /**
  * Host shell for customers-v13 canvas (iframe embed pattern — mirrors sales-v13 / suppliers-v13).
- * Submenus match ma7aly-erp.ai.studio customers module exactly.
+ * Kipu customers module design (owned — see docs/UI-DESIGN-OWNERSHIP.md).
+ * List/create/update/delete wired to inventory customers API.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Users } from 'lucide-react';
+import { type CustomerItem } from './initialCustomers';
 import {
-  CUSTOMER_GROUPS,
-  initialCorporateCustomers,
-  initialIndividualCustomers,
-  type CustomerItem,
-} from './initialCustomers';
+  loadCustomerCanvasData,
+  peekCustomerCache,
+  type CanvasGroup,
+} from './customerPersistence';
+import type { CustomerTypeDto } from '@/lib/api/customers';
 import { CustomerCategoriesTab } from './components/CustomerCategoriesTab';
 import { CustomerDataTab } from './components/CustomerDataTab';
 import { CustomerDataCorporateTab } from './components/CustomerDataCorporateTab';
-import { CustomerPaymentSystemsTab } from './components/CustomerPaymentSystemsTab';
-import { CustomerInstallmentsTab } from './components/CustomerInstallmentsTab';
+import { CustomerInstallmentsApiTab as CustomerInstallmentsTab } from './components/CustomerInstallmentsApiTab';
+import { CustomerPaymentSystemsApiTab as CustomerPaymentSystemsTab } from './components/CustomerPaymentSystemsApiTab';
 import { CustomerPaymentsTab } from './components/CustomerPaymentsTab';
 import { CustomerInventoryTab } from './components/CustomerInventoryTab';
 import { CustomerReportsTab } from './components/CustomerReportsTab';
@@ -97,19 +99,68 @@ export default function CustomersCanvasApp({
   const [activeSubTab, setActiveSubTab] = useState<string>(
     valid.has(initialSubTab) ? initialSubTab : 'customer-data',
   );
-  const [individualCustomers, setIndividualCustomers] = useState<CustomerItem[]>([
-    ...initialIndividualCustomers,
-  ]);
-  const [corporateCustomers, setCorporateCustomers] = useState<CustomerItem[]>([
-    ...initialCorporateCustomers,
-  ]);
+  const cached = peekCustomerCache();
+  const [individualCustomers, setIndividualCustomers] = useState<CustomerItem[]>(() =>
+    (cached?.customers || []).filter(
+      (c) => c.type === 'فرد' || c.type === 'Individual' || c.type === 'محل' || c.type === 'Shop',
+    ),
+  );
+  const [corporateCustomers, setCorporateCustomers] = useState<CustomerItem[]>(() =>
+    (cached?.customers || []).filter(
+      (c) => c.type === 'منشأة' || c.type === 'Establishment' || c.type === 'منشاه',
+    ),
+  );
+  const [customerGroups, setCustomerGroups] = useState<CanvasGroup[]>(() => cached?.groups || []);
+  const [customerTypes, setCustomerTypes] = useState<CustomerTypeDto[]>(() => cached?.types || []);
   const [actionCustomer, setActionCustomer] = useState<any>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (valid.has(initialSubTab) && initialSubTab !== activeSubTab) {
       setActiveSubTab(initialSubTab);
     }
   }, [initialSubTab, valid, activeSubTab]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const apply = (data: Awaited<ReturnType<typeof loadCustomerCanvasData>>) => {
+      if (cancelled) return;
+      setCustomerGroups(data.groups);
+      setCustomerTypes(data.types);
+      setIndividualCustomers(
+        data.customers.filter(
+          (c) => c.type === 'فرد' || c.type === 'Individual' || c.type === 'محل' || c.type === 'Shop',
+        ),
+      );
+      setCorporateCustomers(
+        data.customers.filter(
+          (c) => c.type === 'منشأة' || c.type === 'Establishment' || c.type === 'منشاه',
+        ),
+      );
+      setLoadError(null);
+    };
+    const run = async () => {
+      try {
+        apply(await loadCustomerCanvasData('all'));
+      } catch (err) {
+        if (!cancelled) {
+          console.error(err);
+          setLoadError(lang === 'ar' ? 'تعذر تحميل العملاء من الخادم' : 'Failed to load customers');
+        }
+      }
+    };
+    const onAuth = () => {
+      void run();
+    };
+    window.addEventListener('mahaly-customers-auth-ready', onAuth);
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('access_token')) {
+      void run();
+    }
+    return () => {
+      cancelled = true;
+      window.removeEventListener('mahaly-customers-auth-ready', onAuth);
+    };
+  }, [lang]);
 
   const goSubTab = (tab: string) => {
     setActiveSubTab(tab);
@@ -124,14 +175,44 @@ export default function CustomersCanvasApp({
   const content = (() => {
     switch (activeSubTab) {
       case 'customer-categories':
-        return <CustomerCategoriesTab lang={lang} />;
+        return (
+          <CustomerCategoriesTab
+            lang={lang}
+            onChanged={() => {
+              void loadCustomerCanvasData('all')
+                .then((data) => {
+                  setCustomerGroups(data.groups);
+                  setCustomerTypes(data.types);
+                  setIndividualCustomers(
+                    data.customers.filter(
+                      (c) =>
+                        c.type === 'فرد' ||
+                        c.type === 'Individual' ||
+                        c.type === 'محل' ||
+                        c.type === 'Shop',
+                    ),
+                  );
+                  setCorporateCustomers(
+                    data.customers.filter(
+                      (c) =>
+                        c.type === 'منشأة' ||
+                        c.type === 'Establishment' ||
+                        c.type === 'منشاه',
+                    ),
+                  );
+                })
+                .catch((err) => console.error(err));
+            }}
+          />
+        );
       case 'customer-data':
         return (
           <CustomerDataTab
             lang={lang}
             customers={individualCustomers}
             setCustomers={setIndividualCustomers}
-            groups={CUSTOMER_GROUPS}
+            groups={customerGroups}
+            customerTypes={customerTypes}
           />
         );
       case 'customer-data-corporate':
@@ -140,7 +221,8 @@ export default function CustomersCanvasApp({
             lang={lang}
             customers={corporateCustomers}
             setCustomers={setCorporateCustomers}
-            groups={CUSTOMER_GROUPS}
+            groups={customerGroups}
+            customerTypes={customerTypes}
             onAddPayment={(dt: any) => {
               setActionCustomer({
                 id: dt.id,
@@ -193,20 +275,31 @@ export default function CustomersCanvasApp({
     }
   })();
 
+  const body = (
+    <div className="p-3 sm:p-5 space-y-6 max-w-7xl w-full mx-auto">
+      {loadError && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
+        </div>
+      )}
+      {content}
+    </div>
+  );
+
   if (hideChrome) {
     return (
       <div
         className="h-full min-h-0 overflow-y-auto bg-slate-50 transition-all duration-300"
         dir={lang === 'ar' ? 'rtl' : 'ltr'}
       >
-        <div className="p-3 sm:p-5 space-y-6 max-w-7xl w-full mx-auto">{content}</div>
+        {body}
       </div>
     );
   }
 
   return (
     <div className="h-full min-h-0 overflow-y-auto bg-slate-50" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-      <div className="p-3 sm:p-5 space-y-6 max-w-7xl w-full mx-auto">{content}</div>
+      {body}
     </div>
   );
 }

@@ -25,6 +25,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { ExportDataButton } from './ui/ExportDataButton';
+import { chequesApi, type ChequeDto } from '@/lib/api/banking';
 
 type Lang = 'ar' | 'en';
 
@@ -60,68 +61,83 @@ type ColKey =
   | 'branch'
   | 'user';
 
-const INITIAL_DISBURSEMENTS: ChequeDisbursement[] = [
-  {
-    id: 'CD-101',
-    chequeNo: '450918',
-    account: 'خزينة رئيسية',
-    bank: 'البنك الأهلي',
-    supplierName: 'شركة الأمل للتجارة',
-    branch: 'المسرح الرومانى',
-    disbursementDate: '2026-08-28',
-    chequeValue: 14500,
-    dueDate: '2026-09-01',
-    user: 'أحمد علي',
-    notes: 'صرف من الخزينة',
-  },
-];
+const INITIAL_DISBURSEMENTS: ChequeDisbursement[] = [];
 
-const AVAILABLE_CHEQUES: AvailableCheque[] = [
-  {
-    id: 'chq-1',
-    chequeNo: '100124',
-    account: 'حساب بنك الأهلي',
-    bank: 'البنك الأهلي',
-    chequeValue: 15000,
-    supplierName: 'شركة التوريدات العالمية',
-    dueDate: '2026-09-15',
-  },
-  {
-    id: 'chq-2',
-    chequeNo: '100125',
-    account: 'حساب بنك مصر',
-    bank: 'بنك مصر',
-    chequeValue: 23000,
-    supplierName: 'مؤسسة الأمل التجارية',
-    dueDate: '2026-09-18',
-  },
-  {
-    id: 'chq-3',
-    chequeNo: '100126',
-    account: 'حساب بنك القاهرة',
-    bank: 'بنك القاهرة',
-    chequeValue: 8500,
-    supplierName: 'مصنع الشرق للصناعات',
-    dueDate: '2026-09-20',
-  },
-];
+const AVAILABLE_CHEQUES: AvailableCheque[] = [];
 
-const WALLET_OPTIONS = [
-  { id: 'w1', labelAr: 'محفظة فودافون كاش - 01011112222', labelEn: 'Vodafone Cash - 01011112222' },
-  { id: 'w2', labelAr: 'انستا باي - 01122223333', labelEn: 'InstaPay - 01122223333' },
-  { id: 'w3', labelAr: 'محفظة أورنج كاش - 01233334444', labelEn: 'Orange Cash - 01233334444' },
-];
+const WALLET_OPTIONS: { id: string; labelAr: string; labelEn: string }[] = [];
+
+function chequeDtoToRow(c: ChequeDto): ChequeDisbursement {
+  return {
+    id: c.id,
+    chequeNo: c.cheque_number || c.code,
+    account: c.bank_account_name || c.bank_account || '',
+    bank: c.bank_name || '',
+    supplierName: c.party_name || '',
+    branch: '—',
+    disbursementDate: (c.pay_date || c.created_at || '').slice(0, 10),
+    chequeValue: Number(c.pay_amount || c.amount || 0),
+    dueDate: c.due_date || '',
+    user: c.created_by_name || '',
+    notes: c.notes || c.status,
+  };
+}
+
+function chequeDtoToAvailable(c: ChequeDto): AvailableCheque {
+  return {
+    id: c.id,
+    chequeNo: c.cheque_number || c.code,
+    account: c.bank_account_name || '',
+    bank: c.bank_name || '',
+    chequeValue: Number(c.amount || 0),
+    supplierName: c.party_name || '',
+    dueDate: c.due_date || '',
+  };
+}
 
 export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
   const isAr = lang === 'ar';
-  const branchLabel = isAr ? 'المسرح الرومانى' : 'Roman Theatre Branch';
+  const branchLabel = isAr ? '—' : '—';
 
   const [rows, setRows] = useState<ChequeDisbursement[]>(INITIAL_DISBURSEMENTS);
+  const [availableCheques, setAvailableCheques] = useState<AvailableCheque[]>(AVAILABLE_CHEQUES);
+  const [loadError, setLoadError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<ChequeDisbursement | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        if (!localStorage.getItem('access_token')) return;
+        const [paid, pending] = await Promise.all([
+          chequesApi.list({ status: 'paid', direction: 'payable' }),
+          chequesApi.list({ direction: 'payable' }),
+        ]);
+        if (cancelled) return;
+        setRows((Array.isArray(paid) ? paid : []).map(chequeDtoToRow));
+        const open = (Array.isArray(pending) ? pending : []).filter(
+          (c) => c.status === 'pending' || c.status === 'delivered',
+        );
+        setAvailableCheques(open.map(chequeDtoToAvailable));
+      } catch (e: any) {
+        if (!cancelled) setLoadError(e?.message || String(e));
+      }
+    };
+    load();
+    const onReload = () => {
+      load().catch(() => undefined);
+    };
+    window.addEventListener('mahaly-cheques-reload', onReload);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('mahaly-cheques-reload', onReload);
+    };
+  }, []);
   const [search, setSearch] = useState('');
   const [headerFilter, setHeaderFilter] = useState(false);
   const [advChequeNo, setAdvChequeNo] = useState('');
@@ -217,12 +233,21 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
     setDetailsOpen(true);
   };
 
-  const onDelete = (id: string) => {
-    setRows((prev) => prev.filter((r) => r.id !== id));
-    notify(isAr ? 'تم الحذف بنجاح' : 'Deleted successfully');
+  const onDelete = async (id: string) => {
+    setSaving(true);
+    try {
+      await chequesApi.cancel(id);
+      setRows((prev) => prev.filter((r) => r.id !== id));
+      setAvailableCheques((prev) => prev.filter((c) => c.id !== id));
+      notify(isAr ? 'تم إلغاء الشيك' : 'Cheque cancelled');
+    } catch (e: any) {
+      alert(e?.message || String(e));
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const onSave = () => {
+  const onSave = async () => {
     if (!selectedCheque) {
       alert(isAr ? 'يرجى اختيار الشيك.' : 'Please select a cheque.');
       return;
@@ -235,43 +260,43 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
       );
       return;
     }
-    if (editingId) {
-      setRows((prev) =>
-        prev.map((r) =>
-          r.id === editingId
-            ? {
-                ...r,
-                chequeNo: selectedCheque.chequeNo,
-                account: selectedCheque.account,
-                bank: selectedCheque.bank,
-                supplierName: selectedCheque.supplierName,
-                chequeValue: Number(value),
-                disbursementDate,
-                dueDate,
-                notes,
-              }
-            : r,
-        ),
+    setSaving(true);
+    try {
+      if (editingId) {
+        await chequesApi.update(editingId, {
+          notes: notes || undefined,
+          due_date: dueDate || undefined,
+        });
+        notify(isAr ? 'تم تحديث السجل بنجاح' : 'Record updated successfully');
+      } else {
+        // Disburse = pay existing payable cheque (bank withdrawal + JE)
+        const paid = await chequesApi.pay(selectedCheque.id, {
+          pay_source: 'bank',
+          amount: String(Number(value)),
+          pay_date: disbursementDate || new Date().toISOString().slice(0, 10),
+          pay_notes: notes || undefined,
+        });
+        setRows((prev) => [chequeDtoToRow(paid), ...prev.filter((r) => r.id !== paid.id)]);
+        setAvailableCheques((prev) => prev.filter((c) => c.id !== selectedCheque.id));
+        notify(isAr ? 'تم صرف الشيك وحفظه في النظام' : 'Cheque paid and saved');
+      }
+      // refresh lists
+      const [paidList, pending] = await Promise.all([
+        chequesApi.list({ status: 'paid', direction: 'payable' }),
+        chequesApi.list({ direction: 'payable' }),
+      ]);
+      setRows((Array.isArray(paidList) ? paidList : []).map(chequeDtoToRow));
+      setAvailableCheques(
+        (Array.isArray(pending) ? pending : [])
+          .filter((c) => c.status === 'pending' || c.status === 'delivered')
+          .map(chequeDtoToAvailable),
       );
-      notify(isAr ? 'تم تحديث السجل بنجاح' : 'Record updated successfully');
-    } else {
-      const next: ChequeDisbursement = {
-        id: `CD-${Date.now()}`,
-        chequeNo: selectedCheque.chequeNo,
-        account: selectedCheque.account,
-        bank: selectedCheque.bank,
-        supplierName: selectedCheque.supplierName,
-        branch: 'المسرح الرومانى',
-        disbursementDate,
-        chequeValue: Number(value),
-        dueDate,
-        user: isAr ? 'أحمد علي' : 'Ahmed Ali',
-        notes,
-      };
-      setRows((prev) => [next, ...prev]);
-      notify(isAr ? 'تم حفظ السجل بنجاح' : 'Record saved successfully');
+      resetForm();
+    } catch (e: any) {
+      alert(e?.message || String(e));
+    } finally {
+      setSaving(false);
     }
-    resetForm();
   };
 
   const filtered = useMemo(
@@ -309,15 +334,15 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
 
   const filteredCheques = useMemo(() => {
     const q = chequeSearch.toLowerCase().trim();
-    if (!q) return AVAILABLE_CHEQUES;
-    return AVAILABLE_CHEQUES.filter(
+    if (!q) return availableCheques;
+    return availableCheques.filter(
       (c) =>
         c.chequeNo.includes(q) ||
         c.supplierName.toLowerCase().includes(q) ||
         c.bank.toLowerCase().includes(q) ||
         c.account.toLowerCase().includes(q),
     );
-  }, [chequeSearch]);
+  }, [chequeSearch, availableCheques]);
 
   const pickCheque = (c: AvailableCheque) => {
     setSelectedCheque(c);

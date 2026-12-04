@@ -6,7 +6,6 @@ import { Landmark } from 'lucide-react';
 import { AccountCategoriesTab } from './components/AccountCategoriesTab';
 import { BankAccountsCategoryTab } from './components/BankAccountsTab';
 import {
-  VisaMachinesCategoryTab,
   SalesPaymentMethodsTab,
   ExpenseTypesCategoryTab,
   AccountsExpensesTab,
@@ -19,6 +18,9 @@ import {
   ShiftManagementTab,
   AccountReportsTab,
 } from './components/AccountsTabs';
+import { ShiftManagementApiActions } from './components/ShiftManagementApiActions';
+import { ChequeCreateApiPanel } from './components/ChequeCreateApiPanel';
+import { VisaMachinesApiTab } from './components/VisaMachinesApiTab';
 
 export const ACCOUNTS_SUBMENUS = [
   {
@@ -126,7 +128,7 @@ export default function AccountsCanvasApp({
       case 'bank-accounts-category':
         return <BankAccountsCategoryTab lang={lang} />;
       case 'visa-machines-category':
-        return <VisaMachinesCategoryTab lang={lang} />;
+        return <VisaMachinesApiTab lang={lang} />;
       case 'sales-payment-methods':
         return <SalesPaymentMethodsTab lang={lang} />;
       case 'expense-types-category':
@@ -144,9 +146,19 @@ export default function AccountsCanvasApp({
       case 'income-statement':
         return <IncomeStatementTab lang={lang} />;
       case 'cheque-disbursements':
-        return <AccountChequesTab lang={lang} />;
+        return (
+          <div>
+            <ChequeCreateApiPanel lang={lang} />
+            <AccountChequesTab lang={lang} />
+          </div>
+        );
       case 'shift-management':
-        return <ShiftManagementTab lang={lang} />;
+        return (
+          <div>
+            <ShiftManagementApiActions lang={lang} />
+            <ShiftManagementTab lang={lang} />
+          </div>
+        );
       case 'account-reports':
         return <AccountReportsTab lang={lang} />;
       default:

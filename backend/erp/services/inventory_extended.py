@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from django.db import transaction
@@ -42,7 +44,7 @@ def stock_valuation_report(
     merge_by_product: bool = False,
 ):
     qs = (
-        StockBalance.objects.using("tenant")
+        StockBalance.objects.using(erp_alias())
         .filter(quantity__gt=0)
         .select_related(
             "warehouse",
@@ -129,7 +131,7 @@ def stock_valuation_report(
     return {"rows": rows, "totals": totals}
 
 
-_USING = "tenant"
+_USING = erp_alias()
 
 
 def _mgmt_recent_permits(limit: int = 3) -> list[dict]:
@@ -386,7 +388,7 @@ def _order_qty_map(scan_order_id) -> dict:
     from erp.scan_order_models import ScanOrderLine
 
     rows = (
-        ScanOrderLine.objects.using("tenant")
+        ScanOrderLine.objects.using(erp_alias())
         .filter(scan_order_id=scan_order_id)
         .values("variant_id")
         .annotate(total=Sum("quantity"))
@@ -396,7 +398,7 @@ def _order_qty_map(scan_order_id) -> dict:
 
 def _balances_for_count_filters(*, warehouse_id, filters: dict):
     qs = (
-        StockBalance.objects.using("tenant")
+        StockBalance.objects.using(erp_alias())
         .filter(warehouse_id=warehouse_id, quantity__gt=0)
         .select_related("variant__product__supplier")
     )
@@ -424,7 +426,7 @@ def _balances_for_count_filters(*, warehouse_id, filters: dict):
 
 def _balance_qty(warehouse_id, variant_id) -> Decimal:
     bal = (
-        StockBalance.objects.using("tenant")
+        StockBalance.objects.using(erp_alias())
         .filter(warehouse_id=warehouse_id, variant_id=variant_id)
         .first()
     )
@@ -457,9 +459,9 @@ def _build_count_lines(*, count: StockCount, data: dict) -> None:
             if not variant_id:
                 raise ValidationError("بند الجرد يفتقد معرّف الصنف (variant).")
             variant_id = str(variant_id)
-            if not ProductVariant.objects.using("tenant").filter(pk=variant_id).exists():
+            if not ProductVariant.objects.using(erp_alias()).filter(pk=variant_id).exists():
                 raise ValidationError(f"الصنف غير موجود في النظام: {variant_id}")
-            StockCountLine.objects.using("tenant").create(
+            StockCountLine.objects.using(erp_alias()).create(
                 stock_count=count,
                 variant_id=variant_id,
                 system_qty=Decimal(str(row.get("system_qty", 0))),
@@ -473,7 +475,7 @@ def _build_count_lines(*, count: StockCount, data: dict) -> None:
         if not order_map:
             raise ValidationError("أوردر الجرد مطلوب في وضع أصناف الأوردر.")
         for variant_id, qty in order_map.items():
-            StockCountLine.objects.using("tenant").create(
+            StockCountLine.objects.using(erp_alias()).create(
                 stock_count=count,
                 variant_id=variant_id,
                 system_qty=_balance_qty(warehouse_id, variant_id),
@@ -493,7 +495,7 @@ def _build_count_lines(*, count: StockCount, data: dict) -> None:
     for bal in balances:
         vid = str(bal.variant_id)
         counted = order_map.get(vid, Decimal("0"))
-        StockCountLine.objects.using("tenant").create(
+        StockCountLine.objects.using(erp_alias()).create(
             stock_count=count,
             variant_id=bal.variant_id,
             system_qty=bal.quantity,
@@ -501,11 +503,11 @@ def _build_count_lines(*, count: StockCount, data: dict) -> None:
         )
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_stock_count(*, data: dict, user) -> StockCount:
     warehouse_id = data["warehouse"]
     code = catalog_service._next_code("CNT", StockCount)
-    count = StockCount.objects.using("tenant").create(
+    count = StockCount.objects.using(erp_alias()).create(
         code=code,
         branch_id=data.get("branch"),
         warehouse_id=warehouse_id,
@@ -529,27 +531,27 @@ def create_stock_count(*, data: dict, user) -> StockCount:
     return count
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def apply_scan_order_to_count(*, count_id, scan_order_id) -> StockCount:
     from erp.scan_order_models import ScanOrder
 
     count = (
-        StockCount.objects.using("tenant")
+        StockCount.objects.using(erp_alias())
         .select_for_update()
         .prefetch_related("lines")
         .get(pk=count_id, status=StockCount.Status.DRAFT)
     )
-    order = ScanOrder.objects.using("tenant").prefetch_related("lines").get(pk=scan_order_id)
+    order = ScanOrder.objects.using(erp_alias()).prefetch_related("lines").get(pk=scan_order_id)
     if order.order_type != ScanOrder.OrderType.STOCK_COUNT:
         raise ValidationError("نوع الأوردر لا يطابق الجرد.")
     order_map = _order_qty_map(scan_order_id)
     count.scan_order_id = scan_order_id
-    count.save(using="tenant", update_fields=["scan_order_id"])
+    count.save(using=erp_alias(), update_fields=["scan_order_id"])
 
     if count.count_mode == StockCount.CountMode.ORDER:
         count.lines.all().delete()
         for variant_id, qty in order_map.items():
-            StockCountLine.objects.using("tenant").create(
+            StockCountLine.objects.using(erp_alias()).create(
                 stock_count=count,
                 variant_id=variant_id,
                 system_qty=_balance_qty(count.warehouse_id, variant_id),
@@ -560,17 +562,17 @@ def apply_scan_order_to_count(*, count_id, scan_order_id) -> StockCount:
             vid = str(line.variant_id)
             if vid in order_map:
                 line.counted_qty = order_map[vid]
-                line.save(using="tenant", update_fields=["counted_qty"])
+                line.save(using=erp_alias(), update_fields=["counted_qty"])
             else:
                 line.counted_qty = Decimal("0")
-                line.save(using="tenant", update_fields=["counted_qty"])
+                line.save(using=erp_alias(), update_fields=["counted_qty"])
     return count
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def approve_stock_count(count_id, *, user=None) -> StockCount:
     count = (
-        StockCount.objects.using("tenant")
+        StockCount.objects.using(erp_alias())
         .select_for_update()
         .prefetch_related("lines")
         .get(pk=count_id)
@@ -622,16 +624,20 @@ def approve_stock_count(count_id, *, user=None) -> StockCount:
     count.status = StockCount.Status.APPROVED
     count.approved_at = timezone.now()
     count.save(
-        using="tenant",
+        using=erp_alias(),
         update_fields=["status", "approved_at", "addition_voucher_id", "disbursement_voucher_id"],
     )
+    if user:
+        from erp.services import financial_posting as fin_post
+
+        fin_post.post_stock_count_journal(count=count, user=user)
     return count
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def undo_stock_count(count_id) -> StockCount:
     count = (
-        StockCount.objects.using("tenant")
+        StockCount.objects.using(erp_alias())
         .select_for_update()
         .prefetch_related("lines")
         .get(pk=count_id)
@@ -649,7 +655,7 @@ def undo_stock_count(count_id) -> StockCount:
     count.addition_voucher_id = None
     count.disbursement_voucher_id = None
     count.save(
-        using="tenant",
+        using=erp_alias(),
         update_fields=[
             "status",
             "approved_at",
@@ -660,32 +666,32 @@ def undo_stock_count(count_id) -> StockCount:
     return count
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def delete_stock_count(count_id) -> None:
-    count = StockCount.objects.using("tenant").get(pk=count_id)
+    count = StockCount.objects.using(erp_alias()).get(pk=count_id)
     if count.status != StockCount.Status.DRAFT:
         raise ValidationError("لا يمكن حذف جرد معتمد.")
     count.delete()
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def cancel_stock_count(count_id) -> StockCount:
-    count = StockCount.objects.using("tenant").select_for_update().get(pk=count_id)
+    count = StockCount.objects.using(erp_alias()).select_for_update().get(pk=count_id)
     if count.status == StockCount.Status.APPROVED:
         raise ValidationError("لا يمكن إلغاء جرد معتمد.")
     count.status = StockCount.Status.CANCELLED
-    count.save(using="tenant", update_fields=["status"])
+    count.save(using=erp_alias(), update_fields=["status"])
     return count
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_composite(*, data: dict) -> CompositeProduct:
     lines = data.get("lines") or []
     if not lines:
         raise ValidationError("أضف مكوّنًا واحدًا على الأقل للعرض.")
 
     code = (data.get("code") or "").strip() or catalog_service._next_code("BDL", CompositeProduct)
-    composite = CompositeProduct.objects.using("tenant").create(
+    composite = CompositeProduct.objects.using(erp_alias()).create(
         code=code,
         barcode=(data.get("barcode") or "").strip(),
         name_ar=data["name_ar"].strip(),
@@ -699,7 +705,7 @@ def create_composite(*, data: dict) -> CompositeProduct:
         is_active=bool(data.get("is_active", True)),
     )
     for row in lines:
-        CompositeProductLine.objects.using("tenant").create(
+        CompositeProductLine.objects.using(erp_alias()).create(
             composite=composite,
             variant_id=row["variant"],
             quantity=Decimal(str(row.get("quantity", 1))),
@@ -707,9 +713,9 @@ def create_composite(*, data: dict) -> CompositeProduct:
     return composite
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def update_composite(composite_id, *, data: dict) -> CompositeProduct:
-    composite = CompositeProduct.objects.using("tenant").get(pk=composite_id)
+    composite = CompositeProduct.objects.using(erp_alias()).get(pk=composite_id)
     for field in ("barcode", "name_ar", "name_en", "is_active"):
         if field in data:
             setattr(composite, field, data[field])
@@ -719,12 +725,12 @@ def update_composite(composite_id, *, data: dict) -> CompositeProduct:
         composite.offer_price = (
             Decimal(str(data["offer_price"])) if data["offer_price"] not in (None, "") else None
         )
-    composite.save(using="tenant")
+    composite.save(using=erp_alias())
 
     if "lines" in data:
-        CompositeProductLine.objects.using("tenant").filter(composite=composite).delete()
+        CompositeProductLine.objects.using(erp_alias()).filter(composite=composite).delete()
         for row in data["lines"]:
-            CompositeProductLine.objects.using("tenant").create(
+            CompositeProductLine.objects.using(erp_alias()).create(
                 composite=composite,
                 variant_id=row["variant"],
                 quantity=Decimal(str(row.get("quantity", 1))),
@@ -734,7 +740,7 @@ def update_composite(composite_id, *, data: dict) -> CompositeProduct:
 
 def _adjustment_product_queryset(data: dict):
     scope = data.get("scope", PriceAdjustment.Scope.CARD)
-    qs = Product.objects.using("tenant").filter(is_active=True).select_related(
+    qs = Product.objects.using(erp_alias()).filter(is_active=True).select_related(
         "supplier", "season", "brand", "section"
     )
     if scope == PriceAdjustment.Scope.SUPPLIER:
@@ -788,7 +794,7 @@ def _adjustment_price_field(data: dict) -> str:
 
 def _variant_stock_qty(variant_id) -> Decimal:
     total = (
-        StockBalance.objects.using("tenant")
+        StockBalance.objects.using(erp_alias())
         .filter(variant_id=variant_id, quantity__gt=0)
         .aggregate(total=Sum("quantity"))["total"]
     )
@@ -797,7 +803,7 @@ def _variant_stock_qty(variant_id) -> Decimal:
 
 def _product_stock_qty(product: Product) -> Decimal:
     total = (
-        StockBalance.objects.using("tenant")
+        StockBalance.objects.using(erp_alias())
         .filter(variant__product_id=product.id, quantity__gt=0)
         .aggregate(total=Sum("quantity"))["total"]
     )
@@ -887,7 +893,7 @@ def _apply_price_change(current: Decimal, *, mode: str, direction: str, value: D
     return max(new_price, Decimal("0")).quantize(Decimal("0.01"))
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def apply_price_adjustment(*, data: dict, user) -> PriceAdjustment:
     data = _normalize_adjustment_data(data)
     scope = data["scope"]
@@ -929,16 +935,16 @@ def apply_price_adjustment(*, data: dict, user) -> PriceAdjustment:
                 new_price, product.markup_percent
             )
             fields_to_save.extend(["sale_price", "markup_percent"])
-        product.save(using="tenant", update_fields=list(dict.fromkeys(fields_to_save)))
+        product.save(using=erp_alias(), update_fields=list(dict.fromkeys(fields_to_save)))
 
         for variant in product.variants.filter(is_active=True):
             v_current = _variant_unit_price(variant, price_field)
             v_new = _apply_price_change(v_current, mode=mode, direction=direction, value=value)
             setattr(variant, price_field, v_new)
-            variant.save(using="tenant", update_fields=[price_field])
+            variant.save(using=erp_alias(), update_fields=[price_field])
 
     code = catalog_service._next_code("PA", PriceAdjustment)
-    adjustment = PriceAdjustment.objects.using("tenant").create(
+    adjustment = PriceAdjustment.objects.using(erp_alias()).create(
         code=code,
         scope=scope,
         target=target,
@@ -967,7 +973,7 @@ def apply_price_adjustment(*, data: dict, user) -> PriceAdjustment:
             else SupplierAccountEntry.EntryType.CREDIT
         )
         entry_code = catalog_service._next_code("SA", SupplierAccountEntry)
-        SupplierAccountEntry.objects.using("tenant").create(
+        SupplierAccountEntry.objects.using(erp_alias()).create(
             code=entry_code,
             supplier_id=data["supplier"],
             price_adjustment=adjustment,
@@ -988,7 +994,7 @@ def _label_row(variant: ProductVariant, *, warehouse_id=None, default_qty=None) 
         qty = Decimal("1")
         if warehouse_id:
             bal = (
-                StockBalance.objects.using("tenant")
+                StockBalance.objects.using(erp_alias())
                 .filter(warehouse_id=warehouse_id, variant=variant)
                 .first()
             )
@@ -1030,13 +1036,13 @@ def barcode_labels(
 
     if purchase_invoice_id:
         try:
-            invoice = PurchaseInvoice.objects.using("tenant").get(pk=purchase_invoice_id)
+            invoice = PurchaseInvoice.objects.using(erp_alias()).get(pk=purchase_invoice_id)
         except PurchaseInvoice.DoesNotExist:
             raise ValidationError("فاتورة الشراء غير موجودة.")
         if warehouse_id and str(invoice.warehouse_id) != str(warehouse_id):
             warehouse_id = str(invoice.warehouse_id)
         lines = (
-            PurchaseInvoiceLine.objects.using("tenant")
+            PurchaseInvoiceLine.objects.using(erp_alias())
             .filter(invoice=invoice)
             .select_related("variant__product", "variant__size", "variant__color")
         )
@@ -1046,7 +1052,7 @@ def barcode_labels(
 
     if price_adjustment_id:
         try:
-            adj = PriceAdjustment.objects.using("tenant").get(pk=price_adjustment_id)
+            adj = PriceAdjustment.objects.using(erp_alias()).get(pk=price_adjustment_id)
         except PriceAdjustment.DoesNotExist:
             raise ValidationError("إشعار التعديل غير موجود.")
         data = {
@@ -1062,7 +1068,7 @@ def barcode_labels(
         }
         products = _adjustment_product_queryset(data)
         variants = (
-            ProductVariant.objects.using("tenant")
+            ProductVariant.objects.using(erp_alias())
             .filter(product__in=products, is_active=True)
             .select_related("product", "size", "color")
         )
@@ -1077,7 +1083,7 @@ def barcode_labels(
         return labels[:limit]
 
     qs = (
-        ProductVariant.objects.using("tenant")
+        ProductVariant.objects.using(erp_alias())
         .filter(is_active=True, product__is_active=True)
         .select_related("product", "size", "color")
     )

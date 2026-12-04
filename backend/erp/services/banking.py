@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from datetime import timedelta
 from decimal import Decimal
 
@@ -12,7 +14,7 @@ from rest_framework.exceptions import ValidationError
 from erp.banking_models import Bank, BankAccount, BankAccountMovement, Cheque
 from erp.services import catalog as catalog_service
 
-_USING = "tenant"
+_USING = erp_alias()
 _INFLOW = (
     BankAccountMovement.MovementType.DEPOSIT,
     BankAccountMovement.MovementType.TRANSFER_IN,
@@ -539,6 +541,9 @@ def pay_cheque(pk, user, data: dict | None = None) -> Cheque:
             "updated_at",
         ],
     )
+    from erp.services import financial_posting as fin_post
+
+    fin_post.post_cheque_pay_journal(cheque=cheque, user=user)
     return cheque
 
 

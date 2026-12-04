@@ -1,5 +1,20 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
+  persistCanvasProduct,
+  removeCanvasProduct,
+} from "@/lib/canvas/productPersistence";
+import {
+  approveCanvasStockDoc,
+  cancelCanvasStockDoc,
+  loadCanvasCatalogs,
+  loadCanvasStockDocs,
+  persistCanvasCatalogItem,
+  persistCanvasStockDoc,
+  removeCanvasCatalogItem,
+  catalogSaveErrorMessage,
+  type CanvasCatalogKind,
+} from "@/lib/canvas/catalogPersistence";
+import {
   Layers,
   Boxes,
   Tag,
@@ -52,7 +67,7 @@ import { CompositeItemsTab, CompositeItem } from "./CompositeItemsTab";
 import { BundledItemsTab, BundledItem } from "./BundledItemsTab";
 import { BarcodePrintingTab } from "./BarcodePrintingTab";
 import { PriceModificationTab } from "./PriceModificationTab";
-import { InventoryCheckTab } from "./InventoryCheckTab";
+import { InventoryCheckApiTab as InventoryCheckTab } from "./InventoryCheckApiTab";
 import { ProductReportsTab } from "./ProductReportsTab";
 import { ProductOffersTab } from "./ProductOffersTab";
 
@@ -113,100 +128,27 @@ export function ProductsTab({
   const catCircleBtnFill = `${catCircleBtn} bg-orange-50 text-orange-500 hover:bg-orange-100`;
   const catCircleBtnOutline = `${catCircleBtn} bg-white text-orange-500 hover:bg-orange-50`;
 
-  // 1. الأقسام (Product Divisions / Departments)
-  const [divisions, setDivisions] = useState([
-    { id: "DIV1", nameAr: "ملابس حريمي", nameEn: "Women's Apparel" },
-    { id: "DIV2", nameAr: "ملابس رجالي", nameEn: "Men's Apparel" },
-    { id: "DIV3", nameAr: "ملابس أطفال", nameEn: "Kids & Infants" },
-    { id: "DIV4", nameAr: "أحذية وحقائب", nameEn: "Shoes & Bags" },
-  ]);
+  // 1. الأقسام (Product Divisions / Departments) — empty until user creates
+  const [divisions, setDivisions] = useState<any[]>([]);
 
   // 2. المجموعات (Product Groups)
-  const [groups, setGroups] = useState([
-    {
-      id: "GRP1",
-      nameAr: "أصناف لا تكرر",
-      nameEn: "Non-Repeatable Items",
-      color: "bg-rose-500",
-    },
-    {
-      id: "GRP2",
-      nameAr: "أصناف راكدة",
-      nameEn: "Slow-Moving Inventory",
-      color: "bg-amber-500",
-    },
-    {
-      id: "GRP3",
-      nameAr: "أصناف قديمة تصفية",
-      nameEn: "Clearance & Older stock",
-      color: "bg-slate-400",
-    },
-    {
-      id: "GRP4",
-      nameAr: "مجموعة موسم الأعياد",
-      nameEn: "Holiday Festival Group",
-      color: "bg-emerald-500",
-    },
-  ]);
+  const [groups, setGroups] = useState<any[]>([]);
 
   // 3. العلامات التجارية (Brands)
-  const [brands, setBrands] = useState([
-    { id: "BRD1", nameAr: "أديداس", nameEn: "Adidas", country: "Germany" },
-    { id: "BRD2", nameAr: "بوما", nameEn: "Puma", country: "Germany" },
-    { id: "BRD3", nameAr: "نايك", nameEn: "Nike", country: "USA" },
-    { id: "BRD4", nameAr: "زارا", nameEn: "Zara", country: "Spain" },
-  ]);
+  const [brands, setBrands] = useState<any[]>([]);
 
   // 4. البند (Items)
-  const [items, setItems] = useState([
-    { id: "ITM1", nameAr: "بنطلون", nameEn: "Pants", divisionId: "DIV1" },
-    { id: "ITM2", nameAr: "عباية", nameEn: "Abaya", divisionId: "DIV1" },
-    {
-      id: "ITM3",
-      nameAr: "قميص كاجوال",
-      nameEn: "Casual Shirt",
-      divisionId: "DIV2",
-    },
-    {
-      id: "ITM4",
-      nameAr: "تي شيرت قطني",
-      nameEn: "Cotton T-Shirt",
-      divisionId: "DIV3",
-    },
-  ]);
+  const [items, setItems] = useState<any[]>([]);
 
   // 5. المقاسات (Sizes)
-  const [sizes, setSizes] = useState([
-    { id: "SZ1", nameAr: "XL مقاس كبير", nameEn: "Extra Large (XL)" },
-    { id: "SZ2", nameAr: "M مقاس عادي", nameEn: "Medium Size (M)" },
-    { id: "SZ3", nameAr: "مقاس 42 أوروبي", nameEn: "Size 42 EU" },
-    { id: "SZ4", nameAr: "مقاس 44 أوروبي", nameEn: "Size 44 EU" },
-  ]);
+  const [sizes, setSizes] = useState<any[]>([]);
 
   // 6. الألوان (Colors)
-  const [colors, setColors] = useState([
-    { id: "CLR1", nameAr: "أحمر قاني", nameEn: "Crimson Red", hex: "#ef4444" },
-    {
-      id: "CLR2",
-      nameAr: "أخضر زيتوني",
-      nameEn: "Olive Green",
-      hex: "#16a34a",
-    },
-    {
-      id: "CLR3",
-      nameAr: "أسود*أبيض مخطط",
-      nameEn: "Black & White Striped",
-      hex: "#000000",
-    },
-    { id: "CLR4", nameAr: "أزرق كحلي", nameEn: "Navy Blue", hex: "#1e3a8a" },
-  ]);
+  const [colors, setColors] = useState<any[]>([]);
 
   // 7. وحدات الأصناف (Item Units)
-  const [units, setUnits] = useState([
-    { id: "UNT1", nameAr: "قطعه", nameEn: "Piece" },
-    { id: "UNT2", nameAr: "دسته", nameEn: "Dozen" },
-    { id: "UNT3", nameAr: "ثرى", nameEn: "Three-pack" },
-  ]);
+  const [units, setUnits] = useState<any[]>([]);
+  const [catalogSaving, setCatalogSaving] = useState(false);
 
   // Search and filter states
   const [searchDivision, setSearchDivision] = useState("");
@@ -323,120 +265,62 @@ export function ProductsTab({
   // Specific input states
   const [selectedColor, setSelectedColor] = useState("bg-blue-500"); // for groups
   const [brandCountry, setBrandCountry] = useState(""); // for brands
-  const [itemDivisionId, setItemDivisionId] = useState("DIV1"); // for items
+  const [itemDivisionId, setItemDivisionId] = useState(""); // for items — never default to local DIV1
   const [colorHex, setColorHex] = useState("#000000"); // for colors
 
-  // --- Transfer Orders State ---
-  const [transfers, setTransfers] = useState<any[]>(() => {
-    const mockDestructions = Array.from({ length: 10 }, (_, i) => ({
-      id: `DES-200${i + 1}`,
-      type: "item-destruction",
-      fromBranch: i % 2 === 0 ? "فرع الممر" : "فرع المسرح الروماني",
-      toBranch: "اهلاك الاصناف",
-      date: `2026-07-0${(i % 9) + 1}`,
-      username: i % 3 === 0 ? "هاني دياب" : "أحمد علي",
-      status: i % 4 === 0 ? "approved" : i % 4 === 1 ? "pending" : i % 4 === 2 ? "rejected" : "pending",
-      notes: [
-        "تلف ناتج عن سوء التخزين",
-        "انتهاء الصلاحية",
-        "عيب صناعة جسيم",
-        "حريق بسيط في المخزن",
-        "تلف ناتج عن النقل",
-        "تجربة فحص الجودة",
-        "فقدان جزء من الشحنة",
-        "تمزيق في القماش",
-        "بهتان في الألوان",
-        "أخرى - مبرر إداري"
-      ][i],
-      items: [
-        {
-          id: `P200${i}`,
-          code: `ITM-D-${i}`,
-          barcode: `887766${i}`,
-          nameAr: `منتج تالف ${i + 1}`,
-          nameEn: `Damaged Item ${i + 1}`,
-          quantity: (i + 1) * 2,
-          buyPrice: 150 + i * 10,
-          currentStock: 50,
-        }
-      ],
-    }));
-
-    const cached = localStorage.getItem("transfer_orders");
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached);
-        // If no destruction records exist, inject them
-        if (!parsed.some((t: any) => t.type === "item-destruction")) {
-          return [...parsed, ...mockDestructions];
-        }
-        return parsed;
-      } catch (e) {
-        console.error(e);
-      }
-    }
-    return [
-      {
-        id: "TRF-1001",
-        type: "item-transfer",
-        fromBranch: "فرع الممر",
-        toBranch: "فرع المسرح الروماني",
-        date: "2026-06-25",
-        username: "هاني دياب",
-        status: "approved", // approved, pending, rejected
-        notes: "بضائع الموسم الصيفي عاجل",
-        items: [
-          {
-            id: "P1001",
-            code: "BL-992",
-            barcode: "123487",
-            nameAr: "بلوزه حريمي حورس",
-            nameEn: "Horus Women Blouse",
-            quantity: 10,
-            buyPrice: 250,
-            currentStock: 2,
-          },
-          {
-            id: "P1002",
-            code: "PT-881",
-            barcode: "545444",
-            nameAr: "بنطلون رجالي",
-            nameEn: "Men Trousers",
-            quantity: 1,
-            buyPrice: 500,
-            currentStock: 0,
-          },
-        ],
-      },
-      {
-        id: "TRF-1002",
-        fromBranch: "فرع السيدة زينب",
-        toBranch: "فرع شبرا",
-        date: "2026-06-25",
-        username: "أحمد علي",
-        status: "pending",
-        notes: "تصفية الرصيد الراكد",
-        items: [
-          {
-            id: "P1003",
-            code: "SH-302",
-            barcode: "998234",
-            nameAr: "قميص كاجوال",
-            nameEn: "Casual Shirt",
-            quantity: 5,
-            buyPrice: 180,
-            currentStock: 12,
-          },
-        ],
-      },
-      ...mockDestructions
-    ];
-  });
+  // --- Transfer / issue / addition / destruction docs (API-backed; no localStorage as DB) ---
+  const [transfers, setTransfers] = useState<any[]>([]);
 
   useEffect(() => {
-    localStorage.setItem("transfer_orders", JSON.stringify(transfers));
-  }, [transfers]);
-
+    try {
+      localStorage.removeItem("transfer_orders");
+      localStorage.removeItem("transfer_orders_v2_empty");
+    } catch {
+      /* ignore */
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const catalogs = await loadCanvasCatalogs();
+        if (cancelled) return;
+        setDivisions(catalogs.divisions);
+        setGroups(catalogs.groups);
+        setBrands(catalogs.brands);
+        setItems(catalogs.items);
+        setSizes(catalogs.sizes);
+        setColors(catalogs.colors);
+        setUnits(catalogs.units);
+      } catch (err: any) {
+        if (cancelled) return;
+        const detail =
+          err?.body?.detail ||
+          err?.message ||
+          (lang === "ar"
+            ? "تعذر تحميل التصنيفات من الخادم"
+            : "Failed to load catalogs from server");
+        triggerToast(typeof detail === "string" ? detail : JSON.stringify(detail));
+        console.error(err);
+      }
+      try {
+        const docs = await loadCanvasStockDocs();
+        if (!cancelled) setTransfers(docs);
+      } catch (err: any) {
+        if (cancelled) return;
+        const detail =
+          err?.body?.detail ||
+          err?.message ||
+          (lang === "ar"
+            ? "تعذر تحميل أذون المخزون من الخادم"
+            : "Failed to load stock documents from server");
+        triggerToast(typeof detail === "string" ? detail : JSON.stringify(detail));
+        console.error(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Search/Filter query for transfers
   const [transferSearchQuery, setTransferSearchQuery] = useState("");
 
@@ -450,7 +334,7 @@ export function ProductsTab({
   const [tfDate, setTfDate] = useState(
     () => new Date().toISOString().split("T")[0],
   );
-  const [tfUsername, setTfUsername] = useState("هاني دياب");
+  const [tfUsername, setTfUsername] = useState(" دياب");
   const [tfStatus, setTfStatus] = useState("pending");
   const [tfNotes, setTfNotes] = useState("");
   const [tfItems, setTfItems] = useState<any[]>([]);
@@ -854,7 +738,7 @@ export function ProductsTab({
     }
   };
 
-  const handleSaveProductForm = (e: React.FormEvent) => {
+  const handleSaveProductForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formNameAr.trim() && !formNameEn.trim()) {
       triggerToast(
@@ -937,47 +821,44 @@ export function ProductsTab({
       variants: formHasVariants ? formVariants : [],
     };
 
-    const exists = (products || []).some(
-      (p: any) => p.id === productPayload.id,
-    );
-    let updatedList;
-    if (exists) {
-      updatedList = products.map((p: any) =>
-        p.id === productPayload.id
-          ? {
-              ...p,
-              ...productPayload,
-              name:
-                lang === "ar" ? productPayload.nameAr : productPayload.nameEn,
-              category:
-                divisions.find((d) => d.id === productPayload.divisionId)
-                  ?.nameEn || "General",
-            }
-          : p,
+    try {
+      const saved = await persistCanvasProduct(productPayload, isNew);
+      const merged = {
+        ...productPayload,
+        ...saved,
+        name: lang === "ar" ? saved.nameAr || productPayload.nameAr : saved.nameEn || productPayload.nameEn,
+        category:
+          divisions.find((d) => d.id === productPayload.divisionId)?.nameEn ||
+          saved.category ||
+          "General",
+        qty: finalQty,
+        initialQty: finalInitialQty,
+        status: finalStatus,
+      };
+      const exists = (products || []).some((p: any) => p.id === merged.id || (!isNew && p.id === productPayload.id));
+      const updatedList = exists
+        ? products.map((p: any) =>
+            p.id === productPayload.id || p.id === merged.id ? { ...p, ...merged } : p,
+          )
+        : [...products, merged];
+      setProducts(updatedList);
+      setEditingProduct(null);
+      triggerToast(
+        lang === "ar"
+          ? "تم حفظ بيانات الصنف بنجاح!"
+          : "Product details saved successfully!",
       );
-    } else {
-      updatedList = [
-        ...products,
-        {
-          ...productPayload,
-          name: lang === "ar" ? productPayload.nameAr : productPayload.nameEn,
-          category:
-            divisions.find((d) => d.id === productPayload.divisionId)?.nameEn ||
-            "General",
-        },
-      ];
+    } catch (err: any) {
+      const detail =
+        err?.body?.detail ||
+        err?.message ||
+        (lang === "ar" ? "فشل حفظ الصنف على الخادم" : "Failed to save product on server");
+      triggerToast(typeof detail === "string" ? detail : JSON.stringify(detail));
+      console.error(err);
     }
-
-    setProducts(updatedList);
-    setEditingProduct(null);
-    triggerToast(
-      lang === "ar"
-        ? "تم حفظ بيانات الصنف بنجاح!"
-        : "Product details saved successfully!",
-    );
   };
 
-  const handleAddNewPromoOffer = (e: React.FormEvent) => {
+  const handleAddNewPromoOffer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPromoOfferNo.trim() || !newPromoDiscount || newPromoDiscount <= 0) {
       triggerToast(
@@ -1005,43 +886,104 @@ export function ProductsTab({
       ...(viewingProduct.promoDetails || []),
     ];
 
-    // Update product globally
     const updatedProduct = {
       ...viewingProduct,
       promoPrice: promoPrice,
       promoDetails: updatedPromoDetails,
     };
 
-    const updatedList = products.map((p: any) =>
-      p.id === viewingProduct.id
-        ? {
-            ...p,
-            ...updatedProduct,
-            name: lang === "ar" ? updatedProduct.nameAr : updatedProduct.nameEn,
-            category:
-              divisions.find((d) => d.id === updatedProduct.divisionId)
-                ?.nameEn || "General",
-          }
-        : p,
-    );
-
-    setProducts(updatedList);
-    setViewingProduct(updatedProduct); // Update modal view state
-    setNewPromoOfferNo("");
-    setNewPromoDiscount(0);
-    triggerToast(
-      lang === "ar"
-        ? "تم تسجيل عرض الأوكازيون بنجاح للصنف!"
-        : "New promo offer logged successfully for the item!",
-    );
+    try {
+      const saved = await persistCanvasProduct(updatedProduct, false);
+      const merged = { ...updatedProduct, ...saved, promoDetails: updatedPromoDetails, promoPrice };
+      const updatedList = products.map((p: any) =>
+        p.id === viewingProduct.id || p.id === merged.id
+          ? {
+              ...p,
+              ...merged,
+              name: lang === "ar" ? merged.nameAr : merged.nameEn,
+              category:
+                divisions.find((d) => d.id === merged.divisionId)?.nameEn ||
+                "General",
+            }
+          : p,
+      );
+      setProducts(updatedList);
+      setViewingProduct(merged);
+      setNewPromoOfferNo("");
+      setNewPromoDiscount(0);
+      triggerToast(
+        lang === "ar"
+          ? "تم تسجيل عرض الأوكازيون بنجاح للصنف!"
+          : "New promo offer logged successfully for the item!",
+      );
+    } catch (err: any) {
+      const detail =
+        err?.body?.detail ||
+        err?.message ||
+        (lang === "ar" ? "فشل حفظ العرض على الخادم" : "Failed to save promo on server");
+      triggerToast(typeof detail === "string" ? detail : JSON.stringify(detail));
+    }
   };
 
-  const handleDeleteProduct = (productId: string) => {
-    const updatedList = products.filter((p: any) => p.id !== productId);
-    setProducts(updatedList);
-    triggerToast(
-      lang === "ar" ? "تم حذف الصنف بنجاح!" : "Product deleted successfully!",
-    );
+  const handleDeleteProduct = async (productId: string) => {
+    try {
+      await removeCanvasProduct(productId);
+      const updatedList = products.filter((p: any) => p.id !== productId);
+      setProducts(updatedList);
+      triggerToast(
+        lang === "ar" ? "تم حذف الصنف بنجاح!" : "Product deleted successfully!",
+      );
+    } catch (err: any) {
+      const detail =
+        err?.body?.detail ||
+        err?.message ||
+        (lang === "ar" ? "فشل حذف الصنف" : "Failed to delete product");
+      triggerToast(typeof detail === "string" ? detail : JSON.stringify(detail));
+      console.error(err);
+    }
+  };
+
+  const handleCancelStockDoc = async (t: any) => {
+    if (
+      !confirm(
+        lang === "ar"
+          ? "هل أنت متأكد من إلغاء هذا الإذن على الخادم؟"
+          : "Are you sure you want to cancel this voucher on the server?",
+      )
+    ) {
+      return;
+    }
+    try {
+      await cancelCanvasStockDoc(t);
+      setTransfers((prev) => prev.filter((tr) => tr.id !== t.id));
+      setViewingTransfer((cur: any) => (cur?.id === t.id ? null : cur));
+      triggerToast(
+        lang === "ar" ? "تم إلغاء الإذن على الخادم" : "Voucher cancelled on server",
+      );
+    } catch (err: any) {
+      const detail =
+        err?.body?.detail ||
+        err?.message ||
+        (lang === "ar" ? "فشل إلغاء الإذن على الخادم" : "Failed to cancel voucher on server");
+      triggerToast(typeof detail === "string" ? detail : JSON.stringify(detail));
+    }
+  };
+
+  const handleApproveStockDoc = async (t: any) => {
+    try {
+      const saved = await approveCanvasStockDoc(t);
+      setTransfers((prev) => prev.map((tr) => (tr.id === saved.id ? saved : tr)));
+      setViewingTransfer(null);
+      triggerToast(
+        lang === "ar" ? "تم اعتماد الإذن على الخادم" : "Voucher approved on server",
+      );
+    } catch (err: any) {
+      const detail =
+        err?.body?.detail ||
+        err?.message ||
+        (lang === "ar" ? "فشل اعتماد الإذن على الخادم" : "Failed to approve voucher on server");
+      triggerToast(typeof detail === "string" ? detail : JSON.stringify(detail));
+    }
   };
 
   // Handlers for opening Add Modals
@@ -1055,7 +997,7 @@ export function ProductsTab({
     } else if (type === "brand") {
       setBrandCountry("");
     } else if (type === "item") {
-      setItemDivisionId(divisions[0]?.id || "DIV1");
+      setItemDivisionId(divisions[0]?.id || "");
     } else if (type === "color") {
       setColorHex("#3b82f6");
     }
@@ -1082,240 +1024,107 @@ export function ProductsTab({
     setActiveModal(type);
   };
 
-  // Generic Save Handler
-  const handleSaveItem = (e: React.FormEvent) => {
+  // Generic Save Handler — API-backed for catalog masters
+  const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!modalNameAr.trim()) return;
+    if (!activeModal || catalogSaving) return;
 
-    const formattedEn = modalNameEn.trim() || modalNameAr.trim();
-
-    if (activeModal === "division") {
-      if (editingId) {
-        setDivisions(
-          divisions.map((d) =>
-            d.id === editingId
-              ? { ...d, nameAr: modalNameAr, nameEn: formattedEn }
-              : d,
-          ),
-        );
-        triggerToast(
-          lang === "ar"
-            ? "تم تعديل القسم بنجاح"
-            : "Division updated successfully",
-        );
-      } else {
-        const newId = `DIV${divisions.length + 1}`;
-        setDivisions([
-          { id: newId, nameAr: modalNameAr, nameEn: formattedEn },
-          ...divisions,
-        ]);
-        triggerToast(
-          lang === "ar"
-            ? "تم إضافة القسم الجديد بنجاح"
-            : "New division added successfully",
-        );
-      }
-    } else if (activeModal === "group") {
-      if (editingId) {
-        setGroups(
-          groups.map((g) =>
-            g.id === editingId
-              ? {
-                  ...g,
-                  nameAr: modalNameAr,
-                  nameEn: formattedEn,
-                  color: selectedColor,
-                }
-              : g,
-          ),
-        );
-        triggerToast(
-          lang === "ar"
-            ? "تم تعديل المجموعة بنجاح"
-            : "Group updated successfully",
-        );
-      } else {
-        const newId = `GRP${groups.length + 1}`;
-        setGroups([
-          {
-            id: newId,
-            nameAr: modalNameAr,
-            nameEn: formattedEn,
-            color: selectedColor,
-          },
-          ...groups,
-        ]);
-        triggerToast(
-          lang === "ar"
-            ? "تم إضافة المجموعة الجديدة بنجاح"
-            : "New group added successfully",
-        );
-      }
-    } else if (activeModal === "brand") {
-      if (editingId) {
-        setBrands(
-          brands.map((b) =>
-            b.id === editingId
-              ? {
-                  ...b,
-                  nameAr: modalNameAr,
-                  nameEn: formattedEn,
-                  country: brandCountry,
-                }
-              : b,
-          ),
-        );
-        triggerToast(
-          lang === "ar"
-            ? "تم تعديل العلامة التجارية بنجاح"
-            : "Brand updated successfully",
-        );
-      } else {
-        const newId = `BRD${brands.length + 1}`;
-        setBrands([
-          {
-            id: newId,
-            nameAr: modalNameAr,
-            nameEn: formattedEn,
-            country: brandCountry,
-          },
-          ...brands,
-        ]);
-        triggerToast(
-          lang === "ar"
-            ? "تم إضافة العلامة التجارية بنجاح"
-            : "New brand added successfully",
-        );
-      }
-    } else if (activeModal === "item") {
-      if (editingId) {
-        setItems(
-          items.map((i) =>
-            i.id === editingId
-              ? {
-                  ...i,
-                  nameAr: modalNameAr,
-                  nameEn: formattedEn,
-                  divisionId: itemDivisionId,
-                }
-              : i,
-          ),
-        );
-        triggerToast(
-          lang === "ar" ? "تم تعديل البند بنجاح" : "Item updated successfully",
-        );
-      } else {
-        const newId = `ITM${items.length + 1}`;
-        setItems([
-          {
-            id: newId,
-            nameAr: modalNameAr,
-            nameEn: formattedEn,
-            divisionId: itemDivisionId,
-          },
-          ...items,
-        ]);
-        triggerToast(
-          lang === "ar"
-            ? "تم إضافة البند الجديد بنجاح"
-            : "New item added successfully",
-        );
-      }
-    } else if (activeModal === "size") {
-      if (editingId) {
-        setSizes(
-          sizes.map((s) =>
-            s.id === editingId
-              ? { ...s, nameAr: modalNameAr, nameEn: formattedEn }
-              : s,
-          ),
-        );
-        triggerToast(
-          lang === "ar" ? "تم تعديل المقاس بنجاح" : "Size updated successfully",
-        );
-      } else {
-        const newId = `SZ${sizes.length + 1}`;
-        setSizes([
-          { id: newId, nameAr: modalNameAr, nameEn: formattedEn },
-          ...sizes,
-        ]);
-        triggerToast(
-          lang === "ar"
-            ? "تم إضافة المقاس الجديد بنجاح"
-            : "New size added successfully",
-        );
-      }
-    } else if (activeModal === "color") {
-      if (editingId) {
-        setColors(
-          colors.map((c) =>
-            c.id === editingId
-              ? {
-                  ...c,
-                  nameAr: modalNameAr,
-                  nameEn: formattedEn,
-                  hex: colorHex,
-                }
-              : c,
-          ),
-        );
-        triggerToast(
-          lang === "ar" ? "تم تعديل اللون بنجاح" : "Color updated successfully",
-        );
-      } else {
-        const newId = `CLR${colors.length + 1}`;
-        setColors([
-          {
-            id: newId,
-            nameAr: modalNameAr,
-            nameEn: formattedEn,
-            hex: colorHex,
-          },
-          ...colors,
-        ]);
-        triggerToast(
-          lang === "ar"
-            ? "تم إضافة اللون بنجاح"
-            : "New color added successfully",
-        );
-      }
-    } else if (activeModal === "unit") {
-      if (editingId) {
-        setUnits(
-          units.map((u) =>
-            u.id === editingId
-              ? { ...u, nameAr: modalNameAr, nameEn: formattedEn }
-              : u,
-          ),
-        );
-        triggerToast(
-          lang === "ar"
-            ? "تم تعديل وحدة الصنف بنجاح"
-            : "Item unit updated successfully",
-        );
-      } else {
-        const maxNum = units.reduce((max, u) => {
-          const n = parseInt(String(u.id).replace(/\D/g, ""), 10);
-          return Number.isFinite(n) && n > max ? n : max;
-        }, 0);
-        const newId = `UNT${maxNum + 1}`;
-        setUnits([
-          { id: newId, nameAr: modalNameAr, nameEn: formattedEn },
-          ...units,
-        ]);
-        triggerToast(
-          lang === "ar"
-            ? "تم إضافة وحدة الصنف بنجاح"
-            : "New item unit added successfully",
-        );
-      }
+    const nameAr = modalNameAr.replace(/\\/g, "").trim();
+    const formattedEn = modalNameEn.replace(/\\/g, "").trim() || nameAr;
+    if (!nameAr) {
+      triggerToast(lang === "ar" ? "الاسم بالعربية مطلوب" : "Arabic name is required");
+      return;
     }
 
-    setActiveModal(null);
+    const kind = activeModal as CanvasCatalogKind;
+    const isNew = !editingId;
+    const draft = {
+      id: editingId || "",
+      nameAr,
+      nameEn: formattedEn,
+      ...(kind === "group" ? { color: selectedColor } : {}),
+      ...(kind === "brand" ? { country: brandCountry } : {}),
+      ...(kind === "item" ? { divisionId: itemDivisionId } : {}),
+      ...(kind === "color" ? { hex: colorHex } : {}),
+    };
+
+    const successMsg = (() => {
+      if (lang === "ar") {
+        if (kind === "division") return isNew ? "تم إضافة القسم الجديد بنجاح" : "تم تعديل القسم بنجاح";
+        if (kind === "group") return isNew ? "تم إضافة المجموعة الجديدة بنجاح" : "تم تعديل المجموعة بنجاح";
+        if (kind === "brand") return isNew ? "تم إضافة العلامة التجارية بنجاح" : "تم تعديل العلامة التجارية بنجاح";
+        if (kind === "item") return isNew ? "تم إضافة البند الجديد بنجاح" : "تم تعديل البند بنجاح";
+        if (kind === "size") return isNew ? "تم إضافة المقاس الجديد بنجاح" : "تم تعديل المقاس بنجاح";
+        if (kind === "unit") return isNew ? "تم إضافة وحدة الصنف بنجاح" : "تم تعديل وحدة الصنف بنجاح";
+        return isNew ? "تم إضافة اللون بنجاح" : "تم تعديل اللون بنجاح";
+      }
+      if (kind === "division") return isNew ? "New division added successfully" : "Division updated successfully";
+      if (kind === "group") return isNew ? "New group added successfully" : "Group updated successfully";
+      if (kind === "brand") return isNew ? "New brand added successfully" : "Brand updated successfully";
+      if (kind === "item") return isNew ? "New item added successfully" : "Item updated successfully";
+      if (kind === "size") return isNew ? "New size added successfully" : "Size updated successfully";
+      if (kind === "unit") return isNew ? "New item unit added successfully" : "Item unit updated successfully";
+      return isNew ? "New color added successfully" : "Color updated successfully";
+    })();
+
+    setCatalogSaving(true);
+    try {
+      const saved = await persistCanvasCatalogItem(kind, draft, isNew);
+      if (kind === "division") {
+        setDivisions(
+          isNew
+            ? [saved, ...divisions]
+            : divisions.map((d) => (d.id === editingId ? saved : d)),
+        );
+      } else if (kind === "group") {
+        setGroups(
+          isNew
+            ? [saved, ...groups]
+            : groups.map((g) => (g.id === editingId ? saved : g)),
+        );
+      } else if (kind === "brand") {
+        setBrands(
+          isNew
+            ? [saved, ...brands]
+            : brands.map((b) => (b.id === editingId ? saved : b)),
+        );
+      } else if (kind === "item") {
+        setItems(
+          isNew
+            ? [saved, ...items]
+            : items.map((i) => (i.id === editingId ? saved : i)),
+        );
+      } else if (kind === "size") {
+        setSizes(
+          isNew
+            ? [saved, ...sizes]
+            : sizes.map((s) => (s.id === editingId ? saved : s)),
+        );
+      } else if (kind === "color") {
+        setColors(
+          isNew
+            ? [saved, ...colors]
+            : colors.map((c) => (c.id === editingId ? saved : c)),
+        );
+      } else if (kind === "unit") {
+        setUnits(
+          isNew
+            ? [saved, ...units]
+            : units.map((u) => (u.id === editingId ? saved : u)),
+        );
+      }
+      setActiveModal(null);
+      triggerToast(successMsg);
+    } catch (err: unknown) {
+      triggerToast(catalogSaveErrorMessage(err, lang));
+      console.error(err);
+    } finally {
+      setCatalogSaving(false);
+    }
   };
 
-  // Delete Handlers
-  const handleDelete = (type: string, id: string) => {
+  // Delete Handlers — API-backed for catalog masters
+  const handleDelete = async (type: string, id: string) => {
     if (
       !confirm(
         lang === "ar"
@@ -1325,45 +1134,52 @@ export function ProductsTab({
     )
       return;
 
-    if (type === "division") {
-      setDivisions(divisions.filter((d) => d.id !== id));
-      triggerToast(
-        lang === "ar" ? "تم حذف القسم بنجاح" : "Division removed successfully",
-      );
-    } else if (type === "group") {
-      setGroups(groups.filter((g) => g.id !== id));
-      triggerToast(
-        lang === "ar" ? "تم حذف المجموعة بنجاح" : "Group removed successfully",
-      );
-    } else if (type === "brand") {
-      setBrands(brands.filter((b) => b.id !== id));
-      triggerToast(
-        lang === "ar"
-          ? "تم حذف العلامة التجارية بنجاح"
-          : "Brand removed successfully",
-      );
-    } else if (type === "item") {
-      setItems(items.filter((i) => i.id !== id));
-      triggerToast(
-        lang === "ar" ? "تم حذف البند بنجاح" : "Item removed successfully",
-      );
-    } else if (type === "size") {
-      setSizes(sizes.filter((s) => s.id !== id));
-      triggerToast(
-        lang === "ar" ? "تم حذف المقاس بنجاح" : "Size removed successfully",
-      );
-    } else if (type === "color") {
-      setColors(colors.filter((c) => c.id !== id));
-      triggerToast(
-        lang === "ar" ? "تم حذف اللون بنجاح" : "Color removed successfully",
-      );
-    } else if (type === "unit") {
-      setUnits(units.filter((u) => u.id !== id));
-      triggerToast(
-        lang === "ar"
-          ? "تم حذف وحدة الصنف بنجاح"
-          : "Item unit removed successfully",
-      );
+    const kind = type as CanvasCatalogKind;
+    try {
+      await removeCanvasCatalogItem(kind, id);
+      if (type === "division") {
+        setDivisions(divisions.filter((d) => d.id !== id));
+        triggerToast(
+          lang === "ar" ? "تم حذف القسم بنجاح" : "Division removed successfully",
+        );
+      } else if (type === "group") {
+        setGroups(groups.filter((g) => g.id !== id));
+        triggerToast(
+          lang === "ar" ? "تم حذف المجموعة بنجاح" : "Group removed successfully",
+        );
+      } else if (type === "brand") {
+        setBrands(brands.filter((b) => b.id !== id));
+        triggerToast(
+          lang === "ar"
+            ? "تم حذف العلامة التجارية بنجاح"
+            : "Brand removed successfully",
+        );
+      } else if (type === "item") {
+        setItems(items.filter((i) => i.id !== id));
+        triggerToast(
+          lang === "ar" ? "تم حذف البند بنجاح" : "Item removed successfully",
+        );
+      } else if (type === "size") {
+        setSizes(sizes.filter((s) => s.id !== id));
+        triggerToast(
+          lang === "ar" ? "تم حذف المقاس بنجاح" : "Size removed successfully",
+        );
+      } else if (type === "color") {
+        setColors(colors.filter((c) => c.id !== id));
+        triggerToast(
+          lang === "ar" ? "تم حذف اللون بنجاح" : "Color removed successfully",
+        );
+      } else if (type === "unit") {
+        setUnits(units.filter((u) => u.id !== id));
+        triggerToast(
+          lang === "ar"
+            ? "تم حذف وحدة الصنف بنجاح"
+            : "Item unit removed successfully",
+        );
+      }
+    } catch (err: unknown) {
+      triggerToast(catalogSaveErrorMessage(err, lang));
+      console.error(err);
     }
   };
 
@@ -1869,8 +1685,8 @@ export function ProductsTab({
       doc.close();
     };
 
-    // Save transfer order core function
-    const saveTransferOrderAndGetObj = () => {
+    // Save transfer order core function — API create (no localStorage fake-save)
+    const saveTransferOrderAndGetObj = async (): Promise<any | null> => {
       if (tfItems.length === 0) {
         triggerToast(
           lang === "ar"
@@ -1909,54 +1725,31 @@ export function ProductsTab({
         return null;
       }
 
-      let savedOrder: any = null;
-
       if (transferFormEditingId) {
-        // Edit mode
-        const updated = transfers.map((t) => {
-          if (t.id === transferFormEditingId) {
-            savedOrder = {
-              ...t,
-              type: activeSubTab,
-              fromBranch: tfFromBranch,
-              toBranch: tfToBranch,
-              date: tfDate,
-              username: tfUsername,
-              status: tfStatus,
-              notes: tfNotes,
-              items: tfItems,
-            };
-            return savedOrder;
-          }
-          return t;
-        });
-        setTransfers(updated);
         triggerToast(
           lang === "ar"
-            ? isAdditionMode
-              ? "تم حفظ تعديلات إذن الإضافة بنجاح!"
-              : isIssueMode
-                ? "تم حفظ تعديلات إذن الصرف بنجاح!"
-              : isDestructionMode
-                ? "تم حفظ تعديلات إذن الاهلاك بنجاح!"
-                : "تم حفظ تعديلات إذن التحويل بنجاح!"
-            : "Transfer order changes saved successfully!",
+            ? "تعديل الأذون المحفوظة على الخادم غير مدعوم من هذه الشاشة — أنشئ إذناً جديداً"
+            : "Editing server vouchers is not supported here — create a new document instead",
         );
-      } else {
-        // Create mode
-        const newId = `TRF-${Math.floor(1001 + Math.random() * 8999)}`;
-        savedOrder = {
-          id: newId,
-          type: activeSubTab,
-          fromBranch: tfFromBranch,
-          toBranch: tfToBranch,
-          date: tfDate,
-          username: tfUsername,
-          status: tfStatus,
-          notes: tfNotes,
-          items: tfItems,
-        };
+        return null;
+      }
+
+      const draft = {
+        id: "",
+        type: activeSubTab,
+        fromBranch: tfFromBranch,
+        toBranch: tfToBranch,
+        date: tfDate,
+        username: tfUsername,
+        status: tfStatus,
+        notes: tfNotes,
+        items: tfItems,
+      };
+
+      try {
+        const savedOrder = await persistCanvasStockDoc(draft, products || []);
         setTransfers([savedOrder, ...transfers]);
+        setTransferFormOpen(false);
         triggerToast(
           lang === "ar"
             ? isAdditionMode
@@ -1968,22 +1761,28 @@ export function ProductsTab({
                 : "تم تسجيل إذن التحويل الجديد بنجاح!"
             : "New transfer order created successfully!",
         );
+        return savedOrder;
+      } catch (err: any) {
+        const detail =
+          err?.body?.detail ||
+          err?.message ||
+          (lang === "ar" ? "فشل حفظ الإذن على الخادم" : "Failed to save voucher on server");
+        triggerToast(typeof detail === "string" ? detail : JSON.stringify(detail));
+        console.error(err);
+        return null;
       }
-
-      setTransferFormOpen(false);
-      return savedOrder;
     };
 
     // Save transfer order handler
-    const handleSaveTransferOrder = (e: React.FormEvent) => {
+    const handleSaveTransferOrder = async (e: React.FormEvent) => {
       e.preventDefault();
-      saveTransferOrderAndGetObj();
+      await saveTransferOrderAndGetObj();
     };
 
     // Save & Print handler
-    const handleSaveAndPrintTransferOrder = (e: React.MouseEvent) => {
+    const handleSaveAndPrintTransferOrder = async (e: React.MouseEvent) => {
       e.preventDefault();
-      const order = saveTransferOrderAndGetObj();
+      const order = await saveTransferOrderAndGetObj();
       if (order) {
         printTransferOrder(order, tfPrintType);
       }
@@ -1998,7 +1797,7 @@ export function ProductsTab({
       >
         {/* Toast Notification */}
         {toastMessage && (
-          <div className="fixed bottom-5 left-5 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-xl z-50 animate-bounce flex items-center gap-2 text-xs font-bold font-sans">
+          <div className="fixed bottom-5 left-5 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-xl z-[200] animate-bounce flex items-center gap-2 text-xs font-bold font-sans">
             <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
             <span>{toastMessage}</span>
           </div>
@@ -2062,7 +1861,7 @@ export function ProductsTab({
                     setTfFromBranch("فرع الممر");
                     setTfToBranch(isDestructionMode ? "اهلاك الاصناف" : "فرع المسرح الروماني");
                     setTfDate(new Date().toISOString().split("T")[0]);
-                    setTfUsername("هاني دياب");
+                    setTfUsername(" دياب");
                     setTfStatus("pending");
                     setTfNotes("");
                     setTfItems([]);
@@ -2790,36 +2589,7 @@ export function ProductsTab({
                                     <button
                                       type="button"
                                       onClick={() => {
-                                        if (
-                                          confirm(
-                                            lang === "ar"
-                                              ? isAdditionMode
-                                                ? "هل أنت متأكد من حذف إذن الإضافة هذا؟"
-                                                : isIssueMode
-                                                  ? "هل أنت متأكد من حذف إذن الصرف هذا؟"
-                                                : isDestructionMode
-                                                  ? "هل أنت متأكد من حذف إذن الاهلاك هذا؟"
-                                                  : "هل أنت متأكد من حذف هذا الإذن بالكامل؟"
-                                              : "Are you sure you want to delete this order?",
-                                          )
-                                        ) {
-                                          setTransfers(
-                                            transfers.filter(
-                                              (tr) => tr.id !== t.id,
-                                            ),
-                                          );
-                                          triggerToast(
-                                            lang === "ar"
-                                              ? isAdditionMode
-                                                ? "تم حذف إذن الإضافة بنجاح"
-                                                : isIssueMode
-                                                  ? "تم حذف إذن الصرف بنجاح"
-                                                : isDestructionMode
-                                                  ? "تم حذف إذن الاهلاك بنجاح"
-                                                  : "تم حذف إذن التحويل بنجاح"
-                                              : "Transfer order deleted successfully",
-                                          );
-                                        }
+                                        void handleCancelStockDoc(t);
                                       }}
                                       className="p-1.5 hover:bg-slate-50 text-red-655 rounded-lg transition cursor-pointer"
                                       title={
@@ -2985,30 +2755,7 @@ export function ProductsTab({
                                 </button>
                                 <button
                                   onClick={() => {
-                                    if (
-                                      confirm(
-                                        lang === "ar"
-                                          ? "هل أنت متأكد من حذف هذا الإذن؟"
-                                          : "Are you sure?",
-                                      )
-                                    ) {
-                                      setTransfers(
-                                        transfers.filter(
-                                          (tr) => tr.id !== t.id,
-                                        ),
-                                      );
-                                      triggerToast(
-                                        lang === "ar"
-                                          ? isAdditionMode
-                                            ? "تم حذف إذن الإضافة بنجاح"
-                                            : isIssueMode
-                                              ? "تم حذف إذن الصرف بنجاح"
-                                            : isDestructionMode
-                                              ? "تم حذف إذن الاهلاك بنجاح"
-                                              : "تم حذف إذن التحويل بنجاح"
-                                          : "Transfer order deleted",
-                                      );
-                                    }
+                                    void handleCancelStockDoc(t);
                                   }}
                                   className="p-1.5 bg-rose-50 text-rose-600 rounded-lg transition hover:bg-rose-100 cursor-pointer"
                                 >
@@ -3167,28 +2914,7 @@ export function ProductsTab({
                               </button>
                               <button
                                 onClick={() => {
-                                  if (
-                                    confirm(
-                                      lang === "ar"
-                                        ? "هل أنت متأكد من حذف هذا الإذن؟"
-                                        : "Are you sure?",
-                                    )
-                                  ) {
-                                    setTransfers(
-                                      transfers.filter((tr) => tr.id !== t.id),
-                                    );
-                                    triggerToast(
-                                      lang === "ar"
-                                        ? isAdditionMode
-                                          ? "تم حذف إذن الإضافة بنجاح"
-                                          : isIssueMode
-                                            ? "تم حذف إذن الصرف بنجاح"
-                                          : isDestructionMode
-                                            ? "تم حذف إذن الاهلاك بنجاح"
-                                            : "تم حذف إذن التحويل بنجاح"
-                                        : "Transfer order deleted",
-                                    );
-                                  }
+                                  void handleCancelStockDoc(t);
                                 }}
                                 className="p-1.5 bg-rose-50 text-rose-600 rounded-lg transition hover:bg-rose-100 cursor-pointer"
                               >
@@ -5777,25 +5503,7 @@ export function ProductsTab({
                       <button
                         type="button"
                         onClick={() => {
-                          setTransfers(
-                            transfers.map((tr) =>
-                              tr.id === viewingTransfer.id
-                                ? { ...tr, status: "approved" }
-                                : tr,
-                            ),
-                          );
-                          setViewingTransfer(null);
-                          triggerToast(
-                            lang === "ar"
-                              ? isAdditionMode
-                                ? "تم الموافقة على إذن الإضافة بنجاح!"
-                                : isIssueMode
-                                  ? "تم الموافقة على إذن الصرف بنجاح!"
-                                : isDestructionMode
-                                  ? "تم الموافقة على إذن الاهلاك بنجاح!"
-                                  : "تم الموافقة على إذن التحويل بنجاح!"
-                              : "Transfer order approved!",
-                          );
+                          void handleApproveStockDoc(viewingTransfer);
                         }}
                         className="w-[140px] py-2 bg-emerald-500 hover:bg-emerald-600 text-white font-black rounded-lg text-xs transition cursor-pointer shadow-sm flex items-center justify-center"
                       >
@@ -5804,25 +5512,7 @@ export function ProductsTab({
                       <button
                         type="button"
                         onClick={() => {
-                          setTransfers(
-                            transfers.map((tr) =>
-                              tr.id === viewingTransfer.id
-                                ? { ...tr, status: "rejected" }
-                                : tr,
-                            ),
-                          );
-                          setViewingTransfer(null);
-                          triggerToast(
-                            lang === "ar"
-                              ? isAdditionMode
-                                ? "تم رفض إذن الإضافة!"
-                                : isIssueMode
-                                  ? "تم رفض إذن الصرف!"
-                                : isDestructionMode
-                                  ? "تم رفض إذن الاهلاك!"
-                                  : "تم رفض إذن التحويل!"
-                              : "Transfer order rejected!",
-                          );
+                          void handleCancelStockDoc(viewingTransfer);
                         }}
                         className="w-[120px] py-2 bg-red-500 hover:bg-red-600 text-white font-black rounded-lg text-xs transition cursor-pointer shadow-sm flex items-center justify-center"
                       >
@@ -6478,7 +6168,7 @@ export function ProductsTab({
     <div className="space-y-6">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-5 left-5 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-xl z-50 animate-bounce flex items-center gap-2 text-xs font-bold font-sans">
+        <div className="fixed bottom-5 left-5 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-xl z-[200] animate-bounce flex items-center gap-2 text-xs font-bold font-sans">
           <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
           <span>{toastMessage}</span>
         </div>
@@ -7404,7 +7094,7 @@ export function ProductsTab({
 
       {/* POPUP OVERLAY MODAL - Styled identically to Employees Org Hierarchy Modals */}
       {activeModal && (
-        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-fade-in">
+        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center z-[110] p-4 animate-fade-in">
           <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden transform transition-all duration-200">
             {/* Modal Header */}
             <div
@@ -7644,9 +7334,16 @@ export function ProductsTab({
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-lg text-xs transition active:scale-95 cursor-pointer shadow-xs"
+                  disabled={catalogSaving}
+                  className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-lg text-xs transition active:scale-95 cursor-pointer shadow-xs disabled:opacity-60 disabled:cursor-wait"
                 >
-                  {lang === "ar" ? "حفظ البيانات" : "Save Details"}
+                  {catalogSaving
+                    ? lang === "ar"
+                      ? "جاري الحفظ..."
+                      : "Saving..."
+                    : lang === "ar"
+                      ? "حفظ البيانات"
+                      : "Save Details"}
                 </button>
               </div>
             </form>

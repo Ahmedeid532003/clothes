@@ -52,7 +52,7 @@ import { CompositeItemsTab, CompositeItem } from "./CompositeItemsTab";
 import { BundledItemsTab, BundledItem } from "./BundledItemsTab";
 import { BarcodePrintingTab } from "./BarcodePrintingTab";
 import { PriceModificationTab } from "./PriceModificationTab";
-import { InventoryCheckTab } from "./InventoryCheckTab";
+import { InventoryCheckApiTab as InventoryCheckTab } from "../../../../music1-standalone/components/InventoryCheckApiTab";
 import { ProductReportsTab } from "./ProductReportsTab";
 import { ProductOffersTab } from "./ProductOffersTab";
 
@@ -113,100 +113,26 @@ export function ProductsTab({
   const catCircleBtnFill = `${catCircleBtn} bg-orange-50 text-orange-500 hover:bg-orange-100`;
   const catCircleBtnOutline = `${catCircleBtn} bg-white text-orange-500 hover:bg-orange-50`;
 
-  // 1. الأقسام (Product Divisions / Departments)
-  const [divisions, setDivisions] = useState([
-    { id: "DIV1", nameAr: "ملابس حريمي", nameEn: "Women's Apparel" },
-    { id: "DIV2", nameAr: "ملابس رجالي", nameEn: "Men's Apparel" },
-    { id: "DIV3", nameAr: "ملابس أطفال", nameEn: "Kids & Infants" },
-    { id: "DIV4", nameAr: "أحذية وحقائب", nameEn: "Shoes & Bags" },
-  ]);
+  // 1. الأقسام (Product Divisions / Departments) — empty until user creates
+  const [divisions, setDivisions] = useState<any[]>([]);
 
   // 2. المجموعات (Product Groups)
-  const [groups, setGroups] = useState([
-    {
-      id: "GRP1",
-      nameAr: "أصناف لا تكرر",
-      nameEn: "Non-Repeatable Items",
-      color: "bg-rose-500",
-    },
-    {
-      id: "GRP2",
-      nameAr: "أصناف راكدة",
-      nameEn: "Slow-Moving Inventory",
-      color: "bg-amber-500",
-    },
-    {
-      id: "GRP3",
-      nameAr: "أصناف قديمة تصفية",
-      nameEn: "Clearance & Older stock",
-      color: "bg-slate-400",
-    },
-    {
-      id: "GRP4",
-      nameAr: "مجموعة موسم الأعياد",
-      nameEn: "Holiday Festival Group",
-      color: "bg-emerald-500",
-    },
-  ]);
+  const [groups, setGroups] = useState<any[]>([]);
 
   // 3. العلامات التجارية (Brands)
-  const [brands, setBrands] = useState([
-    { id: "BRD1", nameAr: "أديداس", nameEn: "Adidas", country: "Germany" },
-    { id: "BRD2", nameAr: "بوما", nameEn: "Puma", country: "Germany" },
-    { id: "BRD3", nameAr: "نايك", nameEn: "Nike", country: "USA" },
-    { id: "BRD4", nameAr: "زارا", nameEn: "Zara", country: "Spain" },
-  ]);
+  const [brands, setBrands] = useState<any[]>([]);
 
   // 4. البند (Items)
-  const [items, setItems] = useState([
-    { id: "ITM1", nameAr: "بنطلون", nameEn: "Pants", divisionId: "DIV1" },
-    { id: "ITM2", nameAr: "عباية", nameEn: "Abaya", divisionId: "DIV1" },
-    {
-      id: "ITM3",
-      nameAr: "قميص كاجوال",
-      nameEn: "Casual Shirt",
-      divisionId: "DIV2",
-    },
-    {
-      id: "ITM4",
-      nameAr: "تي شيرت قطني",
-      nameEn: "Cotton T-Shirt",
-      divisionId: "DIV3",
-    },
-  ]);
+  const [items, setItems] = useState<any[]>([]);
 
   // 5. المقاسات (Sizes)
-  const [sizes, setSizes] = useState([
-    { id: "SZ1", nameAr: "XL مقاس كبير", nameEn: "Extra Large (XL)" },
-    { id: "SZ2", nameAr: "M مقاس عادي", nameEn: "Medium Size (M)" },
-    { id: "SZ3", nameAr: "مقاس 42 أوروبي", nameEn: "Size 42 EU" },
-    { id: "SZ4", nameAr: "مقاس 44 أوروبي", nameEn: "Size 44 EU" },
-  ]);
+  const [sizes, setSizes] = useState<any[]>([]);
 
   // 6. الألوان (Colors)
-  const [colors, setColors] = useState([
-    { id: "CLR1", nameAr: "أحمر قاني", nameEn: "Crimson Red", hex: "#ef4444" },
-    {
-      id: "CLR2",
-      nameAr: "أخضر زيتوني",
-      nameEn: "Olive Green",
-      hex: "#16a34a",
-    },
-    {
-      id: "CLR3",
-      nameAr: "أسود*أبيض مخطط",
-      nameEn: "Black & White Striped",
-      hex: "#000000",
-    },
-    { id: "CLR4", nameAr: "أزرق كحلي", nameEn: "Navy Blue", hex: "#1e3a8a" },
-  ]);
+  const [colors, setColors] = useState<any[]>([]);
 
   // 7. وحدات الأصناف (Item Units)
-  const [units, setUnits] = useState([
-    { id: "UNT1", nameAr: "قطعه", nameEn: "Piece" },
-    { id: "UNT2", nameAr: "دسته", nameEn: "Dozen" },
-    { id: "UNT3", nameAr: "ثرى", nameEn: "Three-pack" },
-  ]);
+  const [units, setUnits] = useState<any[]>([]);
 
   // Search and filter states
   const [searchDivision, setSearchDivision] = useState("");
@@ -326,117 +252,25 @@ export function ProductsTab({
   const [itemDivisionId, setItemDivisionId] = useState("DIV1"); // for items
   const [colorHex, setColorHex] = useState("#000000"); // for colors
 
-  // --- Transfer Orders State ---
+  // --- Transfer / issue / addition / destruction docs (start empty; wipe stale localStorage) ---
+  const TRANSFER_ORDERS_STORAGE_KEY = "transfer_orders_v2_empty";
   const [transfers, setTransfers] = useState<any[]>(() => {
-    const mockDestructions = Array.from({ length: 10 }, (_, i) => ({
-      id: `DES-200${i + 1}`,
-      type: "item-destruction",
-      fromBranch: i % 2 === 0 ? "فرع الممر" : "فرع المسرح الروماني",
-      toBranch: "اهلاك الاصناف",
-      date: `2026-07-0${(i % 9) + 1}`,
-      username: i % 3 === 0 ? "هاني دياب" : "أحمد علي",
-      status: i % 4 === 0 ? "approved" : i % 4 === 1 ? "pending" : i % 4 === 2 ? "rejected" : "pending",
-      notes: [
-        "تلف ناتج عن سوء التخزين",
-        "انتهاء الصلاحية",
-        "عيب صناعة جسيم",
-        "حريق بسيط في المخزن",
-        "تلف ناتج عن النقل",
-        "تجربة فحص الجودة",
-        "فقدان جزء من الشحنة",
-        "تمزيق في القماش",
-        "بهتان في الألوان",
-        "أخرى - مبرر إداري"
-      ][i],
-      items: [
-        {
-          id: `P200${i}`,
-          code: `ITM-D-${i}`,
-          barcode: `887766${i}`,
-          nameAr: `منتج تالف ${i + 1}`,
-          nameEn: `Damaged Item ${i + 1}`,
-          quantity: (i + 1) * 2,
-          buyPrice: 150 + i * 10,
-          currentStock: 50,
-        }
-      ],
-    }));
-
-    const cached = localStorage.getItem("transfer_orders");
-    if (cached) {
-      try {
+    try {
+      localStorage.removeItem("transfer_orders");
+      const cached = localStorage.getItem(TRANSFER_ORDERS_STORAGE_KEY);
+      if (cached) {
         const parsed = JSON.parse(cached);
-        // If no destruction records exist, inject them
-        if (!parsed.some((t: any) => t.type === "item-destruction")) {
-          return [...parsed, ...mockDestructions];
-        }
-        return parsed;
-      } catch (e) {
-        console.error(e);
+        if (Array.isArray(parsed)) return parsed;
       }
+    } catch (e) {
+      console.error(e);
     }
-    return [
-      {
-        id: "TRF-1001",
-        type: "item-transfer",
-        fromBranch: "فرع الممر",
-        toBranch: "فرع المسرح الروماني",
-        date: "2026-06-25",
-        username: "هاني دياب",
-        status: "approved", // approved, pending, rejected
-        notes: "بضائع الموسم الصيفي عاجل",
-        items: [
-          {
-            id: "P1001",
-            code: "BL-992",
-            barcode: "123487",
-            nameAr: "بلوزه حريمي حورس",
-            nameEn: "Horus Women Blouse",
-            quantity: 10,
-            buyPrice: 250,
-            currentStock: 2,
-          },
-          {
-            id: "P1002",
-            code: "PT-881",
-            barcode: "545444",
-            nameAr: "بنطلون رجالي",
-            nameEn: "Men Trousers",
-            quantity: 1,
-            buyPrice: 500,
-            currentStock: 0,
-          },
-        ],
-      },
-      {
-        id: "TRF-1002",
-        fromBranch: "فرع السيدة زينب",
-        toBranch: "فرع شبرا",
-        date: "2026-06-25",
-        username: "أحمد علي",
-        status: "pending",
-        notes: "تصفية الرصيد الراكد",
-        items: [
-          {
-            id: "P1003",
-            code: "SH-302",
-            barcode: "998234",
-            nameAr: "قميص كاجوال",
-            nameEn: "Casual Shirt",
-            quantity: 5,
-            buyPrice: 180,
-            currentStock: 12,
-          },
-        ],
-      },
-      ...mockDestructions
-    ];
+    return [];
   });
 
   useEffect(() => {
-    localStorage.setItem("transfer_orders", JSON.stringify(transfers));
+    localStorage.setItem(TRANSFER_ORDERS_STORAGE_KEY, JSON.stringify(transfers));
   }, [transfers]);
-
   // Search/Filter query for transfers
   const [transferSearchQuery, setTransferSearchQuery] = useState("");
 
@@ -450,7 +284,7 @@ export function ProductsTab({
   const [tfDate, setTfDate] = useState(
     () => new Date().toISOString().split("T")[0],
   );
-  const [tfUsername, setTfUsername] = useState("هاني دياب");
+  const [tfUsername, setTfUsername] = useState(" دياب");
   const [tfStatus, setTfStatus] = useState("pending");
   const [tfNotes, setTfNotes] = useState("");
   const [tfItems, setTfItems] = useState<any[]>([]);
@@ -2055,7 +1889,7 @@ export function ProductsTab({
                   setTfFromBranch("فرع الممر");
                   setTfToBranch(isDestructionMode ? "اهلاك الاصناف" : "فرع المسرح الروماني");
                   setTfDate(new Date().toISOString().split("T")[0]);
-                  setTfUsername("هاني دياب");
+                  setTfUsername(" دياب");
                   setTfStatus("pending");
                   setTfNotes("");
                   setTfItems([]);
