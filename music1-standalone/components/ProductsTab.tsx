@@ -66,10 +66,10 @@ import { ProductTablePagination } from "./ProductTablePagination";
 import { CompositeItemsTab, CompositeItem } from "./CompositeItemsTab";
 import { BundledItemsTab, BundledItem } from "./BundledItemsTab";
 import { BarcodePrintingTab } from "./BarcodePrintingTab";
-import { PriceModificationTab } from "./PriceModificationTab";
+import { PriceModificationApiTab as PriceModificationTab } from "./PriceModificationApiTab";
 import { InventoryCheckApiTab as InventoryCheckTab } from "./InventoryCheckApiTab";
 import { ProductReportsTab } from "./ProductReportsTab";
-import { ProductOffersTab } from "./ProductOffersTab";
+import { ProductOffersApiTab as ProductOffersTab } from "./ProductOffersApiTab";
 
 interface ProductsTabProps {
   lang: "ar" | "en";

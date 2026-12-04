@@ -5,7 +5,7 @@ import { Product, RecentActivity } from '../mockData';
 import { PurchaseInvoicesTab, PurchaseInvoice } from './PurchaseInvoicesTab';
 import { PurchaseReturnsTab, PurchaseReturn } from './PurchaseReturnsTab';
 import { PurchaseOrdersTab, PurchaseOrder } from './PurchaseOrdersTab';
-import { PurchaseAlertsTab } from './PurchaseAlertsTab';
+import { PurchaseAlertsApiTab as PurchaseAlertsTab } from './PurchaseAlertsApiTab';
 import { ShippingCompaniesTab, ShippingCompany } from './ShippingCompaniesTab';
 import { PurchaseReportsTab } from './PurchaseReportsTab';
 
@@ -15,6 +15,8 @@ interface PurchasesTabProps {
   setActiveSubTab?: (tab: string) => void;
   products: Product[];
   setProducts: React.Dispatch<React.SetStateAction<Product[]>>;
+  /** Live Turso suppliers for invoice picker (بيانات الموردين). */
+  suppliers?: Array<Record<string, any>>;
   treasury: number;
   setTreasury: React.Dispatch<React.SetStateAction<number>>;
   bankBalance: number;

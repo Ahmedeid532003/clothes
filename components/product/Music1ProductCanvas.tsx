@@ -13,7 +13,7 @@ type Props = {
 };
 
 /** Bump on deploy so iframe bypasses stale cached HTML/JS. */
-const PRODUCT_CANVAS_CACHE_BUST = 'product-stock-count-api-20261204a';
+const PRODUCT_CANVAS_CACHE_BUST = 'product-price-offers-r4b-20261204a';
 
 /**
  * Product canvas host — stable src (no key={src} remount) + JWT sync.

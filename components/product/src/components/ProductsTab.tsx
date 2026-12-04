@@ -51,10 +51,10 @@ import { ProductTablePagination } from "./ProductTablePagination";
 import { CompositeItemsTab, CompositeItem } from "./CompositeItemsTab";
 import { BundledItemsTab, BundledItem } from "./BundledItemsTab";
 import { BarcodePrintingTab } from "./BarcodePrintingTab";
-import { PriceModificationTab } from "./PriceModificationTab";
+import { PriceModificationApiTab as PriceModificationTab } from "../../../../music1-standalone/components/PriceModificationApiTab";
 import { InventoryCheckApiTab as InventoryCheckTab } from "../../../../music1-standalone/components/InventoryCheckApiTab";
 import { ProductReportsTab } from "./ProductReportsTab";
-import { ProductOffersTab } from "./ProductOffersTab";
+import { ProductOffersApiTab as ProductOffersTab } from "../../../../music1-standalone/components/ProductOffersApiTab";
 
 interface ProductsTabProps {
   lang: "ar" | "en";

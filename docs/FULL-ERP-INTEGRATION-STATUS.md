@@ -48,8 +48,11 @@
 | **Installments** | ✅ | ✅ | ✅ contracts+collect | Cash receipt + customer balance |
 | Visa / card machines | ✅ | ✅ | ✅ API tab | Banking card accounts |
 | Payment systems (plans) | ✅ | ✅ | ✅ | Feeds installment contracts |
+| **Price adjustments (Studio)** | ✅ | ✅ | ✅ API tab | Sale price apply |
+| **Store offers (Studio)** | ✅ | ✅ | ✅ API tab | Offer notice apply |
+| **Reorder alerts (Studio)** | ✅ | ✅ | ✅ API tab | → create PO |
+| **Customer consignment count** | ✅ | ✅ | ✅ API tab | Count sheet + settle |
 | Account categories / e-wallets studio chrome | partial | ✅ APIs exist | ⏳ hydrate backlog | — |
-| Store offers / price adjust studio | partial | ✅ | ⏳ | — |
 
 ---
 
@@ -117,10 +120,10 @@ manage.py test erp.tests.test_round4_modules
 ## 6) Remaining backlog
 
 1. Account categories / e-wallets Studio tabs → banks/wallets APIs (APIs exist)  
-2. Store offers / price adjust Studio persist  
-3. COGS JE on sale (optional; inventory already adjusted)  
-4. Dual-tenant isolation re-test on shared Turso  
-5. Corporate customer payments / inventory Studio tabs full API swap  
+2. Corporate customer payments / reports Studio tabs full API swap  
+3. vouchers-v13 cheque duplicate canvas hydrate  
+4. COGS JE on sale (optional; inventory already adjusted)  
+5. Dual-tenant isolation re-test on shared Turso  
 
 ---
 
