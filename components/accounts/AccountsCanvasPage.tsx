@@ -7,7 +7,7 @@ type Props = {
   onNavigate: (tab: string) => void;
 };
 
-const ACCOUNTS_CANVAS_CACHE_BUST = 'accounts-r5-categories-wallets-20261204a';
+const ACCOUNTS_CANVAS_CACHE_BUST = 'accounts-r5b-reports-20261204a';
 
 export function AccountsCanvasPage({ activeTab, onNavigate }: Props) {
   return (

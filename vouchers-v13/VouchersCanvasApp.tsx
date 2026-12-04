@@ -5,7 +5,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Wallet } from 'lucide-react';
 import { DisbursalsTab } from './components/DisbursalsTab';
 import { SupplierPaymentsTab } from './components/SupplierPaymentsTab';
-import { ChequeDisbursementsTab } from './components/ChequeDisbursementsTab';
+import { ChequeCreateApiPanel } from '../accounts-v13/components/ChequeCreateApiPanel';
+import { AccountChequesTab as ChequeDisbursementsTab } from '../accounts-v13/components/ChequeDisbursementsTab';
 import { ExpensesTab } from './components/ExpensesTab';
 import { OwnerWithdrawalsTab } from './components/OwnerWithdrawalsTab';
 import { OwnerDepositsTab } from './components/OwnerDepositsTab';
@@ -94,7 +95,12 @@ export default function VouchersCanvasApp({
       case 'supplier-payments':
         return <SupplierPaymentsTab lang={lang} />;
       case 'cheque-disbursements':
-        return <ChequeDisbursementsTab lang={lang} />;
+        return (
+          <div>
+            <ChequeCreateApiPanel lang={lang} />
+            <ChequeDisbursementsTab lang={lang} />
+          </div>
+        );
       case 'expenses':
         return <ExpensesTab lang={lang} />;
       case 'owner-withdrawals':

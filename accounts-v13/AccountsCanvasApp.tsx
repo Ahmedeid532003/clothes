@@ -16,11 +16,11 @@ import {
   IncomeStatementTab,
   AccountChequesTab,
   ShiftManagementTab,
-  AccountReportsTab,
 } from './components/AccountsTabs';
 import { ShiftManagementApiActions } from './components/ShiftManagementApiActions';
 import { ChequeCreateApiPanel } from './components/ChequeCreateApiPanel';
 import { VisaMachinesApiTab } from './components/VisaMachinesApiTab';
+import { AccountReportsApiTab } from './components/AccountReportsApiTab';
 
 export const ACCOUNTS_SUBMENUS = [
   {
@@ -160,7 +160,7 @@ export default function AccountsCanvasApp({
           </div>
         );
       case 'account-reports':
-        return <AccountReportsTab lang={lang} />;
+        return <AccountReportsApiTab lang={lang} />;
       default:
         return (
           <div className="bg-white border border-slate-100 rounded-3xl p-12 shadow-xs flex flex-col items-center justify-center text-center min-h-[400px]">

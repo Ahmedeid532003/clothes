@@ -30,7 +30,7 @@
 | Canvas `*CanvasApp` hosts | **8** (+ product Music1 canvas outside that glob) |
 | Submenu ids across those hosts | **62** (accounts 14, customers 10, purchases 6, reports 7, sales 10, suppliers 6, vouchers 9; employees uses different nav) |
 | **Completed with real API+DB** (priority R3–R5 scope) | Financial GL, stock count, cheques, shifts, installments, visa, payment systems, price adjust, store offers, reorder, consignment count/ledger, account categories, e-wallets |
-| **Still incomplete / partial** | Corporate payments & customer reports Studio; vouchers-v13 cheque duplicate; some AccountReports shift-report chrome |
+| **Still incomplete / partial** | Reports-module Studio tiles (sales/purchase/seller…); suppliers discount notes / some supplier Studio reports; sales-order-fast / sales-pos Studio chrome; employees payroll Studio chrome (Kipu native HR pages exist) |
 | New migrations | **0** |
 | Backend tests R4+R5 | **8 OK** |
 | Prod Turso verify | Health `database: connected` (read-only check; no destructive writes) |
@@ -112,11 +112,13 @@ Accounting: posted JEs must balance (R5 assert). No direct edit/delete of posted
 
 ## 6) Remaining gaps (honest)
 
-1. Corporate **CustomerPaymentsTab** / **CustomerReportsTab** Studio still not fully swapped to receivables APIs (Kipu native installment/collection pages are wired).  
-2. **vouchers-v13** cheque tab duplicate — accounts canvas is the live path.  
-3. Some AccountReports Studio sub-panels remain chrome-only; GL/TB/IS tabs + reports hub are live.  
+1. Reports-v13 secondary tiles (sales/purchase/customer/account/seller/movement) still Studio chrome — hub is live.  
+2. Suppliers Studio discount notes / payments / reports tabs partially mock (payments also live under vouchers).  
+3. sales-order-fast / sales-pos Studio chrome; POS lives in Kipu native module.  
 4. Dual-tenant isolation re-test on shared Turso still recommended as ops drill.  
-5. Optional COGS JE on sale.
+5. Optional COGS JE on sale.  
+
+**Round 5b follow-up (post inventory):** customers payments+reports, accounts reports (TB/IS), vouchers cheque → shared accounts cheques API.
 
 ---
 

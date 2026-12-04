@@ -17,9 +17,9 @@ import { CustomerDataTab } from './components/CustomerDataTab';
 import { CustomerDataCorporateTab } from './components/CustomerDataCorporateTab';
 import { CustomerInstallmentsApiTab as CustomerInstallmentsTab } from './components/CustomerInstallmentsApiTab';
 import { CustomerPaymentSystemsApiTab as CustomerPaymentSystemsTab } from './components/CustomerPaymentSystemsApiTab';
-import { CustomerPaymentsTab } from './components/CustomerPaymentsTab';
+import { CustomerPaymentsApiTab as CustomerPaymentsTab } from './components/CustomerPaymentsApiTab';
 import { CustomerInventoryApiTab as CustomerInventoryTab } from './components/CustomerInventoryApiTab';
-import { CustomerReportsTab } from './components/CustomerReportsTab';
+import { CustomerReportsApiTab as CustomerReportsTab } from './components/CustomerReportsApiTab';
 
 export const CUSTOMERS_SUBMENUS = [
   {
