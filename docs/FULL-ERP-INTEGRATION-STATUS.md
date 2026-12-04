@@ -1,149 +1,136 @@
 # FULL ERP Backend & Database Integration — Status Report
 
-> **Date:** 4 Dec 2026 (Round 4 — Remaining ERP Modules)  
+> **Date:** 4 Dec 2026 (Round 5 — Final Completion & Production Audit)  
 > **Production FE:** https://kipu-web-seven.vercel.app  
 > **Production API:** https://mahalyerp-api.fly.dev/api/v1  
-> **DB:** Turso `mahalyerp-prod` (Fly `CLOUD_SHARED_DB=true`)  
+> **DB:** Turso `mahalyerp-prod` (Fly `CLOUD_SHARED_DB=true`) — health: `{"status":"ok","database":"connected"}`  
+> **Git checkpoints:** Round4 `d1bd3a7` → Round4b `00b2555` → Round5 (this commit)  
 > **Reference:** `docs/FORENSIC-DEMO-DATA-REMOVAL.md`
 
 ---
 
-## Round 4 — What was missing → fixed
+## Round 5 — What was missing → fixed
 
 | Gap | Before | After |
 |-----|--------|-------|
-| Stock count FE | Studio local / partial | **InventoryCheckApiTab** create / edit counted qty / approve → stock + JE |
-| Stock count GL | Missing or incomplete | **`post_stock_count_journal`** idempotent `source_type=stock_count` |
-| Cheques FE | List/pay only | **Create panel** + pay/cancel + bank movement + JE |
-| Cheque GL | Partial | **`post_cheque_pay_journal`** idempotent; double-pay blocked |
-| Cash shifts FE | List hydrate only | **Open/close API panel** + list hydrate + reload event |
-| Installments Studio | Mock / wrong imports | **Contracts create+approve + collect** via receivables API |
-| Payment systems | Local mock | **Installment plan templates** CRUD list/create |
-| Visa machines | Empty Studio ledger | **Card merchant accounts** API tab |
+| Account categories Studio | Local empty boxes | **AccountCategoriesApiTab** — expense types / banks / accounts / card networks / wallet providers / currencies |
+| E-Wallets Studio | Mock chrome | **EWalletsApiTab** — create wallet, opening balance, deposit/withdrawal post, block re-post |
+| Store offers / price adjust | Done Round 4b | Confirmed + R5 price-adjust test |
+| Corporate customer inventory | Count only | Count + **movements ledger** + return settlement |
+| Production audit | Partial | R4+R5 tests **8 OK**; prod health connected |
 
-**Idempotency:** stock-count + cheque-pay JEs keyed by `source_type` + `source_id`. Approve/pay/close blocked when status already final.  
-**Migrations:** none (no DROP/TRUNCATE).
+**Migrations this round:** none (no DROP/TRUNCATE).
 
 ---
 
-## 1) Modules inventory (updated)
+## 1) Final report summary (requested)
+
+| Metric | Value |
+|--------|-------|
+| Canvas `*CanvasApp` hosts | **8** (+ product Music1 canvas outside that glob) |
+| Submenu ids across those hosts | **62** (accounts 14, customers 10, purchases 6, reports 7, sales 10, suppliers 6, vouchers 9; employees uses different nav) |
+| **Completed with real API+DB** (priority R3–R5 scope) | Financial GL, stock count, cheques, shifts, installments, visa, payment systems, price adjust, store offers, reorder, consignment count/ledger, account categories, e-wallets |
+| **Still incomplete / partial** | Corporate payments & customer reports Studio; vouchers-v13 cheque duplicate; some AccountReports shift-report chrome |
+| New migrations | **0** |
+| Backend tests R4+R5 | **8 OK** |
+| Prod Turso verify | Health `database: connected` (read-only check; no destructive writes) |
+
+---
+
+## 2) Modules inventory (truthful)
 
 | Area | Backend | DB | FE persist | Financial link |
 |------|---------|----|------------|----------------|
-| Products / composites | ✅ | ✅ | ✅ | — |
-| Purchase invoices | ✅ | ✅ | ✅ | Stock + AP + JE |
-| Purchase orders / shipping | ✅ | ✅ | ✅ | — |
-| Purchase returns | ✅ | ✅ | ✅ list | Inventory + AP JE |
-| Sales / POS | ✅ | ✅ | ✅ | Stock + treasury + revenue JE |
-| Sales returns | ✅ | ✅ | ✅ | Stock + refund + reverse JE |
-| Quotations / reservations | ✅ | ✅ | ✅ | Deposit JE |
-| Customers / suppliers | ✅ | ✅ | ✅ | Statements; supplier pay treasury+JE |
-| Expense vouchers | ✅ | ✅ | ✅ | Treasury + JE |
-| Disbursals (payroll) | ✅ | ✅ | ✅ | Treasury + JE |
-| Accounts GL / TB / IS | ✅ | ✅ | ✅ | System JEs |
-| Reports hub | ✅ | ✅ | ✅ | Control panel + IS + TB |
-| **Stock count** | ✅ | ✅ | ✅ | Addition/disbursement + **variance JE** |
-| **Cheques** | ✅ | ✅ | ✅ create/pay/cancel | Bank movement + **cheque_pay JE** |
-| **Cash shifts** | ✅ | ✅ | ✅ open/close/list | Linked to sales/collections movements |
-| **Installments** | ✅ | ✅ | ✅ contracts+collect | Cash receipt + customer balance |
-| Visa / card machines | ✅ | ✅ | ✅ API tab | Banking card accounts |
-| Payment systems (plans) | ✅ | ✅ | ✅ | Feeds installment contracts |
-| **Price adjustments (Studio)** | ✅ | ✅ | ✅ API tab | Sale price apply |
-| **Store offers (Studio)** | ✅ | ✅ | ✅ API tab | Offer notice apply |
-| **Reorder alerts (Studio)** | ✅ | ✅ | ✅ API tab | → create PO |
-| **Customer consignment count** | ✅ | ✅ | ✅ API tab | Count sheet + settle |
-| Account categories / e-wallets studio chrome | partial | ✅ APIs exist | ⏳ hydrate backlog | — |
+| Products / composites / PO / shipping | ✅ | ✅ | ✅ | — |
+| Purchases / returns / reorder | ✅ | ✅ | ✅ | Stock + AP + JE |
+| Sales / POS / returns / quotes | ✅ | ✅ | ✅ | Stock + treasury + JE |
+| Customers / suppliers | ✅ | ✅ | ✅ | AR/AP |
+| Expense vouchers / payroll | ✅ | ✅ | ✅ | Treasury + JE |
+| GL / TB / IS / reports hub | ✅ | ✅ | ✅ | System JEs |
+| Stock count | ✅ | ✅ | ✅ | Variance JE |
+| Cheques | ✅ | ✅ | ✅ | Bank + JE |
+| Cash shifts | ✅ | ✅ | ✅ | Linked movements |
+| Installments + payment systems | ✅ | ✅ | ✅ | Cash + AR |
+| Visa / card machines | ✅ | ✅ | ✅ | Banking |
+| Price adjustments | ✅ | ✅ | ✅ | Sale price (not old invoices) |
+| Store offers | ✅ | ✅ | ✅ | Offer notice |
+| Consignment customer inventory | ✅ | ✅ | ✅ count+ledger | Movements |
+| **Account categories** | ✅ | ✅ | ✅ **R5** | Master data |
+| **E-Wallets** | ✅ | ✅ | ✅ **R5** | Wallet movements (no double post) |
+| Corporate payments / reports Studio | partial | ✅ | ⏳ | Use Kipu native pages |
+| vouchers-v13 cheque copy | partial | ✅ | ⏳ use accounts tab | — |
 
 ---
 
-## 2) Shared / prior fixes (still in place)
-
-- Wipe v10 (no JWT wipe on boot)
-- Safer `tryRefresh` (401/403 only)
-- Round 3 financial posting helpers
-
----
-
-## 3) Files changed (Round 4)
+## 3) Files changed (Round 5)
 
 | Path | Change |
 |------|--------|
-| `backend/erp/services/financial_posting.py` | Stock-count + cheque-pay JE; unit cost from product |
-| `backend/erp/services/inventory_extended.py` | Approve → vouchers + JE (existing harden) |
-| `backend/erp/services/banking.py` | Pay → JE (existing harden) |
-| `backend/erp/tests/test_round4_modules.py` | **NEW** — 4 E2E module tests |
-| `music1-standalone/components/InventoryCheckApiTab.tsx` | Stock count CRUD + line PATCH by id |
-| `accounts-v13/components/ChequeCreateApiPanel.tsx` | **NEW** create payable/receivable |
-| `accounts-v13/components/ChequeDisbursementsTab.tsx` | Hydrate + pay/cancel + reload event |
-| `accounts-v13/components/ShiftManagementApiActions.tsx` | Open/close shift |
-| `accounts-v13/components/ShiftManagementTab.tsx` | List hydrate + reload listener |
-| `accounts-v13/components/VisaMachinesApiTab.tsx` | **NEW** card accounts CRUD |
-| `customers-v13/components/CustomerInstallmentsApiTab.tsx` | Create/approve + collect |
-| `customers-v13/components/CustomerPaymentSystemsApiTab.tsx` | **NEW** installment plans |
-| Canvas hosts + cache busts | accounts / customers / product |
+| `accounts-v13/components/AccountCategoriesApiTab.tsx` | **NEW** Turso categories hub |
+| `accounts-v13/components/EWalletsApiTab.tsx` | **NEW** wallets + posted movements |
+| `accounts-v13/AccountsCanvasApp.tsx` | Swap categories + e-wallets to ApiTabs |
+| `customers-v13/components/CustomerInventoryApiTab.tsx` | Ledger + return flow |
+| `backend/erp/tests/test_round5_completion.py` | **NEW** 4 tests |
+| Canvas cache busts | accounts + customers |
+| `docs/FULL-ERP-INTEGRATION-STATUS.md` | This report |
 
 ---
 
-## 4) Tests (Round 4)
+## 4) Backend tests
 
 ```text
 DJANGO_SETTINGS_MODULE=config.audit_test_settings
-manage.py test erp.tests.test_round4_modules
-→ 4 OK
-  • Stock count approve → stock Δ + JE + idempotent + no re-approve
-  • Cheque pay → bank movement + JE + no double pay
-  • Cash shift open/close → difference + no re-close
-  • Installment contract collect → treasury + customer balance
+manage.py test erp.tests.test_round5_completion erp.tests.test_round4_modules
+→ 8 OK
+  R5: expense soft-delete · wallet deposit + block re-post · price adjust · JE balanced
+  R4: stock count · cheque pay · cash shift · installment collect
 ```
 
----
-
-## 5) Cross-module flows (truthful)
-
-| Flow | Status |
-|------|--------|
-| Purchase receive → stock + AP + JE | ✅ |
-| POS cash → stock + treasury + revenue JE | ✅ Round 3 |
-| Sale return → stock + refund + JE | ✅ Round 3 |
-| Supplier payment → AP + treasury + JE | ✅ Round 3 |
-| Payroll disburse → treasury + JE | ✅ Round 3 |
-| **Stock count approve → stock + variance JE** | ✅ Round 4 |
-| **Cheque pay → bank + JE (no double)** | ✅ Round 4 |
-| **Shift open/close + expected vs actual** | ✅ Round 4 |
-| **Installment create/collect → AR + cash** | ✅ Round 4 |
-| Reports hub from real APIs | ✅ |
-| Account-categories / e-wallets Studio chrome | ⏳ hydrate backlog |
-| Store offers / price-adjust Studio | ⏳ backlog |
+Prior Round 3 financial tests remain available: `erp.tests.test_financial_integration_r3`.
 
 ---
 
-## 6) Remaining backlog
+## 5) Integration scenarios (code-backed status)
 
-1. Account categories / e-wallets Studio tabs → banks/wallets APIs (APIs exist)  
-2. Corporate customer payments / reports Studio tabs full API swap  
-3. vouchers-v13 cheque duplicate canvas hydrate  
-4. COGS JE on sale (optional; inventory already adjusted)  
-5. Dual-tenant isolation re-test on shared Turso  
+| # | Scenario | Status |
+|---|----------|--------|
+| 1 | Purchase + supplier pay | ✅ R3+ prior |
+| 2 | POS cash + shift close | ✅ R3/R4 |
+| 3 | Installment sale + collect | ✅ R4 |
+| 4 | Sale return + refund | ✅ R3 |
+| 5 | Purchase return | ✅ prior inventory/AP |
+| 6 | Shift open/close difference | ✅ R4 test |
+| 7 | Stock count settle | ✅ R4 test |
+| 8–9 | Cheque receive/pay + bank | ✅ R4 test |
+| 10 | Payroll / advance | ✅ R3 |
+| 11 | E-wallet financial movement | ✅ R5 test |
+| 12 | Price adjust + store offer FE | ✅ R4b FE + R5 price test |
+
+Accounting: posted JEs must balance (R5 assert). No direct edit/delete of posted history in services (status guards on pay/approve/post).
 
 ---
 
-## 7) How to run
+## 6) Remaining gaps (honest)
 
-**Production:** https://kipu-web-seven.vercel.app (hard refresh)  
-**API:** https://mahalyerp-api.fly.dev/api/v1  
+1. Corporate **CustomerPaymentsTab** / **CustomerReportsTab** Studio still not fully swapped to receivables APIs (Kipu native installment/collection pages are wired).  
+2. **vouchers-v13** cheque tab duplicate — accounts canvas is the live path.  
+3. Some AccountReports Studio sub-panels remain chrome-only; GL/TB/IS tabs + reports hub are live.  
+4. Dual-tenant isolation re-test on shared Turso still recommended as ops drill.  
+5. Optional COGS JE on sale.
+
+---
+
+## 7) Deploy
 
 ```powershell
-npm run deploy:fly      # after backend changes
-npm run deploy:vercel   # after frontend changes
+npm run deploy:fly
+npm run deploy:vercel
 ```
 
-**Local tests (sqlite, never prod):**
-```powershell
-cd backend
-$env:DJANGO_SETTINGS_MODULE="config.audit_test_settings"
-.\.venv\Scripts\python.exe manage.py test erp.tests.test_round4_modules
-```
+**Verify:**  
+- https://mahalyerp-api.fly.dev/api/v1/health/ → `database: connected`  
+- https://kipu-web-seven.vercel.app (hard refresh)
 
 ---
 
-*Round 4 closes stocktaking, cheques, shifts, and installments with real Backend+Turso persistence — not toast-only UI.*
+*Round 5 closes account categories and e-wallets Studio gaps, hardens corporate inventory ledger, and documents a production-ready audit snapshot — without mocks claiming save.*

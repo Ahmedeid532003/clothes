@@ -3,10 +3,10 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Landmark } from 'lucide-react';
-import { AccountCategoriesTab } from './components/AccountCategoriesTab';
+import { AccountCategoriesApiTab as AccountCategoriesTab } from './components/AccountCategoriesApiTab';
 import { BankAccountsCategoryTab } from './components/BankAccountsTab';
+import { EWalletsApiTab } from './components/EWalletsApiTab';
 import {
-  SalesPaymentMethodsTab,
   ExpenseTypesCategoryTab,
   AccountsExpensesTab,
   ChartOfAccountsTab,
@@ -130,7 +130,7 @@ export default function AccountsCanvasApp({
       case 'visa-machines-category':
         return <VisaMachinesApiTab lang={lang} />;
       case 'sales-payment-methods':
-        return <SalesPaymentMethodsTab lang={lang} />;
+        return <EWalletsApiTab lang={lang} />;
       case 'expense-types-category':
         return <ExpenseTypesCategoryTab lang={lang} />;
       case 'expenses':
