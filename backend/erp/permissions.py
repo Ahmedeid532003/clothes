@@ -20,6 +20,8 @@ PAGE_ALIASES: dict[str, list[str]] = {
     "mgmt-inventory": ["warehouses", "inventory-management", "mgmt-dashboard"],
     "inventory-management": ["warehouses", "mgmt-inventory"],
     "mgmt-dashboard": ["inventory-management", "products", "stock-balances", "mgmt-inventory"],
+    "suppliers": ["supplier-data"],
+    "supplier-data": ["suppliers"],
 }
 
 
@@ -93,7 +95,7 @@ class HasPagePermission(BasePermission):
 
 
 class HasPosOrBarcodePage(BasePermission):
-    """نقطة البيع — يكفي صلاحية pos أو pos-barcode."""
+    """نقطة البيع / البائعون — صلاحية POS أو شاشات المبيعات."""
 
     def has_permission(self, request, view):
         user = request.user
@@ -101,7 +103,13 @@ class HasPosOrBarcodePage(BasePermission):
             return False
         if user.is_owner:
             return True
-        return can_access_page(user, "pos-barcode") or can_access_page(user, "pos")
+        return (
+            can_access_page(user, "pos-barcode")
+            or can_access_page(user, "pos")
+            or can_access_page(user, "sales")
+            or can_access_page(user, "sales-invoices")
+            or can_access_page(user, "sales-orders")
+        )
 
 
 class HasPageAction(BasePermission):
@@ -164,6 +172,7 @@ class HasAnyCustomerModulePage(BasePermission):
 
 SUPPLIER_MODULE_PAGES = (
     "suppliers",
+    "supplier-data",
     "supplier-types",
     "supplier-groups",
     "supplier-categories",
