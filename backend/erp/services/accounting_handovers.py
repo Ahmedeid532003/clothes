@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 import hashlib
 from decimal import Decimal
 
@@ -13,7 +15,7 @@ from erp.accounting_models import CashShift, ShiftHandover
 from erp.services import accounting_treasury as treasury_service
 from erp.services import catalog as catalog_service
 
-_USING = "tenant"
+_USING = erp_alias()
 
 
 def _signature(user, handover_id, role: str) -> str:

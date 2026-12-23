@@ -198,3 +198,21 @@ export function useAuth() {
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');
   return ctx;
 }
+
+/** Safe for Studio canvas iframes that may render outside AuthProvider. */
+export function useOptionalAuth() {
+  return useContext(AuthContext);
+}
+
+export function resolveDisplayUserName(opts?: {
+  isAr?: boolean;
+  fullName?: string | null;
+  username?: string | null;
+}) {
+  const fromArgs = String(opts?.fullName || opts?.username || '').trim();
+  if (fromArgs) return fromArgs;
+  const cached = readAuthSessionCache()?.user;
+  const fromCache = String(cached?.full_name || cached?.username || '').trim();
+  if (fromCache) return fromCache;
+  return opts?.isAr === false ? 'Current user' : 'المستخدم الحالي';
+}

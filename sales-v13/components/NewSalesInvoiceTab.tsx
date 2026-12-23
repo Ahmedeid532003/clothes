@@ -4,18 +4,21 @@
  * Ported from AI Studio sales — uy new invoice wrapper (exact parity).
  */
 import React from 'react';
-import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
+import {
+  jsx,
+  jsxs,
+  Fragment } from 'react/jsx-runtime';
 import {
   FileText,
   Plus,
-  Columns3,
+  Settings,
   Download,
   Printer,
   ChevronRight,
   ChevronLeft,
   Save,
   MapPin,
-  MoreHorizontal,
+  MoreVertical,
   Eye,
   Trash2,
   ClipboardList,
@@ -47,7 +50,6 @@ import {
   FileSpreadsheet,
   Copy,
   Package,
-  SlidersHorizontal,
   ShoppingCart,
   Minimize2,
   Maximize2,
@@ -79,5 +81,6 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { cn } from '../lib/utils';
 import { SalesInvoiceCreator } from './SalesInvoiceCreator';
+import { persistCanvasSalesInvoice } from '../salesPersistence';
 
-export function NewSalesInvoiceTab({lang:t="ar",products:a=[],salesInvoices:n=[],setSalesInvoices:o,showStateToast:l,onClose:r,setActiveSubTab:i,...p}: any){const x=t==="ar",j=()=>{r?r():i&&i("sales-invoices")},u=y=>{const g=y.invoiceNo||`#INV-${String(((n==null?void 0:n.length)||0)+1).padStart(4,"0")}`,w=Array.isArray(y.items)?y.items.reduce((F,c)=>F+(Number(c.qty)||1),0):Number(y.itemsCount)||1,k=Number(y.totalAmount||y.netTotal||y.totalValue||0),M={id:y.id||g,invoiceNo:g,customerName:y.customerName||(x?"عميل نقدي":"Cash Customer"),invoiceDate:y.invoiceDate||new Date().toISOString().split("T")[0],itemsCount:w,totalAmount:k,paidAmount:Number(y.paidAmount??k),remainingAmount:Number(y.remainingAmount??0),paymentMethod:y.paymentMethod||(x?"نقدي":"Cash"),paymentStatus:y.paymentStatus||"paid",deliveryStatus:y.deliveryStatus||"delivered",username:y.seller||y.username||(x?"المدير":"Admin"),branch:y.branch||(x?"الفرع الرئيسي":"Main Branch"),items:y.items||[]};o&&typeof o=="function"&&o(F=>[M,...Array.isArray(F)?F:n]),l&&l(x?"تم إنشاء فاتورة البيع بنجاح":"Sales invoice created successfully"),r?r():i&&i("sales-invoices")};return jsx("div",{className:"w-full h-full",children:jsx(SalesInvoiceCreator,{lang:t,invoiceData:{},products:a,onCancel:j,onSave:u})})};
+export function NewSalesInvoiceTab({lang:t="ar",products:a=[],customers:cust=[],salesInvoices:n=[],setSalesInvoices:o,showStateToast:l,onClose:r,setActiveSubTab:i,...p}: any){const x=t==="ar",j=()=>{r?r():i&&i("sales-invoices")},u=async y=>{try{const saved=await persistCanvasSalesInvoice(y);o&&o([saved,...(n||[])]);l&&l(x?"تم إنشاء الفاتورة بنجاح":"Invoice created successfully");j()}catch(err){console.error(err);alert((err&&err.message)||(x?"فشل حفظ فاتورة المبيعات":"Failed to save sales invoice"))}};return jsx("div",{className:"w-full h-full",children:jsx(SalesInvoiceCreator,{lang:t,invoiceData:{},products:a,customers:cust,onCancel:j,onSave:u})})};

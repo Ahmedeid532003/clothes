@@ -1,3 +1,4 @@
+from erp.db import erp_alias
 """واجهات العملاء — أنواع، مجموعات، بيانات، لوحة المجموعات."""
 
 from rest_framework import status
@@ -7,14 +8,13 @@ from rest_framework.views import APIView
 from erp.customer_models import Customer, CustomerGroup, CustomerType
 from erp.permissions import HasAnyCustomerModulePage, HasPageAction
 from erp.services import customers as customer_service
+from rest_framework.exceptions import ValidationError
 
 
 class CustomerMetaView(APIView):
     permission_classes = [HasAnyCustomerModulePage]
 
     def get(self, request):
-        if CustomerType.objects.using("tenant").filter(is_active=True).count() == 0:
-            customer_service.seed_customer_defaults()
         return Response(customer_service.customer_meta())
 
 
@@ -24,8 +24,6 @@ class CustomerTypeListCreateView(APIView):
     required_action = "view"
 
     def get(self, request):
-        if CustomerType.objects.using("tenant").count() == 0:
-            customer_service.seed_customer_defaults()
         include_inactive = request.query_params.get("include_inactive") == "1"
         return Response(customer_service.list_customer_types(include_inactive=include_inactive))
 
@@ -50,17 +48,15 @@ class CustomerTypeDetailView(APIView):
 
     def delete(self, request, pk):
         self.required_action = "delete"
-        item = CustomerType.objects.using("tenant").get(pk=pk)
+        item = CustomerType.objects.using(erp_alias()).get(pk=pk)
         if item.is_system:
-            return Response(
-                {"detail": "لا يمكن حذف نوع نظام."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            item.is_system = False
+            item.save(using=erp_alias(), update_fields=["is_system"])
         if item.customers.filter(is_active=True).exists():
             item.is_active = False
-            item.save(using="tenant", update_fields=["is_active"])
+            item.save(using=erp_alias(), update_fields=["is_active"])
         else:
-            item.delete(using="tenant")
+            item.delete(using=erp_alias())
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -70,8 +66,6 @@ class CustomerGroupListCreateView(APIView):
     required_action = "view"
 
     def get(self, request):
-        if CustomerGroup.objects.using("tenant").filter(is_active=True).count() == 0:
-            customer_service.seed_customer_defaults()
         return Response(customer_service.list_customer_groups())
 
     def post(self, request):
@@ -88,8 +82,6 @@ class CustomerGroupDashboardView(APIView):
     required_action = "view"
 
     def get(self, request):
-        if CustomerGroup.objects.using("tenant").filter(is_active=True).count() == 0:
-            customer_service.seed_customer_defaults()
         return Response(customer_service.groups_dashboard())
 
 
@@ -103,17 +95,52 @@ class CustomerGroupDetailView(APIView):
 
     def delete(self, request, pk):
         self.required_action = "delete"
-        item = CustomerGroup.objects.using("tenant").get(pk=pk)
+        item = CustomerGroup.objects.using(erp_alias()).get(pk=pk)
         if item.is_system:
-            return Response(
-                {"detail": "لا يمكن حذف مجموعة نظام."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            item.is_system = False
+            item.save(using=erp_alias(), update_fields=["is_system"])
         if item.customers.filter(is_active=True).exists() or item.children.exists():
             item.is_active = False
-            item.save(using="tenant", update_fields=["is_active"])
+            item.save(using=erp_alias(), update_fields=["is_active"])
         else:
-            item.delete(using="tenant")
+            item.delete(using=erp_alias())
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CustomerLookupListCreateView(APIView):
+    permission_classes = [HasPageAction]
+    required_page = "customer-types"
+    required_action = "view"
+
+    def get(self, request):
+        kind = (request.query_params.get("kind") or "").strip() or None
+        return Response(customer_service.list_customer_lookups(kind=kind))
+
+    def post(self, request):
+        self.required_action = "update"
+        try:
+            return Response(
+                customer_service.create_customer_lookup(request.data),
+                status=status.HTTP_201_CREATED,
+            )
+        except ValidationError as exc:
+            return Response({"detail": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class CustomerLookupDetailView(APIView):
+    permission_classes = [HasPageAction]
+    required_page = "customer-types"
+    required_action = "update"
+
+    def patch(self, request, pk):
+        try:
+            return Response(customer_service.update_customer_lookup(pk, request.data))
+        except ValidationError as exc:
+            return Response({"detail": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
+
+    def delete(self, request, pk):
+        self.required_action = "delete"
+        customer_service.delete_customer_lookup(pk)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -187,7 +214,7 @@ class CustomerDetailView(APIView):
 
     def delete(self, request, pk):
         self.required_action = "delete"
-        c = Customer.objects.using("tenant").get(pk=pk)
+        c = Customer.objects.using(erp_alias()).get(pk=pk)
         c.is_active = False
-        c.save(using="tenant", update_fields=["is_active"])
+        c.save(using=erp_alias(), update_fields=["is_active"])
         return Response(status=status.HTTP_204_NO_CONTENT)

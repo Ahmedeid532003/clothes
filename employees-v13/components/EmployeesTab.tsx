@@ -1,21 +1,152 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import {
+  DisbursalsTab } from '../../vouchers-v13/components/DisbursalsTab';
 import { 
-  Users, Landmark, ClipboardList, Clock, ShieldAlert, BadgePercent, Calendar, 
-  Wallet, FileSpreadsheet, Plus, Check, Trash2, Edit2, Upload, DollarSign, 
-  HelpCircle, ChevronRight, Calculator, CalendarDays, RefreshCw, Star, 
-  AlertCircle, Briefcase, Layers, UserPlus, FileText, FileBarChart2, ArrowUpRight, X, Receipt,
-  Eye, Settings, Settings2, GripVertical, Printer, Copy, Download, MessageCircle, Filter, Search, ChevronLeft, Gift, Building2, ChevronDown, ChevronUp, LayoutGrid, List,
-  ArrowLeft, ArrowRight, Maximize2, Minimize2, Lock
+  Users,
+  Landmark,
+  ClipboardList,
+  Clock,
+  ShieldAlert,
+  BadgePercent,
+  Calendar,
+  Wallet,
+  FileSpreadsheet,
+  Plus,
+  Check,
+  Trash2,
+  Edit2,
+  Upload,
+  DollarSign,
+  HelpCircle,
+  ChevronRight,
+  Calculator,
+  CalendarDays,
+  RefreshCw,
+  Star,
+  AlertCircle,
+  Briefcase,
+  Layers,
+  UserPlus,
+  FileText,
+  FileBarChart2,
+  ArrowUpRight,
+  X,
+  Receipt,
+  Eye,
+  Settings,
+  GripVertical,
+  Printer,
+  Copy,
+  Download,
+  MessageCircle,
+  Filter,
+  Search,
+  ChevronLeft,
+  Gift,
+  Building2,
+  ChevronDown,
+  ChevronUp,
+  LayoutGrid,
+  List,
+  ArrowLeft,
+  ArrowRight,
+  Maximize2,
+  Minimize2,
+  Lock,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import { ApprovedPayrolls } from './payroll/ApprovedPayrolls';
 import { ExportDataButton } from './ui/ExportDataButton';
 import { StaffLeavesPanel } from './leaves/StaffLeavesPanel';
 import { StaffDirectoryPanel } from './directory/StaffDirectoryPanel';
 import { EmployeeRegistrationModal } from './directory/EmployeeRegistrationModal';
+import { EmployeeDetailsModal } from './directory/EmployeeDetailsModal';
 import { SearchableSelect } from './ui/SearchableSelect';
 import { StaffReportsTab } from './StaffReportsTab';
+import {
+  loadOrgStructure,
+  removeDepartment,
+  removeEmployeeGroup,
+  removeJobTitle,
+  removeSection,
+  saveDepartment,
+  saveEmployeeGroup,
+  saveJobTitle,
+  saveSection,
+  peekOrgCache,
+} from '../lib/orgApiBridge';
+import { loadStaffFromApi, mergeAssignedAllowances, peekStaffCache, removeStaffFromApi, saveStaffToApi, sortStaffOldestFirst } from '../lib/staffApiBridge';
+import { loadShiftsFromApi, peekShiftsCache, removeShiftFromApi, saveShiftToApi } from '../lib/shiftsApiBridge';
+import {
+  allowanceItemsApi,
+  allowancesApi,
+  attendancePermitTypesApi,
+  bonusesApi,
+  deductionItemsApi,
+  deductionsApi,
+  identityDocumentTypesApi,
+  leaveTypesApi,
+  type CatalogRow,
+} from '@/lib/api/hr-payroll';
+import {
+  attendanceStatusForStaff,
+  importStudioAttendanceFile,
+  loadStudioAttendance,
+  localToday,
+  persistStudioAttendance,
+  removeStudioAttendance,
+  type StudioAttendanceLog,
+} from '../lib/attendanceLeavesBridge';
+import {
+  isPersistedUuid,
+  loadStudioBonuses,
+  loadStudioDeductions,
+  monthFilterToApi,
+  persistStudioBonus,
+  persistStudioDeduction,
+  type StudioBonusRecord,
+  type StudioDeductionRecord,
+} from '../lib/bonusDeductionBridge';
+import { resolveDisplayUserName, useOptionalAuth } from '@/lib/auth/AuthContext';
+
+type FinancialSettingItem = {
+  id: string;
+  type: 'Allowance' | 'Deduction';
+  nameEn: string;
+  nameAr: string;
+  amount: number;
+};
+
+function catalogToFinancial(row: CatalogRow, type: 'Allowance' | 'Deduction'): FinancialSettingItem {
+  const amount = Number(row.default_amount ?? 0) || 0;
+  return {
+    id: row.id,
+    type,
+    nameEn: row.name,
+    nameAr: row.name,
+    amount,
+  };
+}
+
+function catalogToLeaveType(row: CatalogRow): {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  payType: 'full' | 'unpaid' | 'custom';
+  customPayRate: number;
+  code: string;
+} {
+  return {
+    id: row.id,
+    nameAr: row.name,
+    nameEn: row.name,
+    payType: 'full',
+    customPayRate: 100,
+    code: row.code || '',
+  };
+}
 
 const ATTENDANCE_BRANCHES = [
   { id: 'b1', nameAr: 'الفرع الرئيسي', nameEn: 'Main Headquarters Branch' },
@@ -29,13 +160,21 @@ const ATTENDANCE_BRANCHES = [
 
 function parseAttendanceTimeToMinutes(raw: string | undefined): number | null {
   if (!raw || raw === '--') return null;
-  const m = String(raw).trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-  if (!m) return null;
-  let h = parseInt(m[1], 10);
-  const min = parseInt(m[2], 10);
-  const ampm = m[3].toUpperCase();
-  if (ampm === 'PM' && h !== 12) h += 12;
-  if (ampm === 'AM' && h === 12) h = 0;
+  const s = String(raw).trim();
+  const ampm = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+  if (ampm) {
+    let h = parseInt(ampm[1], 10);
+    const min = parseInt(ampm[2], 10);
+    const ap = ampm[3].toUpperCase();
+    if (ap === 'PM' && h !== 12) h += 12;
+    if (ap === 'AM' && h === 12) h = 0;
+    return h * 60 + min;
+  }
+  const h24 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (!h24) return null;
+  const h = parseInt(h24[1], 10);
+  const min = parseInt(h24[2], 10);
+  if (h > 23 || min > 59) return null;
   return h * 60 + min;
 }
 
@@ -45,14 +184,14 @@ function formatAttendanceTotalTime(log: {
   timeIn3?: string; timeOut3?: string;
   totalTimeLabel?: string;
 }, isAr: boolean): string {
-  if (log.totalTimeLabel) return log.totalTimeLabel;
+  // Always recompute from in/out periods — only after clock-out exists.
   const pairs: Array<[string | undefined, string | undefined]> = [
     [log.timeIn1, log.timeOut1],
     [log.timeIn2, log.timeOut2],
     [log.timeIn3, log.timeOut3],
   ];
   let total = 0;
-  let hasAny = false;
+  let completedPeriods = 0;
   for (const [tin, tout] of pairs) {
     const a = parseAttendanceTimeToMinutes(tin);
     const b = parseAttendanceTimeToMinutes(tout);
@@ -60,9 +199,9 @@ function formatAttendanceTotalTime(log: {
     let diff = b - a;
     if (diff < 0) diff += 24 * 60;
     total += diff;
-    hasAny = true;
+    completedPeriods += 1;
   }
-  if (!hasAny) return isAr ? '—' : '—';
+  if (completedPeriods === 0) return '—';
   const hours = Math.floor(total / 60);
   const mins = total % 60;
   if (isAr) {
@@ -73,6 +212,21 @@ function formatAttendanceTotalTime(log: {
   if (hours > 0 && mins > 0) return `${hours}h ${mins}m`;
   if (hours > 0) return `${hours}h`;
   return `${mins}m`;
+}
+
+function staffDisplayCode(emp: { code?: string; id?: string } | undefined | null): string {
+  const code = (emp?.code || '').trim();
+  return code || '—';
+}
+
+function staffLabelWithCode(
+  emp: { code?: string; name?: string; nameAr?: string } | undefined | null,
+  isAr: boolean,
+): string {
+  if (!emp) return isAr ? 'موظف' : 'Staff';
+  const name = isAr ? (emp.nameAr || emp.name || '') : (emp.name || emp.nameAr || '');
+  const code = (emp.code || '').trim();
+  return code ? `${name} (${code})` : name;
 }
 
 function resolveAttendanceBranchLabel(branchId: string | undefined, isAr: boolean): string {
@@ -90,12 +244,14 @@ interface EmployeeAllowance {
 
 interface EmployeeExt {
   id: string;
+  code?: string;
   name: string;
   nameEn?: string;
   nameAr: string;
   role: string;
   roleAr: string;
   email: string;
+  phone?: string;
   departmentId: string;
   sectionId: string;
   groupId: string;
@@ -103,7 +259,7 @@ interface EmployeeExt {
   allowanceValue: number;
   bonusValue: number;
   deductValue: number;
-  clockStatus: 'Checked-In' | 'Absent';
+  clockStatus: 'Checked-In' | 'Checked-Out' | 'Absent';
   status?: string;
   branchId?: string;
   shiftId?: string;
@@ -227,6 +383,12 @@ export const EmployeesTab: React.FC<{
   activeSubTab?: string;
   setActiveSubTab?: (id: string) => void;
 }> = ({ lang, activeSubTab, setActiveSubTab }) => {
+  const auth = useOptionalAuth();
+  const sessionUserName = resolveDisplayUserName({
+    isAr: lang === 'ar',
+    fullName: auth?.user?.full_name,
+    username: auth?.user?.username,
+  });
   // Navigation groupings
   const hrMenus = [
     { id: 'org', labelEn: 'Organizational Structure', labelAr: 'الهيكل الوظيفي', icon: Layers, descEn: 'Depts, Sections, Titles & Groups', descAr: 'الإدارات، الأقسام، المسميات والمجموعات' },
@@ -292,28 +454,219 @@ export const EmployeesTab: React.FC<{
   };
 
   // Multi-state configuration
-  // 1. Organizational Hierachy States
-  const [departments, setDepartments] = useState<Department[]>([
-    { id: 'D1', nameEn: 'Finance & Treasury', nameAr: 'الإدارة المالية والخزينة', managerEn: 'Hazem Soliman', managerAr: 'حازم سليمان' },
-    { id: 'D2', nameEn: 'Sales & Operations', nameAr: 'المبيعات والتشغيل', managerEn: 'Tarek Alaa', managerAr: 'طارق علاء' },
-    { id: 'D3', nameEn: 'Human Resources', nameAr: 'الموارد البشرية', managerEn: 'Farida Kamel', managerAr: 'فريدة كامل' },
-  ]);
-  const [sections, setSections] = useState<Section[]>([
-    { id: 'S1', deptId: 'D1', nameEn: 'Main Cash Desk', nameAr: 'الخزينة الرئيسية' },
-    { id: 'S2', deptId: 'D2', nameEn: 'Retail Branches', nameAr: 'فروع التجزئة والأكشاك' },
-    { id: 'S3', deptId: 'D2', nameEn: 'Inventory Logistics', nameAr: 'اللوجستيات والمخازن' },
-  ]);
-  const [jobTitles, setJobTitles] = useState<JobTitle[]>([
-    { id: 'JT1', titleEn: 'Branch Manager', titleAr: 'مدير فرع', grade: 'A' },
-    { id: 'JT2', titleEn: 'Cashier Clerk', titleAr: 'أمين خزنة / كاشير', grade: 'B' },
-    { id: 'JT3', titleEn: 'Store Keeper', titleAr: 'أمين مستودع', grade: 'B' },
-    { id: 'JT4', titleEn: 'HR Consultant', titleAr: 'أخصائي موارد بشرية', grade: 'A' },
-  ]);
-  const [employeeGroups, setEmployeeGroups] = useState<EmployeeGroup[]>([
-    { id: 'G1', nameEn: 'HQ Staff', nameAr: 'موظفي الإدارة العامة', color: 'bg-blue-500' },
-    { id: 'G2', nameEn: 'Frontline Cashiers', nameAr: 'كاشيري الفروع النشطة', color: 'bg-orange-500' },
-    { id: 'G3', nameEn: 'Logistics Ward', nameAr: 'فريق مستودعات الشحن', color: 'bg-violet-500' },
-  ]);
+  // 1. Organizational Hierachy States (loaded/saved via Turso API)
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [jobTitles, setJobTitles] = useState<JobTitle[]>([]);
+  const [employeeGroups, setEmployeeGroups] = useState<EmployeeGroup[]>([]);
+  const [shifts, setShifts] = useState<ShiftPreset[]>([]);
+  const [orgHydrated, setOrgHydrated] = useState(false);
+  const shiftSaveLock = useRef(false);
+
+  // Staff state MUST be declared before hydrate effect (stable setStaff + instant cache paint).
+  const [staff, setStaff] = useState<EmployeeExt[]>(() => {
+    try {
+      const cached = peekStaffCache?.();
+      return cached?.length ? (cached as EmployeeExt[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    const applyOrg = (org: {
+      departments: Department[];
+      sections: Section[];
+      jobTitles: JobTitle[];
+      employeeGroups: EmployeeGroup[];
+    }) => {
+      const incoming =
+        org.departments.length +
+        org.sections.length +
+        org.jobTitles.length +
+        org.employeeGroups.length;
+      setDepartments((prev) => (incoming === 0 && prev.length > 0 ? prev : org.departments));
+      setSections((prev) => (incoming === 0 && prev.length > 0 ? prev : org.sections));
+      setJobTitles((prev) => (incoming === 0 && prev.length > 0 ? prev : org.jobTitles));
+      setEmployeeGroups((prev) =>
+        incoming === 0 && prev.length > 0 ? prev : org.employeeGroups,
+      );
+    };
+
+    // Instant paint from durable cache so navigation/refresh never flashes empty
+    try {
+      const cachedOrg = peekOrgCache?.();
+      if (cachedOrg) applyOrg(cachedOrg);
+      const cachedStaff = peekStaffCache?.();
+      if (cachedStaff?.length) setStaff(cachedStaff as EmployeeExt[]);
+      const cachedShifts = peekShiftsCache?.();
+      if (cachedShifts?.length) setShifts(cachedShifts as ShiftPreset[]);
+    } catch {
+      /* ignore */
+    }
+
+    const hydrateFromApi = async () => {
+      try {
+        // Avoid unauthenticated empty responses wiping the directory.
+        try {
+          if (!localStorage.getItem('access_token')) return;
+        } catch {
+          return;
+        }
+        const [org, staffRows, allowances, deductions, leaveTypes, permitTypes, idTypes, shiftRows] =
+          await Promise.all([
+            loadOrgStructure(),
+            loadStaffFromApi().catch((e) => {
+              console.error('staff load failed', e);
+              return null;
+            }),
+            allowanceItemsApi.list().catch((e) => {
+              console.error('allowance items load failed', e);
+              return null;
+            }),
+            deductionItemsApi.list().catch((e) => {
+              console.error('deduction items load failed', e);
+              return null;
+            }),
+            leaveTypesApi.list().catch((e) => {
+              console.error('leave types load failed', e);
+              return null;
+            }),
+            attendancePermitTypesApi.list().catch((e) => {
+              console.error('permit types load failed', e);
+              return null;
+            }),
+            identityDocumentTypesApi.list().catch((e) => {
+              console.error('identity types load failed', e);
+              return null;
+            }),
+            loadShiftsFromApi().catch((e) => {
+              console.error('shifts load failed', e);
+              return null;
+            }),
+          ]);
+        if (cancelled) return;
+        applyOrg(org);
+        if (staffRows && staffRows.length) {
+          let nextStaff = staffRows as EmployeeExt[];
+          try {
+            const assigned = await allowancesApi.list();
+            nextStaff = mergeAssignedAllowances(nextStaff, Array.isArray(assigned) ? assigned : []) as EmployeeExt[];
+          } catch (err) {
+            console.error('allowance assignments load failed', err);
+          }
+          setStaff(sortStaffOldestFirst(nextStaff));
+        }
+        // Never clear staff on empty API — keep cache / previous rows.
+        if (allowances && deductions) {
+          setFinancialSettings([
+            ...allowances.map((row) => catalogToFinancial(row, 'Allowance')),
+            ...deductions.map((row) => catalogToFinancial(row, 'Deduction')),
+          ]);
+        }
+        if (leaveTypes) setLeaveTypeCatalog(leaveTypes.map(catalogToLeaveType));
+        if (permitTypes) {
+          setAttendancePermits(
+            permitTypes.map((row) => ({
+              id: row.id,
+              nameAr: row.name,
+              nameEn: row.name,
+              payMode: (row.pay_mode === 'unpaid' || row.pay_mode === 'custom' ? row.pay_mode : 'full') as
+                | 'full'
+                | 'unpaid'
+                | 'custom',
+              customPayLabelAr: row.custom_pay_label || undefined,
+              customPayLabelEn: row.custom_pay_label || undefined,
+            })),
+          );
+        }
+        if (idTypes) {
+          setIdentityTypes(
+            idTypes.map((row) => ({
+              id: row.id,
+              nameAr: row.name,
+              nameEn: row.name,
+              code: row.code || 'ID',
+            })),
+          );
+        }
+        if (shiftRows) {
+          const locals = (peekShiftsCache() || []).filter(
+            (s) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s.id),
+          );
+          if (shiftRows.length) {
+            setShifts(shiftRows as ShiftPreset[]);
+          } else if (locals.length) {
+            setShifts(locals as ShiftPreset[]);
+            void (async () => {
+              const persisted: ShiftPreset[] = [];
+              for (const s of locals) {
+                try {
+                  const saved = await saveShiftToApi({
+                    name: s.nameAr || s.nameEn,
+                    periodsCount: s.periodsCount,
+                    daysLocked: s.daysLocked,
+                    hours: s.hours,
+                    otSettings: s.otSettings,
+                  });
+                  persisted.push(saved as ShiftPreset);
+                } catch (err) {
+                  console.error('shift migrate failed', err);
+                  persisted.push(s as ShiftPreset);
+                }
+              }
+              if (!cancelled && persisted.length) setShifts(persisted);
+            })();
+          } else {
+            setShifts([]);
+          }
+        }
+        try {
+          const att = await loadStudioAttendance(attendanceDate, attendanceDate);
+          if (!cancelled) setAttendanceLogs(att);
+        } catch (err) {
+          console.error('attendance load failed', err);
+        }
+        try {
+          const [bonusRows, deductRows] = await Promise.all([
+            loadStudioBonuses(),
+            loadStudioDeductions(),
+          ]);
+          if (!cancelled) {
+            setBonusesList(bonusRows);
+            setDeductionsList(deductRows);
+          }
+        } catch (err) {
+          console.error('bonus/deduction load failed', err);
+        }
+      } catch (e) {
+        if (!cancelled) {
+          console.error('org structure load failed', e);
+        }
+      } finally {
+        if (!cancelled) setOrgHydrated(true);
+      }
+    };
+
+    void hydrateFromApi();
+
+    // Parent posts auth after iframe ready — single delayed re-fetch (avoid stampede)
+    let authTimer: ReturnType<typeof setTimeout> | null = null;
+    const onAuth = () => {
+      if (authTimer) clearTimeout(authTimer);
+      authTimer = setTimeout(() => {
+        if (!cancelled) void hydrateFromApi();
+      }, 250);
+    };
+    window.addEventListener('mahaly-hr-auth-ready', onAuth);
+    return () => {
+      cancelled = true;
+      if (authTimer) clearTimeout(authTimer);
+      window.removeEventListener('mahaly-hr-auth-ready', onAuth);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate on mount + auth
+  }, []);
 
   // Organizational Hierarchy Search States
   const [searchDept, setSearchDept] = useState('');
@@ -325,1100 +678,6 @@ export const EmployeesTab: React.FC<{
   const [searchFixedDeduct, setSearchFixedDeduct] = useState('');
   const [searchPermit, setSearchPermit] = useState('');
   const [searchIdentity, setSearchIdentity] = useState('');
-
-  // 2. Staff Profiles State with detailed mock values to populate the professional profile tabs
-  const [staff, setStaff] = useState<EmployeeExt[]>([
-    { 
-      id: 'EMP1', 
-      name: 'Ahmed Mohamed Ali', 
-      nameAr: 'أحمد محمد علي', 
-      role: 'HQ Finance Manager', 
-      roleAr: 'مدير مالية الإدارة العامة', 
-      email: 'ahmed.ali@ma7aly.com', 
-      departmentId: 'D1', 
-      sectionId: 'S1', 
-      groupId: 'G1', 
-      baseSalary: 12500, 
-      allowanceValue: 1500, 
-      allowances: [
-        { id: 'al1', nameAr: 'بدل انتقال ومواصلات ومبيت خارجي', nameEn: 'Transit & accommodation allowances', amount: 1000 },
-        { id: 'al2', nameAr: 'بدل هاتف محمول مخصص', nameEn: 'Custom mobile and cellular allowance', amount: 500 }
-      ],
-      bonusValue: 800, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT1',
-      hireDate: '2024-05-12',
-      managerEn: 'Hazem Soliman',
-      managerAr: 'حازم سليمان',
-      grade: '05 — مدير مالي',
-      costCenterEn: '001 — Finance HQ',
-      costCenterAr: '001 — إدارة الحسابات العامة',
-      workType: 'Full-Time',
-      bankNameEn: 'CIB Bank Egypt',
-      bankNameAr: 'البنك التجاري الدولي CIB',
-      bankHolderEn: 'Ahmed Mohamed Ali',
-      bankHolderAr: 'أحمد محمد علي',
-      bankAccountNum: '100045678912',
-      bankIban: 'EG12000201000456789120001',
-      bankSwift: 'CIBEEGXX',
-      bankBranchEn: 'Mohandessin Branch',
-      bankBranchAr: 'فرع المهندسين',
-      commType: 'Percentage',
-      commRate: 2.5,
-      commAmount: 3500,
-      commMinSales: 100000,
-      commStartDate: '2026-01-01',
-      commEndDate: '2026-12-31',
-      insNumber: '32456711',
-      insSubDate: '2024-05-15',
-      insWage: 12000,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP2', 
-      name: 'Sara Mahmoud', 
-      nameAr: 'سارة محمود', 
-      role: 'Chief Treasurer', 
-      roleAr: 'أمين الخزينة الرئيسية', 
-      email: 'sara.m@ma7aly.com', 
-      departmentId: 'D1', 
-      sectionId: 'S1', 
-      groupId: 'G1', 
-      baseSalary: 8500, 
-      allowanceValue: 900, 
-      allowances: [
-        { id: 'al1', nameAr: 'بدل إعانة عائلية إضافية', nameEn: 'Family support allowance', amount: 600 },
-        { id: 'al2', nameAr: 'بدل مراجع ومراجعة عهود', nameEn: 'Auditing duty and treasury allowance', amount: 300 }
-      ],
-      bonusValue: 200, 
-      deductValue: 400, 
-      clockStatus: 'Absent', 
-      shiftId: 'SFT1',
-      hireDate: '2025-02-18',
-      managerEn: 'Hazem Soliman',
-      managerAr: 'حازم سليمان',
-      grade: '04 — رئيس خزينة',
-      costCenterEn: '001 — Treasury Desk',
-      costCenterAr: '001 — الخزينة الرئيسية والعهود',
-      workType: 'Full-Time',
-      bankNameEn: 'National Bank of Egypt',
-      bankNameAr: 'البنك الأهلي المصري',
-      bankHolderEn: 'Sara Mahmoud Soliman',
-      bankHolderAr: 'سارة محمود سليمان',
-      bankAccountNum: '500034567812',
-      bankIban: 'EG89000301000345678120002',
-      bankSwift: 'NBEGEGXX',
-      bankBranchEn: 'Doha Street Branch',
-      bankBranchAr: 'فرع شارع أحمد عرابي',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '54129845',
-      insSubDate: '2025-03-01',
-      insWage: 8000,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP3', 
-      name: 'Sameh Raafat', 
-      nameAr: 'سامح رأفت', 
-      role: 'Branch Lead Cashier', 
-      roleAr: 'رئيس كاشير فرع', 
-      email: 'sameh.r@ma7aly.com', 
-      departmentId: 'D2', 
-      sectionId: 'S2', 
-      groupId: 'G2', 
-      baseSalary: 6200, 
-      allowanceValue: 500, 
-      allowances: [
-        { id: 'al1', nameAr: 'بدل وجبة عمل يومية', nameEn: 'Daily meal allowance', amount: 500 }
-      ],
-      bonusValue: 1200, 
-      deductValue: 150, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT2',
-      hireDate: '2025-06-01',
-      managerEn: 'Tarek Alaa',
-      managerAr: 'طارق علاء',
-      grade: '03 — كاشير رئيسي فرع',
-      costCenterEn: '003 — Cairo Branches',
-      costCenterAr: '003 — فروع القاهرة والمبيعات',
-      workType: 'Full-Time',
-      bankNameEn: 'Banque Misr',
-      bankNameAr: 'بنك مصر',
-      bankHolderEn: 'Sameh Raafat Aly',
-      bankHolderAr: 'سامح رأفت علي',
-      bankAccountNum: '200010987654',
-      bankIban: 'EG45000401000109876540003',
-      bankSwift: 'BMISGEGXX',
-      bankBranchEn: 'Nasr City Branch',
-      bankBranchAr: 'فرع مدينة نصر',
-      commType: 'Fixed',
-      commRate: 0,
-      commAmount: 1500,
-      commMinSales: 25000,
-      commStartDate: '2026-03-01',
-      commEndDate: '2026-09-30',
-      insNumber: '65432101',
-      insSubDate: '2025-06-15',
-      insWage: 5800,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP4', 
-      name: 'Mona Ahmed', 
-      nameAr: 'منى أحمد', 
-      role: 'Inventory Officer', 
-      roleAr: 'مسؤول مراجعة مخزن', 
-      email: 'mona.a@ma7aly.com', 
-      departmentId: 'D2', 
-      sectionId: 'S3', 
-      groupId: 'G3', 
-      baseSalary: 5800, 
-      allowanceValue: 400, 
-      allowances: [
-        { id: 'al1', nameAr: 'بدل مبيت وساعات إضافية', nameEn: 'Overtime and overnight allowance', amount: 400 }
-      ],
-      bonusValue: 300, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT3',
-      hireDate: '2025-09-10',
-      managerEn: 'Tarek Alaa',
-      managerAr: 'طارق علاء',
-      grade: '03 — مراجع مخازن',
-      costCenterEn: '004 — Central Logistics',
-      costCenterAr: '004 — اللوجستيات والمخزن المركزي',
-      workType: 'Full-Time',
-      bankNameEn: 'QNB AHLI',
-      bankNameAr: 'بنك قطري الوطني الأهلي QNB',
-      bankHolderEn: 'Mona Ahmed Hassan',
-      bankHolderAr: 'منى أحمد حسن',
-      bankAccountNum: '400055123456',
-      bankIban: 'EG7000050100040005512345601',
-      bankSwift: 'MSAREGXX',
-      bankBranchEn: 'Giza Branch',
-      bankBranchAr: 'فرع الجيزة الرئيسي',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '11223344',
-      insSubDate: '2025-10-01',
-      insWage: 5400,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP5', 
-      name: 'Kamel Youssef', 
-      nameAr: 'كامل يوسف', 
-      role: 'Regional Auditor', 
-      roleAr: 'مراجع إقليمي', 
-      email: 'kamel.y@ma7aly.com', 
-      departmentId: 'D1', 
-      sectionId: 'S1', 
-      groupId: 'G1', 
-      baseSalary: 9500, 
-      allowanceValue: 800, 
-      allowances: [{ id: 'al5', nameAr: 'بدل فحص ومراجعة ميدانية', nameEn: 'Field auditing allowance', amount: 800 }],
-      bonusValue: 400, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT1',
-      hireDate: '2024-08-15',
-      managerEn: 'Ahmed Mohamed Ali',
-      managerAr: 'أحمد محمد علي',
-      grade: '04 — مراجع مالي أول',
-      costCenterEn: '001 — Finance HQ',
-      costCenterAr: '001 — إدارة الحسابات العامة',
-      workType: 'Full-Time',
-      bankNameEn: 'CIB Bank Egypt',
-      bankNameAr: 'البنك التجاري الدولي CIB',
-      bankHolderEn: 'Kamel Youssef',
-      bankHolderAr: 'كامل يوسف سليمان',
-      bankAccountNum: '100067895412',
-      bankIban: 'EG12000201000678954120005',
-      bankSwift: 'CIBEEGXX',
-      bankBranchEn: 'Mohandessin Branch',
-      bankBranchAr: 'فرع المهندسين',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '32145698',
-      insSubDate: '2024-08-20',
-      insWage: 9000,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP6', 
-      name: 'Fatma El-Sayed', 
-      nameAr: 'فاطمة السيد', 
-      role: 'Store Associate', 
-      roleAr: 'أخصائي مبيعات فرع', 
-      email: 'fatma.s@ma7aly.com', 
-      departmentId: 'D2', 
-      sectionId: 'S2', 
-      groupId: 'G2', 
-      baseSalary: 4500, 
-      allowanceValue: 300, 
-      allowances: [{ id: 'al6', nameAr: 'بدل تمثيل ومظهر فرع', nameEn: 'Appearance & representation allowance', amount: 300 }],
-      bonusValue: 500, 
-      deductValue: 100, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT2',
-      hireDate: '2025-11-01',
-      managerEn: 'Sameh Raafat',
-      managerAr: 'سامح رأفت',
-      grade: '02 — منسق مبيعات ومعرض',
-      costCenterEn: '003 — Cairo Branches',
-      costCenterAr: '003 — فروع القاهرة والمبيعات',
-      workType: 'Full-Time',
-      bankNameEn: 'Banque Misr',
-      bankNameAr: 'بنك مصر',
-      bankHolderEn: 'Fatma El-Sayed Aly',
-      bankHolderAr: 'فاطمة السيد علي',
-      bankAccountNum: '200010984321',
-      bankIban: 'EG45000401000109843210006',
-      bankSwift: 'BMISGEGXX',
-      bankBranchEn: 'Zamalek Branch',
-      bankBranchAr: 'فرع الزمالك',
-      commType: 'Percentage',
-      commRate: 1.2,
-      commAmount: 1200,
-      commMinSales: 15000,
-      commStartDate: '2026-01-01',
-      commEndDate: '2026-12-31',
-      insNumber: '75412985',
-      insSubDate: '2025-11-05',
-      insWage: 4200,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP7', 
-      name: 'Adel Ibrahim', 
-      nameAr: 'عادل إبراهيم', 
-      role: 'Security Lead', 
-      roleAr: 'مشرف أمن عام', 
-      email: 'adel.i@ma7aly.com', 
-      departmentId: 'D2', 
-      sectionId: 'S2', 
-      groupId: 'G2', 
-      baseSalary: 5000, 
-      allowanceValue: 350, 
-      allowances: [{ id: 'al7', nameAr: 'بدل خطورة ومناوبة حراسة', nameEn: 'Risk and guard shifts allowance', amount: 350 }],
-      bonusValue: 150, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT2',
-      hireDate: '2025-01-10',
-      managerEn: 'Tarek Alaa',
-      managerAr: 'طارق علاء',
-      grade: '02 — مشرف أمن الفروع',
-      costCenterEn: '003 — Cairo Branches',
-      costCenterAr: '003 — فروع القاهرة والمبيعات',
-      workType: 'Full-Time',
-      bankNameEn: 'National Bank of Egypt',
-      bankNameAr: 'البنك الأهلي المصري',
-      bankHolderEn: 'Adel Ibrahim Kamel',
-      bankHolderAr: 'عادل إبراهيم كامل',
-      bankAccountNum: '500034561298',
-      bankIban: 'EG89000301000345612980007',
-      bankSwift: 'NBEGEGXX',
-      bankBranchEn: 'Maadi Branch',
-      bankBranchAr: 'فرع المعادي الدائري',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '95421312',
-      insSubDate: '2025-01-15',
-      insWage: 4800,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP8', 
-      name: 'Yasmin Aly', 
-      nameAr: 'ياسمين علي', 
-      role: 'HR Generalist', 
-      roleAr: 'أخصائي موارد بشرية', 
-      email: 'yasmin.a@ma7aly.com', 
-      departmentId: 'D1', 
-      sectionId: 'S1', 
-      groupId: 'G1', 
-      baseSalary: 7200, 
-      allowanceValue: 500, 
-      allowances: [{ id: 'al8', nameAr: 'بدل تحديث وتطوير مهارات', nameEn: 'Skill development allowance', amount: 500 }],
-      bonusValue: 300, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT1',
-      hireDate: '2025-03-01',
-      managerEn: 'Ahmed Mohamed Ali',
-      managerAr: 'أحمد محمد علي',
-      grade: '03 — أخصائي تنمية بشرية',
-      costCenterEn: '001 — Finance HQ',
-      costCenterAr: '001 — إدارة الحسابات العامة',
-      workType: 'Full-Time',
-      bankNameEn: 'QNB AHLI',
-      bankNameAr: 'بنك قطري الوطني الأهلي QNB',
-      bankHolderEn: 'Yasmin Aly',
-      bankHolderAr: 'ياسمين علي حسن',
-      bankAccountNum: '400055127811',
-      bankIban: 'EG7000050100040005512781108',
-      bankSwift: 'MSAREGXX',
-      bankBranchEn: 'Heliopolis Branch',
-      bankBranchAr: 'فرع مصر الجديدة',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '12458963',
-      insSubDate: '2025-03-05',
-      insWage: 6900,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP9', 
-      name: 'Mohamed Farouk', 
-      nameAr: 'محمد فاروق', 
-      role: 'Senior Sales Specialist', 
-      roleAr: 'مندوب مبيعات كبار العملاء', 
-      email: 'mohamed.f@ma7aly.com', 
-      departmentId: 'D2', 
-      sectionId: 'S2', 
-      groupId: 'G2', 
-      baseSalary: 5500, 
-      allowanceValue: 600, 
-      allowances: [{ id: 'al9', nameAr: 'بدل وقود وانتقالات حقلية', nameEn: 'Fuel and transport allowance', amount: 600 }],
-      bonusValue: 2000, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT2',
-      hireDate: '2024-10-10',
-      managerEn: 'Sameh Raafat',
-      managerAr: 'سامح رأفت',
-      grade: '03 — مسؤول تسويق ومبيعات أول',
-      costCenterEn: '003 — Cairo Branches',
-      costCenterAr: '003 — فروع القاهرة والمبيعات',
-      workType: 'Full-Time',
-      bankNameEn: 'Banque Misr',
-      bankNameAr: 'بنك مصر',
-      bankHolderEn: 'Mohamed Farouk',
-      bankHolderAr: 'محمد فاروق محمد',
-      bankAccountNum: '200010985544',
-      bankIban: 'EG45000401000109855440009',
-      bankSwift: 'BMISGEGXX',
-      bankBranchEn: 'Maadi Branch',
-      bankBranchAr: 'فرع المعادي الرئيسي',
-      commType: 'Percentage',
-      commRate: 3.0,
-      commAmount: 4800,
-      commMinSales: 80000,
-      commStartDate: '2026-01-01',
-      commEndDate: '2026-12-31',
-      insNumber: '25419832',
-      insSubDate: '2024-10-15',
-      insWage: 5200,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP10', 
-      name: 'Nourhan Gamal', 
-      nameAr: 'نورهان جمال', 
-      role: 'Operations Coordinator', 
-      roleAr: 'منسق عمليات تشغيل', 
-      email: 'nourhan.g@ma7aly.com', 
-      departmentId: 'D1', 
-      sectionId: 'S1', 
-      groupId: 'G1', 
-      baseSalary: 6000, 
-      allowanceValue: 450, 
-      allowances: [{ id: 'al10', nameAr: 'بدل اتصالات وتنسيق عن بعد', nameEn: 'Coordination allowance', amount: 450 }],
-      bonusValue: 500, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT1',
-      hireDate: '2025-05-15',
-      managerEn: 'Ahmed Mohamed Ali',
-      managerAr: 'أحمد محمد علي',
-      grade: '02 — منسق تجاري',
-      costCenterEn: '001 — Finance HQ',
-      costCenterAr: '001 — إدارة الحسابات العامة',
-      workType: 'Full-Time',
-      bankNameEn: 'CIB Bank Egypt',
-      bankNameAr: 'البنك التجاري الدولي CIB',
-      bankHolderEn: 'Nourhan Gamal',
-      bankHolderAr: 'نورهان جمال السيد',
-      bankAccountNum: '100045611299',
-      bankIban: 'EG12000201000456112990010',
-      bankSwift: 'CIBEEGXX',
-      bankBranchEn: 'Pyramids Branch',
-      bankBranchAr: 'فرع الجيزة والهرم',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '44556633',
-      insSubDate: '2025-05-20',
-      insWage: 5600,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP11', 
-      name: 'Mostafa Shaaban', 
-      nameAr: 'مصطفى شعبان', 
-      role: 'Delivery Team Leader', 
-      roleAr: 'قائد فريق التوصيل والتسليم', 
-      email: 'mostafa.s@ma7aly.com', 
-      departmentId: 'D2', 
-      sectionId: 'S3', 
-      groupId: 'G3', 
-      baseSalary: 5500, 
-      allowanceValue: 700, 
-      allowances: [{ id: 'al11', nameAr: 'بدل انتقال ومستهلكات حركة', nameEn: 'Vehicles maintenance allowance', amount: 700 }],
-      bonusValue: 800, 
-      deductValue: 150, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT3',
-      hireDate: '2025-03-12',
-      managerEn: 'Mona Ahmed',
-      managerAr: 'منى أحمد',
-      grade: '03 — مشرف حركة اللوجستيات',
-      costCenterEn: '004 — Central Logistics',
-      costCenterAr: '004 — اللوجستيات والمخزن المركزي',
-      workType: 'Full-Time',
-      bankNameEn: 'Banque Misr',
-      bankNameAr: 'بنك مصر',
-      bankHolderEn: 'Mostafa Shaaban El-Sawy',
-      bankHolderAr: 'مصطفى شعبان الصاوي',
-      bankAccountNum: '200010912344',
-      bankIban: 'EG45000401000109123440011',
-      bankSwift: 'BMISGEGXX',
-      bankBranchEn: 'Feisal Branch',
-      bankBranchAr: 'فرع فيصل الرئيسي',
-      commType: 'Fixed',
-      commRate: 0,
-      commAmount: 1000,
-      commMinSales: 30000,
-      commStartDate: '2026-02-01',
-      commEndDate: '2026-08-31',
-      insNumber: '66778899',
-      insSubDate: '2025-03-15',
-      insWage: 5000,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP12', 
-      name: 'Aya Mansour', 
-      nameAr: 'آية منصور', 
-      role: 'Senior Cashier', 
-      roleAr: 'كاشير ممتاز فرع', 
-      email: 'aya.m@ma7aly.com', 
-      departmentId: 'D2', 
-      sectionId: 'S2', 
-      groupId: 'G2', 
-      baseSalary: 4800, 
-      allowanceValue: 400, 
-      allowances: [{ id: 'al12', nameAr: 'بدل عجز خزينة وتمثيل', nameEn: 'Cash deficit allowance', amount: 400 }],
-      bonusValue: 450, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT2',
-      hireDate: '2025-07-15',
-      managerEn: 'Sameh Raafat',
-      managerAr: 'سامح رأفت',
-      grade: '02 — صراف فرع ثان',
-      costCenterEn: '003 — Cairo Branches',
-      costCenterAr: '003 — فروع القاهرة والمبيعات',
-      workType: 'Full-Time',
-      bankNameEn: 'National Bank of Egypt',
-      bankNameAr: 'البنك الأهلي المصري',
-      bankHolderEn: 'Aya Mansour Abas',
-      bankHolderAr: 'آية منصور عباس',
-      bankAccountNum: '500034560199',
-      bankIban: 'EG89000301000345601990012',
-      bankSwift: 'NBEGEGXX',
-      bankBranchEn: 'El Dokki Branch',
-      bankBranchAr: 'فرع الدقي',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '33441112',
-      insSubDate: '2025-07-20',
-      insWage: 4500,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP13', 
-      name: 'Sherif Nour', 
-      nameAr: 'شريف نور', 
-      role: 'Legal Advisor', 
-      roleAr: 'مستشار قانوني عقود العمل', 
-      email: 'sherif.n@ma7aly.com', 
-      departmentId: 'D1', 
-      sectionId: 'S1', 
-      groupId: 'G1', 
-      baseSalary: 11000, 
-      allowanceValue: 1200, 
-      allowances: [{ id: 'al13', nameAr: 'بدل مستشار وتمثيل خارجي للشركة', nameEn: 'Institutional legal representation', amount: 1200 }],
-      bonusValue: 1000, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT1',
-      hireDate: '2024-03-01',
-      managerEn: 'Ahmed Mohamed Ali',
-      managerAr: 'أحمد محمد علي',
-      grade: '05 — مستشار قانوني شؤون الموظفين',
-      costCenterEn: '001 — Finance HQ',
-      costCenterAr: '001 — إدارة الحسابات العامة',
-      workType: 'Full-Time',
-      bankNameEn: 'CIB Bank Egypt',
-      bankNameAr: 'البنك التجاري الدولي CIB',
-      bankHolderEn: 'Sherif Nour El Din',
-      bankHolderAr: 'شريف نور الدين علي',
-      bankAccountNum: '100045612349',
-      bankIban: 'EG12000201000456123490013',
-      bankSwift: 'CIBEEGXX',
-      bankBranchEn: 'Garden City Branch',
-      bankBranchAr: 'فرع جاردن سيتي',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '99887711',
-      insSubDate: '2024-03-05',
-      insWage: 10500,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP14', 
-      name: 'Rania Fouad', 
-      nameAr: 'رانيا فؤاد', 
-      role: 'Visual Merchandiser', 
-      roleAr: 'منسق معروضات وتصاميم فروع', 
-      email: 'rania.f@ma7aly.com', 
-      departmentId: 'D2', 
-      sectionId: 'S2', 
-      groupId: 'G2', 
-      baseSalary: 6700, 
-      allowanceValue: 500, 
-      allowances: [{ id: 'al14', nameAr: 'بدل تصميم وزيارات ميدانية', nameEn: 'Design visitation allowance', amount: 500 }],
-      bonusValue: 600, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT2',
-      hireDate: '2025-04-01',
-      managerEn: 'Sameh Raafat',
-      managerAr: 'سامح رأفت',
-      grade: '03 — مصمم فروع منسق علامة تجارية',
-      costCenterEn: '003 — Cairo Branches',
-      costCenterAr: '003 — فروع القاهرة والمبيعات',
-      workType: 'Full-Time',
-      bankNameEn: 'QNB AHLI',
-      bankNameAr: 'بنك قطري الوطني الأهلي QNB',
-      bankHolderEn: 'Rania Fouad',
-      bankHolderAr: 'رانيا فؤاد محمود',
-      bankAccountNum: '400055123999',
-      bankIban: 'EG7000050100040005512399914',
-      bankSwift: 'MSAREGXX',
-      bankBranchEn: 'Downtown Branch',
-      bankBranchAr: 'فرع وسط البلد',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '55667711',
-      insSubDate: '2025-04-05',
-      insWage: 6300,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP15', 
-      name: 'Youssef Khalil', 
-      nameAr: 'يوسف خليل', 
-      role: 'Warehouse Attendant', 
-      roleAr: 'موظف تجهيز واستلام مخازن', 
-      email: 'youssef.k@ma7aly.com', 
-      departmentId: 'D2', 
-      sectionId: 'S3', 
-      groupId: 'G3', 
-      baseSalary: 4200, 
-      allowanceValue: 400, 
-      allowances: [{ id: 'al15', nameAr: 'بدل مجهود عمل بدني وتحميل', nameEn: 'Physical logistics support allowance', amount: 400 }],
-      bonusValue: 300, 
-      deductValue: 50, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT3',
-      hireDate: '2025-08-20',
-      managerEn: 'Mona Ahmed',
-      managerAr: 'منى أحمد',
-      grade: '01 — فني مناولة وتجهيز بضائع',
-      costCenterEn: '004 — Central Logistics',
-      costCenterAr: '004 — اللوجستيات والمخزن المركزي',
-      workType: 'Full-Time',
-      bankNameEn: 'Banque Misr',
-      bankNameAr: 'بنك مصر',
-      bankHolderEn: 'Youssef Khalil Ibrahim',
-      bankHolderAr: 'يوسف خليل إبراهيم',
-      bankAccountNum: '200010915566',
-      bankIban: 'EG45000401000109155660015',
-      bankSwift: 'BMISGEGXX',
-      bankBranchEn: 'Imbaba Branch',
-      bankBranchAr: 'فرع إمبابة',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '32158941',
-      insSubDate: '2025-08-25',
-      insWage: 3900,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP16', 
-      name: 'Noha Tawfik', 
-      nameAr: 'نهى توفيق', 
-      role: 'Customer Care Specialist', 
-      roleAr: 'أخصائي العناية بالعملاء والدعم', 
-      email: 'noha.t@ma7aly.com', 
-      departmentId: 'D2', 
-      sectionId: 'S2', 
-      groupId: 'G2', 
-      baseSalary: 4900, 
-      allowanceValue: 300, 
-      allowances: [{ id: 'al16', nameAr: 'بدل اتصالات وحل شكاوى عملاء', nameEn: 'Telecommunications care allowance', amount: 300 }],
-      bonusValue: 500, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT2',
-      hireDate: '2025-05-10',
-      managerEn: 'Sameh Raafat',
-      managerAr: 'سامح رأفت',
-      grade: '02 — أخصائي اتصالات دعم',
-      costCenterEn: '003 — Cairo Branches',
-      costCenterAr: '003 — فروع القاهرة والمبيعات',
-      workType: 'Full-Time',
-      bankNameEn: 'National Bank of Egypt',
-      bankNameAr: 'البنك الأهلي المصري',
-      bankHolderEn: 'Noha Tawfik',
-      bankHolderAr: 'نهى توفيق عثمان',
-      bankAccountNum: '500034561239',
-      bankIban: 'EG89000301000345612390016',
-      bankSwift: 'NBEGEGXX',
-      bankBranchEn: 'Haram Branch',
-      bankBranchAr: 'فرع شارع الهرم الرئيسي',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '44521321',
-      insSubDate: '2025-05-15',
-      insWage: 4600,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP17', 
-      name: 'Khaled Abdelaziz', 
-      nameAr: 'خالد عبد العزيز', 
-      role: 'Procurement Officer', 
-      roleAr: 'مسؤول مشتريات وتوريد', 
-      email: 'khaled.a@ma7aly.com', 
-      departmentId: 'D1', 
-      sectionId: 'S1', 
-      groupId: 'G1', 
-      baseSalary: 7400, 
-      allowanceValue: 550, 
-      allowances: [{ id: 'al17', nameAr: 'بدل انتقالات مصانع وموردين وفحص', nameEn: 'Vendors inspection travel allowance', amount: 550 }],
-      bonusValue: 400, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT1',
-      hireDate: '2025-02-01',
-      managerEn: 'Ahmed Mohamed Ali',
-      managerAr: 'أحمد محمد علي',
-      grade: '03 — أخصائي تعاقدات وتوريد',
-      costCenterEn: '001 — Finance HQ',
-      costCenterAr: '001 — إدارة الحسابات العامة',
-      workType: 'Full-Time',
-      bankNameEn: 'CIB Bank Egypt',
-      bankNameAr: 'البنك التجاري الدولي CIB',
-      bankHolderEn: 'Khaled Abdelaziz',
-      bankHolderAr: 'خالد عبد العزيز فراج',
-      bankAccountNum: '100045644556',
-      bankIban: 'EG12000201000456445560017',
-      bankSwift: 'CIBEEGXX',
-      bankBranchEn: 'Mohandessin Branch',
-      bankBranchAr: 'فرع المهندسين',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '12457812',
-      insSubDate: '2025-02-05',
-      insWage: 7000,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP18', 
-      name: 'Dina Mourad', 
-      nameAr: 'دينا مراد', 
-      role: 'Digital Marketing Executive', 
-      roleAr: 'أخصائي تسويق رقمي وإعلانات', 
-      email: 'dina.m@ma7aly.com', 
-      departmentId: 'D1', 
-      sectionId: 'S1', 
-      groupId: 'G1', 
-      baseSalary: 6800, 
-      allowanceValue: 450, 
-      allowances: [{ id: 'al18', nameAr: 'بدل متابعة حملات تسويقية إلكترونية', nameEn: 'Web Ads optimization allowance', amount: 450 }],
-      bonusValue: 300, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT1',
-      hireDate: '2025-06-15',
-      managerEn: 'Ahmed Mohamed Ali',
-      managerAr: 'أحمد محمد علي',
-      grade: '03 — أخصائي تسويق وإعلانات',
-      costCenterEn: '001 — Finance HQ',
-      costCenterAr: '001 — إدارة الحسابات العامة',
-      workType: 'Full-Time',
-      bankNameEn: 'QNB AHLI',
-      bankNameAr: 'بنك قطري الوطني الأهلي QNB',
-      bankHolderEn: 'Dina Mourad Soliman',
-      bankHolderAr: 'دينا مراد سليمان',
-      bankAccountNum: '400055121212',
-      bankIban: 'EG7000050100040005512121218',
-      bankSwift: 'MSAREGXX',
-      bankBranchEn: 'Zamalek Branch',
-      bankBranchAr: 'فرع الزمالك الرئيسي',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '32145654',
-      insSubDate: '2025-06-20',
-      insWage: 6400,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP19', 
-      name: 'Amr Hegazi', 
-      nameAr: 'عمرو حجازي', 
-      role: 'Senior Data Analyst', 
-      roleAr: 'محلل بيانات أول', 
-      email: 'amr.h@ma7aly.com', 
-      departmentId: 'D1', 
-      sectionId: 'S1', 
-      groupId: 'G1', 
-      baseSalary: 10500, 
-      allowanceValue: 1000, 
-      allowances: [{ id: 'al19', nameAr: 'بدل تحليلات وبحوث سوق وتقارير', nameEn: 'Analytics visualization allowance', amount: 1000 }],
-      bonusValue: 500, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT1',
-      hireDate: '2024-11-01',
-      managerEn: 'Ahmed Mohamed Ali',
-      managerAr: 'أحمد محمد علي',
-      grade: '04 — محلل تجاري نظم القرار',
-      costCenterEn: '001 — Finance HQ',
-      costCenterAr: '001 — إدارة الحسابات العامة',
-      workType: 'Full-Time',
-      bankNameEn: 'CIB Bank Egypt',
-      bankNameAr: 'البنك التجاري الدولي CIB',
-      bankHolderEn: 'Amr Hegazi Aly',
-      bankHolderAr: 'عمرو حجازي علي',
-      bankAccountNum: '100045699887',
-      bankIban: 'EG12000201000456998870019',
-      bankSwift: 'CIBEEGXX',
-      bankBranchEn: 'Mohandessin Branch',
-      bankBranchAr: 'فرع المهندسين',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '12457896',
-      insSubDate: '2024-11-05',
-      insWage: 10000,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP20', 
-      name: 'Farida Selim', 
-      nameAr: 'فريدة سليم', 
-      role: 'Office Administrator', 
-      roleAr: 'سكرتارية وإدارة مكتبية', 
-      email: 'farida.s@ma7aly.com', 
-      departmentId: 'D1', 
-      sectionId: 'S1', 
-      groupId: 'G1', 
-      baseSalary: 5200, 
-      allowanceValue: 300, 
-      allowances: [{ id: 'al20', nameAr: 'بدل تأمين وتجهيز مراسلات وضيافة', nameEn: 'Office support logistics allowance', amount: 300 }],
-      bonusValue: 400, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT1',
-      hireDate: '2025-08-01',
-      managerEn: 'Ahmed Mohamed Ali',
-      managerAr: 'أحمد محمد علي',
-      grade: '02 — سكرتير إدارة عامة',
-      costCenterEn: '001 — Finance HQ',
-      costCenterAr: '001 — إدارة الحسابات العامة',
-      workType: 'Full-Time',
-      bankNameEn: 'National Bank of Egypt',
-      bankNameAr: 'البنك الأهلي المصري',
-      bankHolderEn: 'Farida Selim',
-      bankHolderAr: 'فريدة سليم محمود',
-      bankAccountNum: '500034567788',
-      bankIban: 'EG89000301000345677880020',
-      bankSwift: 'NBEGEGXX',
-      bankBranchEn: 'Zamalek Branch',
-      bankBranchAr: 'فرع الزمالك ش شريف',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '85412589',
-      insSubDate: '2025-08-05',
-      insWage: 4900,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP21', 
-      name: 'Hassan Roushdy', 
-      nameAr: 'حسن رشدي', 
-      role: 'Chief IT Support', 
-      roleAr: 'مسؤول الدعم الفني وتكنولوجيا المعلومات', 
-      email: 'hassan.r@ma7aly.com', 
-      departmentId: 'D1', 
-      sectionId: 'S1', 
-      groupId: 'G1', 
-      baseSalary: 7300, 
-      allowanceValue: 500, 
-      allowances: [{ id: 'al21', nameAr: 'بدل صيانة دورية ونظم الحواسب', nameEn: 'Hardware maintenance allowance', amount: 500 }],
-      bonusValue: 450, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT1',
-      hireDate: '2025-04-10',
-      managerEn: 'Ahmed Mohamed Ali',
-      managerAr: 'أحمد محمد علي',
-      grade: '03 — أخصائي دعم فني نظم معلومات',
-      costCenterEn: '001 — Finance HQ',
-      costCenterAr: '001 — إدارة الحسابات العامة',
-      workType: 'Full-Time',
-      bankNameEn: 'CIB Bank Egypt',
-      bankNameAr: 'البنك التجاري الدولي CIB',
-      bankHolderEn: 'Hassan Roushdy',
-      bankHolderAr: 'حسن رشدي حنفي',
-      bankAccountNum: '100045611322',
-      bankIban: 'EG12000201000456113220021',
-      bankSwift: 'CIBEEGXX',
-      bankBranchEn: 'Giza Branch',
-      bankBranchAr: 'فرع الجيزة الرئيسي',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '41258796',
-      insSubDate: '2025-04-15',
-      insWage: 6900,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP22', 
-      name: 'Hana El-Gamil', 
-      nameAr: 'هناء الجميل', 
-      role: 'Payroll Officer', 
-      roleAr: 'مسؤول الرواتب والمزايا', 
-      email: 'hana.g@ma7aly.com', 
-      departmentId: 'D1', 
-      sectionId: 'S1', 
-      groupId: 'G1', 
-      baseSalary: 7100, 
-      allowanceValue: 400, 
-      allowances: [{ id: 'al22', nameAr: 'بدل إعداد وبناء دفاتر الرواتب والضرائب', nameEn: 'Payroll preparation allowance', amount: 400 }],
-      bonusValue: 350, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT1',
-      hireDate: '2025-05-01',
-      managerEn: 'Ahmed Mohamed Ali',
-      managerAr: 'أحمد محمد علي',
-      grade: '03 — أخصائي حسابات رواتب موظفين',
-      costCenterEn: '001 — Finance HQ',
-      costCenterAr: '001 — إدارة الحسابات العامة',
-      workType: 'Full-Time',
-      bankNameEn: 'Banque Misr',
-      bankNameAr: 'بنك مصر',
-      bankHolderEn: 'Hana El-Gamil',
-      bankHolderAr: 'هناء الجميل حسن',
-      bankAccountNum: '200010915432',
-      bankIban: 'EG45000401000109154320022',
-      bankSwift: 'BMISGEGXX',
-      bankBranchEn: 'Nasr City Branch',
-      bankBranchAr: 'فرع عباس العقاد',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '65478912',
-      insSubDate: '2025-05-05',
-      insWage: 6700,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP23', 
-      name: 'Mahmoud Saad', 
-      nameAr: 'محمود سعد', 
-      role: 'Fleet Supervisor', 
-      roleAr: 'مشرف حركة ونقل مركبات', 
-      email: 'mahmoud.s@ma7aly.com', 
-      departmentId: 'D2', 
-      sectionId: 'S3', 
-      groupId: 'G3', 
-      baseSalary: 5600, 
-      allowanceValue: 600, 
-      allowances: [{ id: 'al23', nameAr: 'بدل تشغيل وصيانة أسطول المركبات', nameEn: 'Fleet operations support allowance', amount: 600 }],
-      bonusValue: 400, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT3',
-      hireDate: '2025-06-01',
-      managerEn: 'Mona Ahmed',
-      managerAr: 'منى أحمد',
-      grade: '02 — مشرف تشغيل نقليات بضائع',
-      costCenterEn: '004 — Central Logistics',
-      costCenterAr: '004 — اللوجستيات والمخزن المركزي',
-      workType: 'Full-Time',
-      bankNameEn: 'National Bank of Egypt',
-      bankNameAr: 'البنك الأهلي المصري',
-      bankHolderEn: 'Mahmoud Saad Abas',
-      bankHolderAr: 'محمود سعد عباس',
-      bankAccountNum: '500034569871',
-      bankIban: 'EG89000301000345698710023',
-      bankSwift: 'NBEGEGXX',
-      bankBranchEn: 'Ain Shams Branch',
-      bankBranchAr: 'فرع عين شمس',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '32145892',
-      insSubDate: '2025-06-05',
-      insWage: 5200,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-    { 
-      id: 'EMP24', 
-      name: 'Azza Hegazi', 
-      nameAr: 'عزة حجازي', 
-      role: 'Senior Receptionist', 
-      roleAr: 'موظف استقبال أول الإدارة', 
-      email: 'azza.h@ma7aly.com', 
-      departmentId: 'D1', 
-      sectionId: 'S1', 
-      groupId: 'G1', 
-      baseSalary: 4700, 
-      allowanceValue: 250, 
-      allowances: [{ id: 'al24', nameAr: 'بدل مظهر واستقبال زوار الإدارة', nameEn: 'Receptionist desk client representation', amount: 250 }],
-      bonusValue: 300, 
-      deductValue: 0, 
-      clockStatus: 'Checked-In', 
-      shiftId: 'SFT1',
-      hireDate: '2025-09-01',
-      managerEn: 'Ahmed Mohamed Ali',
-      managerAr: 'أحمد محمد علي',
-      grade: '01 — كاتب وموظف استقبال',
-      costCenterEn: '001 — Finance HQ',
-      costCenterAr: '001 — إدارة الحسابات العامة',
-      workType: 'Full-Time',
-      bankNameEn: 'Banque Misr',
-      bankNameAr: 'بنك مصر',
-      bankHolderEn: 'Azza Hegazi Ali',
-      bankHolderAr: 'عزة حجازي علي',
-      bankAccountNum: '200010915671',
-      bankIban: 'EG45000401000109156710024',
-      bankSwift: 'BMISGEGXX',
-      bankBranchEn: 'Downtown Giza Branch',
-      bankBranchAr: 'فرع الجيزة القديم',
-      commType: 'None',
-      commRate: 0,
-      commAmount: 0,
-      commMinSales: 0,
-      commStartDate: '',
-      commEndDate: '',
-      insNumber: '25418963',
-      insSubDate: '2025-09-05',
-      insWage: 4400,
-      insRateEmp: 11,
-      insRateComp: 18.75
-    },
-  ]);
 
   // Pagination states matching system requirement (default to 5 rows per page)
   const [currentPage, setCurrentPage] = useState(1);
@@ -1830,6 +1089,16 @@ export const EmployeesTab: React.FC<{
     }
   };
 
+  const nextEmployeeCode = () => {
+    let max = 100;
+    for (const emp of staff) {
+      const raw = String(emp.code || '');
+      const match = raw.match(/(\d+)\s*$/);
+      if (match) max = Math.max(max, Number(match[1]) || 0);
+    }
+    return `EMP-${String(max + 1).padStart(3, '0')}`;
+  };
+
   const openAddEmployeeModal = () => {
     setEditingEmpId(null);
     setIsEmpModalOpen(true);
@@ -1840,64 +1109,20 @@ export const EmployeesTab: React.FC<{
     setIsEmpModalOpen(true);
   };
 
-  const handleDeleteEmployee = (id: string) => {
-    if (confirm(lang === 'ar' ? 'هل أنت متأكد من رغبتك في حذف هذا الموظف؟' : 'Are you sure you want to delete this employee?')) {
+  const handleDeleteEmployee = async (id: string) => {
+    const ok = await confirmDelete(
+      lang === 'ar' ? 'هل أنت متأكد من رغبتك في حذف هذا الموظف؟' : 'Are you sure you want to delete this employee?',
+      { isAr: lang === 'ar' },
+    );
+    if (!ok) return;
+    try {
+      await removeStaffFromApi(id);
       setStaff(prev => prev.filter(emp => emp.id !== id));
-      triggerHrToast(lang === 'ar' ? 'تم حذف ملف الموظف بنجاح' : 'Employee profile deleted successfully!');
+      triggerHrToast(lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : (lang === 'ar' ? 'تعذر حذف الموظف' : 'Could not delete employee'), 'err');
     }
   };
-
-  // Multiple Shifts/Presets Database State
-  const [shifts, setShifts] = useState<ShiftPreset[]>([
-    {
-      id: 'SFT1',
-      nameEn: 'Standard Day Roster',
-      nameAr: 'الوردية الصباحية الموحدة',
-      periodsCount: 1,
-      daysLocked: { sun: false, mon: false, tue: false, wed: false, thu: false, fri: true, sat: true },
-      hours: {
-        sun: { p1In: '09:00', p1Out: '17:00', p2In: '17:00', p2Out: '21:00', p3In: '21:00', p3Out: '03:00' },
-        mon: { p1In: '09:00', p1Out: '17:00', p2In: '17:00', p2Out: '21:00', p3In: '21:00', p3Out: '03:00' },
-        tue: { p1In: '09:00', p1Out: '17:00', p2In: '17:00', p2Out: '21:00', p3In: '21:00', p3Out: '03:00' },
-        wed: { p1In: '09:00', p1Out: '17:00', p2In: '17:00', p2Out: '21:00', p3In: '21:00', p3Out: '03:00' },
-        thu: { p1In: '09:00', p1Out: '17:00', p2In: '17:00', p2Out: '21:00', p3In: '21:00', p3Out: '03:00' },
-        fri: { p1In: '09:00', p1Out: '17:00', p2In: '17:00', p2Out: '21:00', p3In: '21:00', p3Out: '03:00' },
-        sat: { p1In: '09:00', p1Out: '17:00', p2In: '17:00', p2Out: '21:00', p3In: '21:00', p3Out: '03:00' },
-      }
-    },
-    {
-      id: 'SFT2',
-      nameEn: 'Double-Shift Operations',
-      nameAr: 'وردية الفترتين المتعاقبة',
-      periodsCount: 2,
-      daysLocked: { sun: false, mon: false, tue: false, wed: false, thu: false, fri: true, sat: false },
-      hours: {
-        sun: { p1In: '08:00', p1Out: '15:00', p2In: '15:00', p2Out: '22:00', p3In: '22:00', p3Out: '06:00' },
-        mon: { p1In: '08:00', p1Out: '15:00', p2In: '15:00', p2Out: '22:00', p3In: '22:00', p3Out: '06:00' },
-        tue: { p1In: '08:00', p1Out: '15:00', p2In: '15:00', p2Out: '22:00', p3In: '22:00', p3Out: '06:00' },
-        wed: { p1In: '08:00', p1Out: '15:00', p2In: '15:00', p2Out: '22:00', p3In: '22:00', p3Out: '06:00' },
-        thu: { p1In: '08:00', p1Out: '15:00', p2In: '15:00', p2Out: '22:00', p3In: '22:00', p3Out: '06:00' },
-        fri: { p1In: '08:00', p1Out: '15:00', p2In: '15:00', p2Out: '22:00', p3In: '22:00', p3Out: '06:00' },
-        sat: { p1In: '08:00', p1Out: '15:00', p2In: '15:00', p2Out: '22:00', p3In: '22:00', p3Out: '06:00' },
-      }
-    },
-    {
-      id: 'SFT3',
-      nameEn: 'Triple Shift Duty',
-      nameAr: 'وردية الطوارئ وتأمين الثلاث فترات',
-      periodsCount: 3,
-      daysLocked: { sun: true, mon: false, tue: false, wed: false, thu: false, fri: false, sat: false },
-      hours: {
-        sun: { p1In: '08:00', p1Out: '16:00', p2In: '16:00', p2Out: '00:00', p3In: '00:00', p3Out: '08:00' },
-        mon: { p1In: '08:00', p1Out: '16:00', p2In: '16:00', p2Out: '00:00', p3In: '00:00', p3Out: '08:00' },
-        tue: { p1In: '08:00', p1Out: '16:00', p2In: '16:00', p2Out: '00:00', p3In: '00:00', p3Out: '08:00' },
-        wed: { p1In: '08:00', p1Out: '16:00', p2In: '16:00', p2Out: '00:00', p3In: '00:00', p3Out: '08:00' },
-        thu: { p1In: '08:00', p1Out: '16:00', p2In: '16:00', p2Out: '00:00', p3In: '00:00', p3Out: '08:00' },
-        fri: { p1In: '08:00', p1Out: '16:00', p2In: '16:00', p2Out: '00:00', p3In: '00:00', p3Out: '08:00' },
-        sat: { p1In: '08:00', p1Out: '16:00', p2In: '16:00', p2Out: '00:00', p3In: '00:00', p3Out: '08:00' },
-      }
-    }
-  ]);
 
   // 3. Working Shifts configuration with customizable weekdays (single, double, or triple period)
   const daysOfWeek = [
@@ -1926,7 +1151,10 @@ export const EmployeesTab: React.FC<{
   });
 
   // 4. Manual Attendance registry states & Biometric Imports logs Simulation
-  const [attendanceDate, setAttendanceDate] = useState<string>('2026-06-15');
+  const [attendanceDate, setAttendanceDate] = useState<string>(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  });
   const [attendanceSearchTerm, setAttendanceSearchTerm] = useState<string>('');
   const [attendanceDirViewMode, setAttendanceDirViewMode] = useState<'table' | 'kanban'>('table');
   const [isAttendanceColumnFiltersOpen, setIsAttendanceColumnFiltersOpen] = useState(false);
@@ -1936,73 +1164,55 @@ export const EmployeesTab: React.FC<{
   useEffect(() => {
     setAttendanceCurrentPage(1);
   }, [attendanceSearchTerm, attendanceDate]);
-  const [attendanceLogs, setAttendanceLogs] = useState([
-    { 
-      id: 'AL1', 
-      empId: 'EMP1',
-      branchId: 'b1',
-      timeIn1: '08:55 AM', 
-      timeOut1: '12:30 PM', 
-      timeIn2: '01:30 PM', 
-      timeOut2: '05:04 PM', 
-      timeIn3: '--', 
-      timeOut3: '--', 
-      mode: 'Biometric Fingerprint', 
-      status: 'On-Time' 
-    },
-    { 
-      id: 'AL2', 
-      empId: 'EMP3',
-      branchId: 'b1',
-      timeIn1: '09:45 AM', 
-      timeOut1: '12:15 PM', 
-      timeIn2: '01:00 PM', 
-      timeOut2: '04:30 PM', 
-      timeIn3: '05:00 PM', 
-      timeOut3: '07:30 PM', 
-      mode: 'Manual Portal Log', 
-      status: 'Multi-Period Duty' 
-    },
-    { 
-      id: 'AL3', 
-      empId: 'EMP4',
-      branchId: 'b1',
-      timeIn1: '09:00 AM', 
-      timeOut1: '01:00 PM', 
-      timeIn2: '02:00 PM', 
-      timeOut2: '--', 
-      timeIn3: '--', 
-      timeOut3: '--', 
-      mode: 'Biometric FaceID', 
-      status: 'Active Duty' 
-    },
-  ]);
+  const [attendanceLogs, setAttendanceLogs] = useState<StudioAttendanceLog[]>([]);
+
+  useEffect(() => {
+    if (activeMenu !== 'attendance' && activeMenu !== 'directory') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const day = activeMenu === 'directory' ? localToday() : attendanceDate;
+        const rows = await loadStudioAttendance(day, day);
+        if (!cancelled) setAttendanceLogs(rows);
+      } catch (err) {
+        console.error(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMenu, attendanceDate]);
+
+  useEffect(() => {
+    const today = localToday();
+    if (activeMenu === 'attendance' && attendanceDate !== today) return;
+    setStaff((prev) => {
+      let changed = false;
+      const next = prev.map((row) => {
+        const status = attendanceStatusForStaff(row, attendanceLogs, today);
+        if (row.clockStatus === status) return row;
+        changed = true;
+        return { ...row, clockStatus: status };
+      });
+      return changed ? next : prev;
+    });
+  }, [attendanceLogs, attendanceDate, staff.length, activeMenu]);
+
   const [importDragActive, setImportDragActive] = useState<boolean>(false);
   const [importedFileText, setImportedFileText] = useState<string | null>(null);
 
   // 5. Earnings & Deductions ledger registers
-  const [bonusesList, setBonusesList] = useState([
-    { id: 'B1', empId: 'EMP1', reasonAr: 'مكافأة جودة إغلاق الميزانية والالتزام', reasonEn: 'Excellence in ledger alignment & timing', amount: 800, date: '2026-06-12' },
-    { id: 'B2', empId: 'EMP3', reasonAr: 'عمولة تحقيق مبيعات فروع التجزئة', reasonEn: 'In-store retail target breakthrough credit', amount: 1200, date: '2026-06-14' }
-  ]);
-  const [deductionsList, setDeductionsList] = useState([
-    { id: 'DED1', empId: 'EMP2', reasonAr: 'تأخير متكرر وغياب يوم عمل دون عذر مقنع', reasonEn: 'Unexcused 1 full-day absence from retail station', amount: 400, date: '2026-06-10' },
-    { id: 'DED2', empId: 'EMP3', reasonAr: 'خصم عجز صندوق جزئي تم تسويته', reasonEn: 'Partial register balancing discrepancy deduction', amount: 150, date: '2026-06-11' }
-  ]);
-  const [allowancesList, setAllowancesList] = useState([
-    { id: 'ALW1', nameAr: 'بدل انتقال ومواصلات ومبيت خارجي', nameEn: 'Transit & accommodation allowances', amount: 500, type: 'Recurring' },
-    { id: 'ALW2', nameAr: 'بدل مخاطر عجز خزينة لكاشير مالي', nameEn: 'Risk liability and cashiering allowances', amount: 300, type: 'Base Contract' }
-  ]);
-  const [commissions, setCommissions] = useState([
-    { id: 'C1', empId: 'EMP3', baseSales: 45000, rate: 0.025, computed: 1125, status: 'Calculated' }
-  ]);
+  const [bonusesList, setBonusesList] = useState<StudioBonusRecord[]>([]);
+  const [deductionsList, setDeductionsList] = useState<StudioDeductionRecord[]>([]);
+  const [allowancesList, setAllowancesList] = useState([]);
+  const [commissions, setCommissions] = useState([]);
 
   // Extra config states
-  const [newBonusEmp, setNewBonusEmp] = useState('EMP1');
+  const [newBonusEmp, setNewBonusEmp] = useState('');
   const [newBonusAmount, setNewBonusAmount] = useState<number>(250);
   const [newBonusReason, setNewBonusReason] = useState('');
 
-  const [newDeductEmp, setNewDeductEmp] = useState('EMP2');
+  const [newDeductEmp, setNewDeductEmp] = useState('');
   const [newDeductAmount, setNewDeductAmount] = useState<number>(100);
   const [newDeductReason, setNewDeductReason] = useState('');
 
@@ -2024,11 +1234,11 @@ export const EmployeesTab: React.FC<{
   const [reportMonthBonusDeduct, setReportMonthBonusDeduct] = useState('all');
 
   // Pagination states for bonuses & deductions
-  const [bonusPageSize, setBonusPageSize] = useState<number>(5);
+  const [bonusPageSize, setBonusPageSize] = useState<number>(10);
   const [bonusCurrentPage, setBonusCurrentPage] = useState<number>(1);
   const [bonusDirViewMode, setBonusDirViewMode] = useState<'table' | 'kanban'>('table');
   const [isBonusColumnFiltersOpen, setIsBonusColumnFiltersOpen] = useState(false);
-  const [bonusDate, setBonusDate] = useState<string>('2026-06-15');
+  const [bonusDate, setBonusDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [bonusColumnSettingsOpen, setBonusColumnSettingsOpen] = useState(false);
   const [bonusVisibleColumns, setBonusVisibleColumns] = useState<Record<string, boolean>>({
     empId: true,
@@ -2046,11 +1256,11 @@ export const EmployeesTab: React.FC<{
     date: true,
     actions: true
   });
-  const [deductPageSize, setDeductPageSize] = useState<number>(5);
+  const [deductPageSize, setDeductPageSize] = useState<number>(10);
   const [deductCurrentPage, setDeductCurrentPage] = useState<number>(1);
   const [deductDirViewMode, setDeductDirViewMode] = useState<'table' | 'kanban'>('table');
   const [isDeductColumnFiltersOpen, setIsDeductColumnFiltersOpen] = useState(false);
-  const [deductDate, setDeductDate] = useState<string>('2026-06-15');
+  const [deductDate, setDeductDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [deductColumnSettingsOpen, setDeductColumnSettingsOpen] = useState(false);
   const [deductVisibleColumns, setDeductVisibleColumns] = useState<Record<string, boolean>>({
     empId: true,
@@ -2074,8 +1284,10 @@ export const EmployeesTab: React.FC<{
     const empName = emp ? (lang === 'ar' ? emp.nameAr : emp.name) : '';
     const query = bonusSearchQuery.toLowerCase();
     
+    const code = (b.employeeCode || '').toLowerCase();
     const matchesSearch = !query || 
       empName.toLowerCase().includes(query) ||
+      code.includes(query) ||
       b.empId.toLowerCase().includes(query) ||
       (b.reasonAr || '').toLowerCase().includes(query) ||
       (b.reasonEn || '').toLowerCase().includes(query);
@@ -2089,8 +1301,10 @@ export const EmployeesTab: React.FC<{
     const empName = emp ? (lang === 'ar' ? emp.nameAr : emp.name) : '';
     const query = deductSearchQuery.toLowerCase();
     
+    const code = (d.employeeCode || '').toLowerCase();
     const matchesSearch = !query || 
       empName.toLowerCase().includes(query) ||
+      code.includes(query) ||
       d.empId.toLowerCase().includes(query) ||
       (d.reasonAr || '').toLowerCase().includes(query) ||
       (d.reasonEn || '').toLowerCase().includes(query);
@@ -2123,11 +1337,7 @@ export const EmployeesTab: React.FC<{
     walletTransfer?: boolean;
     installments?: Array<{ month: string; amount: number }>;
   };
-  const [disbursalsList, setDisbursalsList] = useState<DisbursalRecord[]>([
-    { id: 'DSB1', empId: 'EMP1', type: 'advance', safeName: 'الخزينة الرئيسية', amount: 1500, date: '2026-06-10' },
-    { id: 'DSB2', empId: 'EMP3', type: 'salary', safeName: 'خزينة فرع التجمع', amount: 5000, date: '2026-06-25', salaryMonth: '2026-06' },
-    { id: 'DSB3', empId: 'EMP2', type: 'advance_carried', safeName: 'الخزينة الرئيسية', amount: 1000, date: '2026-06-15' },
-  ]);
+  const [disbursalsList, setDisbursalsList] = useState<DisbursalRecord[]>([]);
 
   const [newDisbursalEmp, setNewDisbursalEmp] = useState('');
   const [newDisbursalType, setNewDisbursalType] = useState<'advance' | 'advance_carried' | 'salary'>('salary');
@@ -2225,12 +1435,7 @@ export const EmployeesTab: React.FC<{
     customPayRate: number;
     code: string;
   };
-  const [leaveTypeCatalog, setLeaveTypeCatalog] = useState<LeaveTypeCatalog[]>([
-    { id: 'H1', nameAr: 'عطلة رسمية / أعياد', nameEn: 'Official Holiday', payType: 'full', customPayRate: 100, code: 'ع' },
-    { id: 'H2', nameAr: 'إجازة اعتيادية سنوية', nameEn: 'Annual Leave', payType: 'full', customPayRate: 100, code: 'س' },
-    { id: 'H3', nameAr: 'إجازة مرضية', nameEn: 'Sick Leave', payType: 'custom', customPayRate: 75, code: 'م' },
-    { id: 'H4', nameAr: 'إجازة بدون مرتب', nameEn: 'Unpaid Leave', payType: 'unpaid', customPayRate: 0, code: 'غ' },
-  ]);
+  const [leaveTypeCatalog, setLeaveTypeCatalog] = useState<LeaveTypeCatalog[]>([]);
   const [activeHolidayModal, setActiveHolidayModal] = useState<boolean>(false);
   const [editingHolidayItem, setEditingHolidayItem] = useState<{ id: string } | null>(null);
   const [holidayNameEn, setHolidayNameEn] = useState('');
@@ -2238,16 +1443,10 @@ export const EmployeesTab: React.FC<{
   const [holidayPayType, setHolidayPayType] = useState<'full' | 'unpaid' | 'custom'>('full');
   const [holidayCustomPayRate, setHolidayCustomPayRate] = useState(50);
   const [holidayCode, setHolidayCode] = useState('');
-  const [leaves, setLeaves] = useState([
-    { id: 'L1', empId: 'EMP2', reason: 'Sick leave report approved', reasonAr: 'وعكة صحية طارئة وتقرير معتمد', days: 3, status: 'Approved' },
-    { id: 'L2', empId: 'EMP4', reason: 'Personal holiday request', reasonAr: 'طلب عطلة اعتيادية سنوية', days: 5, status: 'Pending Approval' }
-  ]);
+  const [leaves, setLeaves] = useState([]);
 
   // 7. Salary Advance, Dividends, Payments & Slips
-  const [advanceOrders, setAdvanceOrders] = useState([
-    { id: 'AO1', empId: 'EMP2', loanAmount: 6000, monthlyDeduction: 1000, monthsTerm: 6, paidMonths: 2, totalRepaid: 2000, remMonths: 4, type: 'Amortized Advance' },
-    { id: 'AO2', empId: 'EMP3', loanAmount: 1500, monthlyDeduction: 500, monthsTerm: 3, paidMonths: 0, totalRepaid: 0, remMonths: 3, type: 'Deferred Short Advance' }
-  ]);
+  const [advanceOrders, setAdvanceOrders] = useState([]);
 
   // New Advance Issuing calculator
   const [newLoanEmp, setNewLoanEmp] = useState('EMP3');
@@ -2379,21 +1578,17 @@ export const EmployeesTab: React.FC<{
     sat: { p1In: '09:00', p1Out: '17:00', p2In: '17:00', p2Out: '21:00', p3In: '21:00', p3Out: '03:00' },
   });
 
-  // Financial allowances/deductions settings state
-  const [financialSettings, setFinancialSettings] = useState([
-    { id: 'FIN1', type: 'Allowance', nameEn: 'Transit & Commute Allowance', nameAr: 'بدل انتقال ومواصلات', amount: 500 },
-    { id: 'FIN2', type: 'Allowance', nameEn: 'Treasury Risk & Balancing Allowance', nameAr: 'بدل مخاطر عجز خزينة وكاشير', amount: 300 },
-    { id: 'FIN5', type: 'Bonus', nameEn: 'Fixed Performance Bonus', nameAr: 'حافز أداء ثابت', amount: 400 },
-    { id: 'FIN3', type: 'Deduction', nameEn: 'Uniform / Dress Code Penalty', nameAr: 'خصم مخالفة الزي الرسمي والمهندم', amount: 150 },
-    { id: 'FIN4', type: 'Deduction', nameEn: 'Equipment Misuse / Loss Penalty', nameAr: 'خصم سوء استخدام أجهزة العمل أو الإتلاف', amount: 250 },
-  ]);
+  // Financial allowances/deductions settings state (Turso via /hr/allowance-items & deduction-items)
+  const [financialSettings, setFinancialSettings] = useState<FinancialSettingItem[]>([]);
+  const [finSaving, setFinSaving] = useState(false);
+  const [orgSaving, setOrgSaving] = useState(false);
+  const [leaveSaving, setLeaveSaving] = useState(false);
 
   const [activeFinModal, setActiveFinModal] = useState<boolean>(false);
   const [editingFinItem, setEditingFinItem] = useState<{ id: string } | null>(null);
   const [finModalMode, setFinModalMode] = useState<'all' | 'fixedDeduction'>('all');
 
   const [finType, setFinType] = useState<'Allowance' | 'Deduction'>('Allowance');
-  const [finNameEn, setFinNameEn] = useState('');
   const [finNameAr, setFinNameAr] = useState('');
   const [finAmount, setFinAmount] = useState<number>(150);
 
@@ -2407,39 +1602,8 @@ export const EmployeesTab: React.FC<{
   };
   type IdentityType = { id: string; nameAr: string; nameEn: string; code: string };
 
-  const [attendancePermits, setAttendancePermits] = useState<AttendancePermit[]>([
-    {
-      id: 'P1',
-      nameAr: 'إذن انصراف مبكر شخصي',
-      nameEn: 'Personal Early Exit Permit',
-      payMode: 'unpaid',
-    },
-    {
-      id: 'P2',
-      nameAr: 'إذن تأخير صباحي',
-      nameEn: 'Morning Delay Permit',
-      payMode: 'custom',
-      customPayLabelAr: 'بأجر مخصص (50% من الأجر الطبيعي)',
-      customPayLabelEn: 'Custom Pay (50% of normal pay)',
-    },
-    {
-      id: 'P3',
-      nameAr: 'إذن مأمورية عمل خارجية',
-      nameEn: 'External Mission Permit',
-      payMode: 'full',
-    },
-    {
-      id: 'P4',
-      nameAr: 'إذن ظرف طارئ مدفوع',
-      nameEn: 'Paid Emergency Permit',
-      payMode: 'full',
-    },
-  ]);
-  const [identityTypes, setIdentityTypes] = useState<IdentityType[]>([
-    { id: 'IDT1', nameAr: 'بطاقة شخصية', nameEn: 'National ID card', code: 'NID' },
-    { id: 'IDT2', nameAr: 'جواز سفر', nameEn: 'Passport', code: 'PASS' },
-    { id: 'IDT3', nameAr: 'رخصة قيادة', nameEn: 'Driving license', code: 'DRV' },
-  ]);
+  const [attendancePermits, setAttendancePermits] = useState<AttendancePermit[]>([]);
+  const [identityTypes, setIdentityTypes] = useState<IdentityType[]>([]);
 
   const [activePermitModal, setActivePermitModal] = useState(false);
   const [editingPermitId, setEditingPermitId] = useState<string | null>(null);
@@ -2455,12 +1619,71 @@ export const EmployeesTab: React.FC<{
   const [identityNameEn, setIdentityNameEn] = useState('');
   const [identityCode, setIdentityCode] = useState('');
 
-  // Toast feedback
+  // Toast feedback (must sit above EmployeeRegistrationModal z-[150])
   const [hrToast, setHrToast] = useState<string | null>(null);
-  const triggerHrToast = (msg: string) => {
+  const [hrToastTone, setHrToastTone] = useState<'ok' | 'err'>('ok');
+  const hrToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const empSaveLock = useRef(false);
+  const bonusSaveLock = useRef(false);
+  const deductSaveLock = useRef(false);
+  const triggerHrToast = useCallback((msg: string, tone: 'ok' | 'err' = 'ok') => {
+    setHrToastTone(tone);
     setHrToast(msg);
-    setTimeout(() => setHrToast(null), 3500);
-  };
+    if (hrToastTimer.current) clearTimeout(hrToastTimer.current);
+    hrToastTimer.current = setTimeout(() => setHrToast(null), tone === 'err' ? 6000 : 3500);
+  }, []);
+
+  useEffect(() => {
+    if (activeMenu !== 'bonus') return;
+    let cancelled = false;
+    const { year, month } = monthFilterToApi(bonusFilterMonth);
+    void (async () => {
+      try {
+        const rows = await loadStudioBonuses(year, month);
+        if (!cancelled) setBonusesList(rows);
+      } catch (err) {
+        console.error(err);
+        if (!cancelled) {
+          triggerHrToast(
+            lang === 'ar' ? 'تعذر تحميل سجل المكافآت' : 'Could not load bonuses',
+            'err',
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMenu, bonusFilterMonth, lang]);
+
+  useEffect(() => {
+    if (activeMenu !== 'deduct') return;
+    let cancelled = false;
+    const { year, month } = monthFilterToApi(deductFilterMonth);
+    void (async () => {
+      try {
+        const rows = await loadStudioDeductions(year, month);
+        if (!cancelled) setDeductionsList(rows);
+      } catch (err) {
+        console.error(err);
+        if (!cancelled) {
+          triggerHrToast(
+            lang === 'ar' ? 'تعذر تحميل سجل الخصومات' : 'Could not load deductions',
+            'err',
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMenu, deductFilterMonth, lang]);
+
+  useEffect(() => {
+    if (!staff.length) return;
+    setNewBonusEmp((prev) => (prev && staff.some((s) => s.id === prev) ? prev : staff[0].id));
+    setNewDeductEmp((prev) => (prev && staff.some((s) => s.id === prev) ? prev : staff[0].id));
+  }, [staff]);
 
   // Start Edit Operations
   const startEditDept = (dept: Department) => {
@@ -2495,8 +1718,8 @@ export const EmployeesTab: React.FC<{
     setActiveOrgModal('group');
   };
 
-  // Delete Operations (prevent deleting linked items)
-  const handleDeleteDept = (id: string) => {
+  // Delete Operations (persist to Turso API)
+  const handleDeleteDept = async (id: string) => {
     const isLinkedToStaff = staff.some(s => s.departmentId === id);
     const isLinkedToSection = sections.some(sec => sec.deptId === id);
     if (isLinkedToStaff || isLinkedToSection) {
@@ -2507,11 +1730,21 @@ export const EmployeesTab: React.FC<{
       );
       return;
     }
-    setDepartments(departments.filter(d => d.id !== id));
-    triggerHrToast(lang === 'ar' ? 'تم حذف الإدارة بنجاح' : 'Department deleted successfully.');
+    const ok = await confirmDelete(
+      lang === 'ar' ? 'هل أنت متأكد من حذف هذه الإدارة؟' : 'Are you sure you want to delete this department?',
+      { isAr: lang === 'ar' },
+    );
+    if (!ok) return;
+    try {
+      await removeDepartment(id);
+      setDepartments(departments.filter(d => d.id !== id));
+      triggerHrToast(lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (e) {
+      triggerHrToast(e instanceof Error ? e.message : 'Delete failed');
+    }
   };
 
-  const handleDeleteSection = (id: string) => {
+  const handleDeleteSection = async (id: string) => {
     const isLinked = staff.some(s => s.sectionId === id);
     if (isLinked) {
       triggerHrToast(
@@ -2521,11 +1754,21 @@ export const EmployeesTab: React.FC<{
       );
       return;
     }
-    setSections(sections.filter(s => s.id !== id));
-    triggerHrToast(lang === 'ar' ? 'تم حذف القسم بنجاح' : 'Section deleted successfully.');
+    const ok = await confirmDelete(
+      lang === 'ar' ? 'هل أنت متأكد من حذف هذا القسم؟' : 'Are you sure you want to delete this section?',
+      { isAr: lang === 'ar' },
+    );
+    if (!ok) return;
+    try {
+      await removeSection(id);
+      setSections(sections.filter(s => s.id !== id));
+      triggerHrToast(lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (e) {
+      triggerHrToast(e instanceof Error ? e.message : 'Delete failed');
+    }
   };
 
-  const handleDeleteJobTitle = (id: string) => {
+  const handleDeleteJobTitle = async (id: string) => {
     const jt = jobTitles.find(j => j.id === id);
     if (jt) {
       const isLinked = staff.some(s => s.role === jt.titleEn || s.roleAr === jt.titleAr);
@@ -2538,11 +1781,21 @@ export const EmployeesTab: React.FC<{
         return;
       }
     }
-    setJobTitles(jobTitles.filter(j => j.id !== id));
-    triggerHrToast(lang === 'ar' ? 'تم حذف المسمى الوظيفي بنجاح' : 'Job Title deleted successfully.');
+    const ok = await confirmDelete(
+      lang === 'ar' ? 'هل أنت متأكد من حذف هذا المسمى الوظيفي؟' : 'Are you sure you want to delete this job title?',
+      { isAr: lang === 'ar' },
+    );
+    if (!ok) return;
+    try {
+      await removeJobTitle(id);
+      setJobTitles(jobTitles.filter(j => j.id !== id));
+      triggerHrToast(lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (e) {
+      triggerHrToast(e instanceof Error ? e.message : 'Delete failed');
+    }
   };
 
-  const handleDeleteGroup = (id: string) => {
+  const handleDeleteGroup = async (id: string) => {
     const isLinked = staff.some(s => s.groupId === id);
     if (isLinked) {
       triggerHrToast(
@@ -2552,88 +1805,104 @@ export const EmployeesTab: React.FC<{
       );
       return;
     }
-    setEmployeeGroups(employeeGroups.filter(g => g.id !== id));
-    triggerHrToast(lang === 'ar' ? 'تم حذف مجموعة الموظفين بنجاح' : 'Employee group deleted successfully.');
-  };
-
-  // Financial system configuration handlers
-  const handleSaveFinItem = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!finNameAr.trim()) return;
-    const resolvedType = finModalMode === 'fixedDeduction' ? 'Deduction' : finType;
-    const resolvedNameEn = finNameEn.trim() || finNameAr.trim();
-
-    if (editingFinItem) {
-      setFinancialSettings(prev => prev.map(item => {
-        if (item.id === editingFinItem.id) {
-          return {
-            ...item,
-            type: resolvedType,
-            nameEn: resolvedNameEn,
-            nameAr: finNameAr.trim(),
-            amount: finAmount
-          };
-        }
-        return item;
-      }));
-      triggerHrToast(
-        finModalMode === 'fixedDeduction'
-          ? (lang === 'ar' ? 'تم تعديل الاستقطاع الثابت بنجاح' : 'Fixed deduction updated successfully!')
-          : (lang === 'ar' ? 'تم تعديل بند النظام المالي بنجاح' : 'Financial setup item updated successfully!'),
-      );
-    } else {
-      const nextId = `FIN${Date.now()}`;
-      setFinancialSettings(prev => [
-        ...prev,
-        {
-          id: nextId,
-          type: resolvedType,
-          nameEn: resolvedNameEn,
-          nameAr: finNameAr.trim(),
-          amount: finAmount
-        }
-      ]);
-      triggerHrToast(
-        finModalMode === 'fixedDeduction'
-          ? (lang === 'ar' ? 'تم إضافة الاستقطاع الثابت بنجاح' : 'Fixed deduction registered successfully!')
-          : (lang === 'ar' ? 'تم إضافة البند المالي الجديد بنجاح' : 'New financial item registered successfully!'),
-      );
+    const ok = await confirmDelete(
+      lang === 'ar' ? 'هل أنت متأكد من حذف مجموعة الموظفين؟' : 'Are you sure you want to delete this employee group?',
+      { isAr: lang === 'ar' },
+    );
+    if (!ok) return;
+    try {
+      await removeEmployeeGroup(id);
+      setEmployeeGroups(employeeGroups.filter(g => g.id !== id));
+      triggerHrToast(lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (e) {
+      triggerHrToast(e instanceof Error ? e.message : 'Delete failed');
     }
-
-    // Reset and close
-    setFinNameAr('');
-    setFinNameEn('');
-    setFinAmount(150);
-    setEditingFinItem(null);
-    setFinModalMode('all');
-    setActiveFinModal(false);
+  };
+  // Financial system configuration handlers — persist to Turso
+  const handleSaveFinItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!finNameAr.trim() || finSaving) return;
+    const resolvedType = finModalMode === 'fixedDeduction' ? 'Deduction' : finType;
+    const name = finNameAr.trim();
+    const body = { name, default_amount: finAmount };
+    const api = resolvedType === 'Allowance' ? allowanceItemsApi : deductionItemsApi;
+    setFinSaving(true);
+    try {
+      const saved = editingFinItem
+        ? await api.update(editingFinItem.id, body)
+        : await api.create(body);
+      const mapped = catalogToFinancial(saved, resolvedType);
+      setFinancialSettings((prev) => {
+        const without = prev.filter((item) => item.id !== mapped.id);
+        if (editingFinItem) {
+          return prev.map((item) => (item.id === editingFinItem.id ? mapped : item));
+        }
+        return [mapped, ...without];
+      });
+      triggerHrToast(
+        finModalMode === 'fixedDeduction'
+          ? (lang === 'ar'
+              ? editingFinItem
+                ? 'تم تعديل الاستقطاع الثابت وحفظه'
+                : 'تم الاضافة بنجاح'
+              : editingFinItem
+                ? 'Saved successfully'
+                : 'Added successfully')
+          : (lang === 'ar'
+              ? editingFinItem
+                ? 'تم تعديل البند المالي وحفظه'
+                : 'تم الاضافة بنجاح'
+              : editingFinItem
+                ? 'Saved successfully'
+                : 'Added successfully'),
+      );
+      setFinNameAr('');
+      setFinAmount(150);
+      setEditingFinItem(null);
+      setFinModalMode('all');
+      setActiveFinModal(false);
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setFinSaving(false);
+    }
   };
 
-  const startEditFin = (item: any) => {
+  const startEditFin = (item: FinancialSettingItem) => {
     setFinModalMode('all');
     setFinType(item.type);
-    setFinNameEn(item.nameEn);
-    setFinNameAr(item.nameAr);
+    setFinNameAr(item.nameAr || item.nameEn);
     setFinAmount(item.amount);
     setEditingFinItem({ id: item.id });
     setActiveFinModal(true);
   };
 
-  const handleDeleteFin = (id: string) => {
-    setFinancialSettings(prev => prev.filter(item => item.id !== id));
-    triggerHrToast(lang === 'ar' ? 'تم حذف البند المالي بنجاح' : 'Financial item removed successfully!');
+  const handleDeleteFin = async (id: string) => {
+    const row = financialSettings.find((item) => item.id === id);
+    if (!row) return;
+    const ok = await confirmDelete(
+      lang === 'ar' ? 'هل أنت متأكد من حذف هذا البند المالي؟' : 'Are you sure you want to delete this financial item?',
+      { isAr: lang === 'ar' },
+    );
+    if (!ok) return;
+    const api = row.type === 'Allowance' ? allowanceItemsApi : deductionItemsApi;
+    try {
+      await api.remove(id);
+      setFinancialSettings((prev) => prev.filter((item) => item.id !== id));
+      triggerHrToast(lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : 'Delete failed');
+    }
   };
 
   const openFixedDeductionModal = (item?: { id: string; nameEn: string; nameAr: string; amount: number }) => {
     setFinModalMode('fixedDeduction');
     setFinType('Deduction');
     if (item) {
-      setFinNameEn(item.nameEn);
-      setFinNameAr(item.nameAr);
+      setFinNameAr(item.nameAr || item.nameEn);
       setFinAmount(item.amount);
       setEditingFinItem({ id: item.id });
     } else {
-      setFinNameEn('');
       setFinNameAr('');
       setFinAmount(150);
       setEditingFinItem(null);
@@ -2652,28 +1921,57 @@ export const EmployeesTab: React.FC<{
   const permitDotClass = (mode: AttendancePermit['payMode']) =>
     mode === 'full' ? 'bg-emerald-500' : mode === 'unpaid' ? 'bg-rose-500' : 'bg-amber-500';
 
-  const handleSavePermit = (e: React.FormEvent) => {
+  const handleSavePermit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!permitNameAr.trim()) return;
-    const payload: AttendancePermit = {
-      id: editingPermitId || `PRM${Date.now()}`,
-      nameAr: permitNameAr.trim(),
-      nameEn: permitNameEn.trim() || permitNameAr.trim(),
-      payMode: permitPayMode,
-      customPayLabelAr: permitPayMode === 'custom' ? (permitCustomAr.trim() || 'بأجر مخصص') : undefined,
-      customPayLabelEn: permitPayMode === 'custom' ? (permitCustomEn.trim() || 'Custom pay') : undefined,
-    };
-    setAttendancePermits((prev) =>
-      editingPermitId ? prev.map((row) => (row.id === editingPermitId ? payload : row)) : [...prev, payload],
-    );
-    triggerHrToast(lang === 'ar' ? 'تم حفظ الإذن بنجاح' : 'Permit saved successfully!');
-    setActivePermitModal(false);
-    setEditingPermitId(null);
-    setPermitNameAr('');
-    setPermitNameEn('');
-    setPermitPayMode('full');
-    setPermitCustomAr('');
-    setPermitCustomEn('');
+    if (!permitNameAr.trim() || orgSaving) return;
+    const name = permitNameAr.trim();
+    const customLabel =
+      permitPayMode === 'custom'
+        ? permitCustomAr.trim() || permitCustomEn.trim() || 'بأجر مخصص'
+        : '';
+    setOrgSaving(true);
+    try {
+      const saved = editingPermitId
+        ? await attendancePermitTypesApi.update(editingPermitId, {
+            name,
+            pay_mode: permitPayMode,
+            custom_pay_label: customLabel,
+          })
+        : await attendancePermitTypesApi.create({
+            name,
+            pay_mode: permitPayMode,
+            custom_pay_label: customLabel,
+          });
+      const mapped: AttendancePermit = {
+        id: saved.id,
+        nameAr: saved.name,
+        nameEn: saved.name,
+        payMode: (saved.pay_mode === 'unpaid' || saved.pay_mode === 'custom'
+          ? saved.pay_mode
+          : 'full') as 'full' | 'unpaid' | 'custom',
+        customPayLabelAr: saved.custom_pay_label || undefined,
+        customPayLabelEn: saved.custom_pay_label || undefined,
+      };
+      setAttendancePermits((prev) =>
+        editingPermitId
+          ? prev.map((row) => (row.id === editingPermitId ? mapped : row))
+          : [mapped, ...prev.filter((row) => row.id !== mapped.id)],
+      );
+      triggerHrToast(
+        lang === 'ar' ? 'تم الاضافة بنجاح' : 'Added successfully',
+      );
+      setActivePermitModal(false);
+      setEditingPermitId(null);
+      setPermitNameAr('');
+      setPermitNameEn('');
+      setPermitPayMode('full');
+      setPermitCustomAr('');
+      setPermitCustomEn('');
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setOrgSaving(false);
+    }
   };
 
   const startEditPermit = (row: AttendancePermit) => {
@@ -2686,29 +1984,57 @@ export const EmployeesTab: React.FC<{
     setActivePermitModal(true);
   };
 
-  const handleDeletePermit = (id: string) => {
-    setAttendancePermits((prev) => prev.filter((row) => row.id !== id));
-    triggerHrToast(lang === 'ar' ? 'تم حذف الإذن بنجاح' : 'Permit removed successfully!');
+  const handleDeletePermit = async (id: string) => {
+    const ok = await confirmDelete(
+      lang === 'ar' ? 'هل أنت متأكد من حذف إذن الانصراف؟' : 'Are you sure you want to delete this attendance permit?',
+      { isAr: lang === 'ar' },
+    );
+    if (!ok) return;
+    try {
+      await attendancePermitTypesApi.remove(id);
+      setAttendancePermits((prev) => prev.filter((row) => row.id !== id));
+      triggerHrToast(
+        lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully',
+      );
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : 'Delete failed');
+    }
   };
 
-  const handleSaveIdentity = (e: React.FormEvent) => {
+  const handleSaveIdentity = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!identityNameAr.trim()) return;
-    const payload: IdentityType = {
-      id: editingIdentityId || `IDT${Date.now()}`,
-      nameAr: identityNameAr.trim(),
-      nameEn: identityNameEn.trim() || identityNameAr.trim(),
-      code: (identityCode.trim() || 'ID').toUpperCase(),
-    };
-    setIdentityTypes((prev) =>
-      editingIdentityId ? prev.map((row) => (row.id === editingIdentityId ? payload : row)) : [...prev, payload],
-    );
-    triggerHrToast(lang === 'ar' ? 'تم حفظ نوع الهوية بنجاح' : 'Identity type saved successfully!');
-    setActiveIdentityModal(false);
-    setEditingIdentityId(null);
-    setIdentityNameAr('');
-    setIdentityNameEn('');
-    setIdentityCode('');
+    if (!identityNameAr.trim() || orgSaving) return;
+    const name = identityNameAr.trim();
+    const code = (identityCode.trim() || 'ID').toUpperCase();
+    setOrgSaving(true);
+    try {
+      const saved = editingIdentityId
+        ? await identityDocumentTypesApi.update(editingIdentityId, { name })
+        : await identityDocumentTypesApi.create({ name, code });
+      const mapped: IdentityType = {
+        id: saved.id,
+        nameAr: saved.name,
+        nameEn: saved.name,
+        code: saved.code || code,
+      };
+      setIdentityTypes((prev) =>
+        editingIdentityId
+          ? prev.map((row) => (row.id === editingIdentityId ? mapped : row))
+          : [mapped, ...prev.filter((row) => row.id !== mapped.id)],
+      );
+      triggerHrToast(
+        lang === 'ar' ? 'تم الاضافة بنجاح' : 'Added successfully',
+      );
+      setActiveIdentityModal(false);
+      setEditingIdentityId(null);
+      setIdentityNameAr('');
+      setIdentityNameEn('');
+      setIdentityCode('');
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setOrgSaving(false);
+    }
   };
 
   const startEditIdentity = (row: IdentityType) => {
@@ -2719,9 +2045,21 @@ export const EmployeesTab: React.FC<{
     setActiveIdentityModal(true);
   };
 
-  const handleDeleteIdentity = (id: string) => {
-    setIdentityTypes((prev) => prev.filter((row) => row.id !== id));
-    triggerHrToast(lang === 'ar' ? 'تم حذف نوع الهوية بنجاح' : 'Identity type removed successfully!');
+  const handleDeleteIdentity = async (id: string) => {
+    const ok = await confirmDelete(
+      lang === 'ar' ? 'هل أنت متأكد من حذف نوع الهوية؟' : 'Are you sure you want to delete this identity type?',
+      { isAr: lang === 'ar' },
+    );
+    if (!ok) return;
+    try {
+      await identityDocumentTypesApi.remove(id);
+      setIdentityTypes((prev) => prev.filter((row) => row.id !== id));
+      triggerHrToast(
+        lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully',
+      );
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : 'Delete failed');
+    }
   };
 
   // Holidays system configuration handlers
@@ -2737,33 +2075,51 @@ export const EmployeesTab: React.FC<{
   const leaveDotClass = (payType: LeaveTypeCatalog['payType']) =>
     payType === 'unpaid' ? 'bg-rose-500' : payType === 'custom' ? 'bg-amber-500' : 'bg-emerald-500';
 
-  const handleSaveHoliday = (e: React.FormEvent) => {
+  const handleSaveHoliday = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!holidayNameAr.trim()) return;
-    const nameAr = holidayNameAr.trim();
-    const nameEn = (holidayNameEn || holidayNameAr).trim();
-    const payload: LeaveTypeCatalog = {
-      id: editingHolidayItem?.id || `H${leaveTypeCatalog.length + 1}`,
-      nameAr,
-      nameEn,
-      payType: holidayPayType,
-      customPayRate: holidayPayType === 'custom' ? holidayCustomPayRate : holidayPayType === 'full' ? 100 : 0,
-      code: holidayCode.trim(),
-    };
-    if (editingHolidayItem) {
-      setLeaveTypeCatalog((prev) => prev.map((item) => (item.id === editingHolidayItem.id ? payload : item)));
-      triggerHrToast(lang === 'ar' ? 'تم تعديل نوع الإجازة بنجاح' : 'Leave type updated successfully!');
-    } else {
-      setLeaveTypeCatalog((prev) => [...prev, payload]);
-      triggerHrToast(lang === 'ar' ? 'تم إضافة نوع إجازة بنجاح' : 'Leave type added successfully!');
+    if (!holidayNameAr.trim() || leaveSaving) return;
+    const name = holidayNameAr.trim();
+    const code = holidayCode.trim() || undefined;
+    setLeaveSaving(true);
+    try {
+      const saved = editingHolidayItem
+        ? await leaveTypesApi.update(editingHolidayItem.id, { name })
+        : await leaveTypesApi.create({ name, code });
+      const mapped: LeaveTypeCatalog = {
+        ...catalogToLeaveType(saved),
+        payType: holidayPayType,
+        customPayRate:
+          holidayPayType === 'custom' ? holidayCustomPayRate : holidayPayType === 'full' ? 100 : 0,
+        code: saved.code || holidayCode.trim(),
+        nameAr: name,
+        nameEn: (holidayNameEn || name).trim(),
+      };
+      setLeaveTypeCatalog((prev) =>
+        editingHolidayItem
+          ? prev.map((item) => (item.id === editingHolidayItem.id ? mapped : item))
+          : [mapped, ...prev.filter((item) => item.id !== mapped.id)],
+      );
+      triggerHrToast(
+        lang === 'ar'
+          ? editingHolidayItem
+            ? 'تم تعديل نوع الإجازة وحفظه'
+            : 'تم الاضافة بنجاح'
+          : editingHolidayItem
+            ? 'Saved successfully'
+            : 'Added successfully',
+      );
+      setHolidayNameAr('');
+      setHolidayNameEn('');
+      setHolidayPayType('full');
+      setHolidayCustomPayRate(50);
+      setHolidayCode('');
+      setEditingHolidayItem(null);
+      setActiveHolidayModal(false);
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setLeaveSaving(false);
     }
-    setHolidayNameAr('');
-    setHolidayNameEn('');
-    setHolidayPayType('full');
-    setHolidayCustomPayRate(50);
-    setHolidayCode('');
-    setEditingHolidayItem(null);
-    setActiveHolidayModal(false);
   };
 
   const startEditHoliday = (item: LeaveTypeCatalog) => {
@@ -2776,15 +2132,25 @@ export const EmployeesTab: React.FC<{
     setActiveHolidayModal(true);
   };
 
-  const handleDeleteHoliday = (id: string) => {
-    setLeaveTypeCatalog((prev) => prev.filter((item) => item.id !== id));
-    triggerHrToast(lang === 'ar' ? 'تم حذف نوع الإجازة' : 'Leave type removed successfully!');
+  const handleDeleteHoliday = async (id: string) => {
+    const ok = await confirmDelete(
+      lang === 'ar' ? 'هل أنت متأكد من حذف نوع الإجازة؟' : 'Are you sure you want to delete this leave type?',
+      { isAr: lang === 'ar' },
+    );
+    if (!ok) return;
+    try {
+      await leaveTypesApi.remove(id);
+      setLeaveTypeCatalog((prev) => prev.filter((item) => item.id !== id));
+      triggerHrToast(lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : 'Delete failed');
+    }
   };
 
   // Shift presets system configuration handlers
-  const handleSaveShiftPreset = (e: React.FormEvent) => {
+  const handleSaveShiftPreset = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!shiftPresetName.trim()) return;
+    if (!shiftPresetName.trim() || shiftSaveLock.current) return;
     const name = shiftPresetName.trim();
     const otSettings: ShiftOtSettings = {
       mode: shiftOtMode,
@@ -2793,50 +2159,42 @@ export const EmployeesTab: React.FC<{
       lateAfterMinutes: shiftLateAfterMinutes,
       otAfterMinutes: shiftOtAfterMinutes,
     };
-
-    if (editingShiftPreset) {
-      setShifts(prev => prev.map(item => {
-        if (item.id === editingShiftPreset.id) {
-          return {
-            ...item,
-            nameEn: name,
-            nameAr: name,
-            periodsCount: shiftPresetPeriodsCount,
-            daysLocked: { ...shiftPresetDaysLocked },
-            hours: JSON.parse(JSON.stringify(shiftPresetHours)),
-            otSettings,
-          };
+    shiftSaveLock.current = true;
+    try {
+      const saved = await saveShiftToApi({
+        id: editingShiftPreset?.id,
+        name,
+        periodsCount: shiftPresetPeriodsCount,
+        daysLocked: { ...shiftPresetDaysLocked },
+        hours: JSON.parse(JSON.stringify(shiftPresetHours)),
+        otSettings,
+      });
+      setShifts((prev) => {
+        if (editingShiftPreset) {
+          return prev.map((item) => (item.id === editingShiftPreset.id ? { ...item, ...saved } : item));
         }
-        return item;
-      }));
-      triggerHrToast(lang === 'ar' ? 'تم تعديل مسمى وتوقيتات الوردية بنجاح!' : 'Shift preset updated successfully!');
-    } else {
-      const nextId = `SFT${shifts.length + 1}`;
-      setShifts(prev => [
-        ...prev,
-        {
-          id: nextId,
-          nameEn: name,
-          nameAr: name,
-          periodsCount: shiftPresetPeriodsCount,
-          daysLocked: { ...shiftPresetDaysLocked },
-          hours: JSON.parse(JSON.stringify(shiftPresetHours)),
-          otSettings,
-        }
-      ]);
-      triggerHrToast(lang === 'ar' ? 'تم إنشاء الوردية الجديدة بنجاح!' : 'New shift preset added successfully!');
+        return [...prev.filter((s) => s.id !== saved.id), saved as ShiftPreset];
+      });
+      triggerHrToast(
+        editingShiftPreset
+          ? (lang === 'ar' ? 'تم الحفظ بنجاح' : 'Saved successfully')
+          : (lang === 'ar' ? 'تم الاضافة بنجاح' : 'Added successfully'),
+      );
+      setShiftPresetName('');
+      setShiftOtMode('monthly_hours');
+      setShiftLateValue(1);
+      setShiftOtValue(1.5);
+      setShiftLateAfterMinutes(15);
+      setShiftOtAfterMinutes(30);
+      setShiftPresetPeriodsCount(1);
+      setShiftPresetDaysLocked({ sun: false, mon: false, tue: false, wed: false, thu: false, fri: true, sat: true });
+      setEditingShiftPreset(null);
+      setActiveShiftModal(false);
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : (lang === 'ar' ? 'تعذر حفظ الوردية' : 'Could not save shift'), 'err');
+    } finally {
+      shiftSaveLock.current = false;
     }
-
-    setShiftPresetName('');
-    setShiftOtMode('monthly_hours');
-    setShiftLateValue(1);
-    setShiftOtValue(1.5);
-    setShiftLateAfterMinutes(15);
-    setShiftOtAfterMinutes(30);
-    setShiftPresetPeriodsCount(1);
-    setShiftPresetDaysLocked({ sun: false, mon: false, tue: false, wed: false, thu: false, fri: true, sat: true });
-    setEditingShiftPreset(null);
-    setActiveShiftModal(false);
   };
 
   const startEditShiftPreset = (item: ShiftPreset) => {
@@ -2854,117 +2212,180 @@ export const EmployeesTab: React.FC<{
     setActiveShiftModal(true);
   };
 
-  const handleDeleteShiftPreset = (id: string) => {
+  const handleDeleteShiftPreset = async (id: string) => {
     if (shifts.length <= 1) {
-      triggerHrToast(lang === 'ar' ? 'يجب الإبقاء على وردية واحدة على الأقل بالمنشأة' : 'At least one active shift must be maintained.');
+      triggerHrToast(lang === 'ar' ? 'يجب الإبقاء على وردية واحدة على الأقل بالمنشأة' : 'At least one active shift must be maintained.', 'err');
       return;
     }
-    const remShifts = shifts.filter(item => item.id !== id);
-    setShifts(remShifts);
-    const firstRemainingShift = remShifts[0];
-    if (firstRemainingShift) {
-      setStaff(prev => prev.map(emp => {
-        if (emp.shiftId === id) {
-          return { ...emp, shiftId: firstRemainingShift.id };
+    const ok = await confirmDelete(
+      lang === 'ar' ? 'هل أنت متأكد من حذف هذه الوردية؟' : 'Are you sure you want to delete this shift?',
+      { isAr: lang === 'ar' },
+    );
+    if (!ok) return;
+    try {
+      await removeShiftFromApi(id);
+      const remShifts = shifts.filter(item => item.id !== id);
+      setShifts(remShifts);
+      const firstRemainingShift = remShifts[0];
+      if (firstRemainingShift) {
+        setStaff(prev => prev.map(emp => {
+          if (emp.shiftId === id) {
+            return { ...emp, shiftId: firstRemainingShift.id };
+          }
+          return emp;
+        }));
+      }
+      triggerHrToast(lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : (lang === 'ar' ? 'تعذر حذف الوردية' : 'Could not delete shift'), 'err');
+    }
+  };
+
+  // Submit Operations — persist org hierarchy to Turso via API
+  const handleCreateDept = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = (addDeptAr || addDeptEn || '').trim();
+    if (!name || orgSaving) return;
+    const manager = addDeptMgr || (lang === 'ar' ? 'غير معين' : 'Undecided');
+    setOrgSaving(true);
+    try {
+      const saved = await saveDepartment({
+        id: editingItem?.type === 'dept' ? editingItem.id : undefined,
+        name,
+        manager_name: manager,
+      });
+      // Optimistic local update — full org reload after save caused 504 storms on Fly.
+      setDepartments((prev) =>
+        editingItem?.type === 'dept'
+          ? prev.map((d) => (d.id === saved.id ? saved : d))
+          : [saved, ...prev.filter((d) => d.id !== saved.id)],
+      );
+      triggerHrToast(
+        lang === 'ar'
+          ? 'تم الاضافة بنجاح'
+          : 'Added successfully',
+      );
+      setAddDeptEn('');
+      setAddDeptAr('');
+      setAddDeptMgr('');
+      setEditingItem(null);
+      setActiveOrgModal(null);
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setOrgSaving(false);
+    }
+  };
+  const handleCreateSection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = (addSectAr || addSectEn || '').trim();
+    if (!name || !addSectDept || orgSaving) return;
+    setOrgSaving(true);
+    try {
+      const saved = await saveSection({
+        id: editingItem?.type === 'section' ? editingItem.id : undefined,
+        department_id: addSectDept,
+        name,
+      });
+      setSections((prev) => {
+        const row = { ...saved, deptId: addSectDept };
+        if (editingItem?.type === 'section') {
+          return prev.map((s) => (s.id === saved.id ? row : s));
         }
-        return emp;
-      }));
+        return [row, ...prev.filter((s) => s.id !== saved.id)];
+      });
+      triggerHrToast(
+        lang === 'ar'
+          ? editingItem?.type === 'section'
+            ? 'تم تعديل القسم بنجاح'
+            : 'تم إضافة القسم الفرعي بنجاح'
+          : editingItem?.type === 'section'
+            ? 'Section updated successfully!'
+            : 'New sub-department section added!',
+      );
+      setAddSectEn('');
+      setAddSectAr('');
+      setEditingItem(null);
+      setActiveOrgModal(null);
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setOrgSaving(false);
     }
-    triggerHrToast(lang === 'ar' ? 'تم إزالة الوردية وإلحاق طاقمها بالوردية المتاحة' : 'Shift preset removed and assigned workers migrated!');
   };
 
-  // Submit Operations
-  const handleCreateDept = (e: React.FormEvent) => {
+  const handleCreateTitle = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!addDeptEn || !addDeptAr) return;
-    if (editingItem && editingItem.type === 'dept') {
-      setDepartments(departments.map(d => d.id === editingItem.id ? { 
-        ...d, 
-        nameEn: addDeptEn, 
-        nameAr: addDeptAr, 
-        managerEn: addDeptMgr || 'Undecided', 
-        managerAr: addDeptMgr || 'غير معين' 
-      } : d));
-      triggerHrToast(lang === 'ar' ? 'تم تعديل الإدارة بنجاح' : 'Department updated successfully!');
-    } else {
-      const nextId = `D${departments.length + 1}`;
-      setDepartments([{ id: nextId, nameEn: addDeptEn, nameAr: addDeptAr, managerEn: addDeptMgr || 'Undecided', managerAr: addDeptMgr || 'غير معين' }, ...departments]);
-      triggerHrToast(lang === 'ar' ? 'تم إنشاء الإدارة بنجاح' : 'New Department provisioned successfully!');
+    const name = (addTitleAr || addTitleEn || '').trim();
+    if (!name || orgSaving) return;
+    setOrgSaving(true);
+    try {
+      const saved = await saveJobTitle({
+        id: editingItem?.type === 'title' ? editingItem.id : undefined,
+        name,
+        job_level: addTitleGrade || 'B',
+      });
+      setJobTitles((prev) =>
+        editingItem?.type === 'title'
+          ? prev.map((j) => (j.id === saved.id ? saved : j))
+          : [saved, ...prev.filter((j) => j.id !== saved.id)],
+      );
+      triggerHrToast(
+        lang === 'ar'
+          ? editingItem?.type === 'title'
+            ? 'تم تعديل المسمى الوظيفي بنجاح'
+            : 'تم حفظ المسمى الوظيفي الجديد'
+          : editingItem?.type === 'title'
+            ? 'Job Title updated successfully!'
+            : 'New Job Title registered successfully!',
+      );
+      setAddTitleEn('');
+      setAddTitleAr('');
+      setEditingItem(null);
+      setActiveOrgModal(null);
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setOrgSaving(false);
     }
-    setAddDeptEn('');
-    setAddDeptAr('');
-    setAddDeptMgr('');
-    setEditingItem(null);
-    setActiveOrgModal(null);
   };
-
-  const handleCreateSection = (e: React.FormEvent) => {
+  const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!addSectEn || !addSectAr) return;
-    if (editingItem && editingItem.type === 'section') {
-      setSections(sections.map(s => s.id === editingItem.id ? { 
-        ...s, 
-        deptId: addSectDept, 
-        nameEn: addSectEn, 
-        nameAr: addSectAr 
-      } : s));
-      triggerHrToast(lang === 'ar' ? 'تم تعديل القسم بنجاح' : 'Section updated successfully!');
-    } else {
-      const nextId = `S${sections.length + 1}`;
-      setSections([{ id: nextId, deptId: addSectDept, nameEn: addSectEn, nameAr: addSectAr }, ...sections]);
-      triggerHrToast(lang === 'ar' ? 'تم إضافة القسم الفرعي بنجاح' : 'New sub-department section added!');
+    const name = (addGroupAr || addGroupEn || '').trim();
+    if (!name || orgSaving) return;
+    setOrgSaving(true);
+    try {
+      const saved = await saveEmployeeGroup({
+        id: editingItem?.type === 'group' ? editingItem.id : undefined,
+        name,
+        color: addGroupColor || 'bg-blue-500',
+      });
+      setEmployeeGroups((prev) => {
+        if (editingItem?.type === 'group') {
+          return prev.map((g) => (g.id === saved.id ? saved : g));
+        }
+        return [saved, ...prev.filter((g) => g.id !== saved.id)];
+      });
+      triggerHrToast(
+        lang === 'ar'
+          ? editingItem?.type === 'group'
+            ? 'تم تعديل مجموعة الموظفين وحفظها'
+            : 'تم الاضافة بنجاح'
+          : editingItem?.type === 'group'
+            ? 'Saved successfully'
+            : 'Added successfully',
+      );
+      setAddGroupEn('');
+      setAddGroupAr('');
+      setAddGroupColor('bg-blue-500');
+      setEditingItem(null);
+      setActiveOrgModal(null);
+    } catch (err) {
+      triggerHrToast(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setOrgSaving(false);
     }
-    setAddSectEn('');
-    setAddSectAr('');
-    setEditingItem(null);
-    setActiveOrgModal(null);
   };
-
-  const handleCreateTitle = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!addTitleEn || !addTitleAr) return;
-    if (editingItem && editingItem.type === 'title') {
-      setJobTitles(jobTitles.map(j => j.id === editingItem.id ? { 
-        ...j, 
-        titleEn: addTitleEn, 
-        titleAr: addTitleAr, 
-        grade: addTitleGrade 
-      } : j));
-      triggerHrToast(lang === 'ar' ? 'تم تعديل المسمى الوظيفي بنجاح' : 'Job Title updated successfully!');
-    } else {
-      const nextId = `JT${jobTitles.length + 1}`;
-      setJobTitles([{ id: nextId, titleEn: addTitleEn, titleAr: addTitleAr, grade: addTitleGrade }, ...jobTitles]);
-      triggerHrToast(lang === 'ar' ? 'تم حفظ المسمى الوظيفي الجديد' : 'New Job Title registered successfully!');
-    }
-    setAddTitleEn('');
-    setAddTitleAr('');
-    setEditingItem(null);
-    setActiveOrgModal(null);
-  };
-
-  const handleCreateGroup = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!addGroupEn || !addGroupAr) return;
-    if (editingItem && editingItem.type === 'group') {
-      setEmployeeGroups(employeeGroups.map(g => g.id === editingItem.id ? { 
-        ...g, 
-        nameEn: addGroupEn, 
-        nameAr: addGroupAr, 
-        color: addGroupColor 
-      } : g));
-      triggerHrToast(lang === 'ar' ? 'تم تعديل مجموعة الموظفين بنجاح' : 'Employee Group updated successfully!');
-    } else {
-      const nextId = `G${employeeGroups.length + 1}`;
-      setEmployeeGroups([{ id: nextId, nameEn: addGroupEn, nameAr: addGroupAr, color: addGroupColor }, ...employeeGroups]);
-      triggerHrToast(lang === 'ar' ? 'تم إضافة مجموعة الموظفين بنجاح' : 'New Employee Group added successfully!');
-    }
-    setAddGroupEn('');
-    setAddGroupAr('');
-    setAddGroupColor('bg-blue-500');
-    setEditingItem(null);
-    setActiveOrgModal(null);
-  };
-
   const handleAddAllowanceToForm = () => {
     if (!newAlwTypeAr && !newAlwTypeEn) return;
     const amount = Number(newAlwAmount) || 0;
@@ -2985,82 +2406,164 @@ export const EmployeesTab: React.FC<{
     setEmpFormAllowances(empFormAllowances.filter(a => a.id !== id));
   };
 
-  /** Studio Yj onSave payload → staff registry */
-  const handleSaveEmployee = (payload: any) => {
-    if (!payload) return;
+  /** Studio onSave → Turso ERP employees API */
+  const handleSaveEmployee = async (payload: any) => {
+    if (!payload || empSaveLock.current) return;
     const nameAr = payload.nameAr || payload.name || '';
     const nameEn = payload.nameEn || payload.name || nameAr;
-    if (!nameAr && !nameEn) return;
-
-    const mapped: Partial<EmployeeExt> = {
-      name: nameEn,
-      nameEn,
-      nameAr,
-      email: payload.email || '',
-      role: payload.role || payload.roleAr || 'Officer Staff',
-      roleAr: payload.roleAr || payload.role || 'معاون تشغيلي',
-      departmentId: payload.departmentId || '',
-      sectionId: payload.sectionId || '',
-      groupId: payload.groupId || '',
-      shiftId: payload.shiftId || 'SFT1',
-      hiringSalary: payload.hiringSalary,
-      baseSalary: payload.baseSalary ?? payload.hiringSalary ?? 0,
-      allowanceValue: payload.allowanceValue ?? 0,
-      allowances: payload.allowances || [],
-      fixedAllowances: payload.fixedAllowances || [],
-      fixedDeductions: payload.fixedDeductions || [],
-      bonusValue: payload.bonusValue ?? 0,
-      deductValue: payload.deductValue ?? 0,
-      hireDate: payload.hireDate,
-      managerAr: payload.managerAr,
-      grade: payload.grade,
-      costCenterAr: payload.costCenterAr,
-      workType: payload.workType,
-      bankNameAr: payload.bankNameAr,
-      bankAccountNum: payload.bankAccountNum,
-      bankIban: payload.bankIban,
-      bankBranchAr: payload.bankBranchAr,
-      assignedBranches: payload.assignedBranches,
-      address: payload.address,
-      idType: payload.idType,
-      idNumber: payload.idNumber,
-      commType: payload.commType,
-      commRate: payload.commRate,
-      commMinSales: payload.commMinSales,
-      insNumber: payload.insNumber,
-      insSubDate: payload.insSubDate,
-      insWage: payload.insWage,
-      insTotalDue: payload.insTotalDue,
-      insEmpAmount: payload.insEmpAmount,
-      insCompAmount: payload.insCompAmount,
-      insRateEmp: payload.insRateEmp,
-      insRateComp: payload.insRateComp,
-      isSystemUser: !!payload.isSystemUser,
-      username: payload.isSystemUser ? payload.username : '',
-      password: payload.isSystemUser ? payload.password : '',
-      permissionGroup: payload.isSystemUser ? payload.permissionGroup : '',
-      notes: payload.notes,
-      documents: payload.documents,
-    };
-
-    if (editingEmpId) {
-      setStaff(prev => prev.map(emp => emp.id === editingEmpId ? { ...emp, ...mapped } as EmployeeExt : emp));
-      triggerHrToast(lang === 'ar' ? 'تم تعديل ملف الموظف بنجاح!' : 'Staff Profile updated successfully!');
-    } else {
-      const nextId = `EMP${staff.length + 1}`;
-      const newStaff: EmployeeExt = {
-        id: nextId,
-        clockStatus: 'Absent',
-        email: mapped.email || `${nextId.toLowerCase()}@ma7aly.com`,
-        ...mapped,
-      } as EmployeeExt;
-      setStaff([newStaff, ...staff]);
-      triggerHrToast(lang === 'ar' ? 'تم تسجيل عقد موظف جديد بنجاح!' : 'New Employee contract registered successfully!');
+    const fullName = (nameAr || nameEn || '').trim();
+    if (!fullName) {
+      triggerHrToast(lang === 'ar' ? 'الاسم مطلوب' : 'Name is required', 'err');
+      return;
     }
-    setIsEmpModalOpen(false);
-    setEditingEmpId(null);
-  };
 
+    empSaveLock.current = true;
+    try {
+      const empCode = String(payload.code || payload.employee_code || payload.employeeCode || '').trim() || nextEmployeeCode();
+      const saved = await saveStaffToApi({
+        id: editingEmpId || undefined,
+        full_name: fullName,
+        email: payload.email || '',
+        phone: payload.phone || payload.primary_mobile || '',
+        employee_code: empCode || null,
+        department_id: payload.departmentId || null,
+        hr_section_id: payload.sectionId || null,
+        work_shift_id: payload.shiftId || null,
+        employee_group_id: payload.groupId || null,
+        hire_date: payload.hireDate || null,
+        hire_salary: Number(payload.hiringSalary) || 0,
+        basic_salary: Number(payload.baseSalary ?? payload.hiringSalary) || 0,
+        uses_system: !!payload.isSystemUser,
+        username: payload.isSystemUser ? payload.username : undefined,
+        password: payload.isSystemUser ? payload.password : undefined,
+        extra_data: {
+          nameAr,
+          nameEn,
+          code: empCode,
+          role: payload.role || payload.roleAr || '',
+          roleAr: payload.roleAr || payload.role || '',
+          groupId: payload.groupId || '',
+          allowanceValue: payload.allowanceValue ?? payload.bonusValue ?? 0,
+          bonusValue: payload.bonusValue ?? 0,
+          deductValue: payload.deductValue ?? 0,
+          allowances: payload.allowances || [],
+          fixedAllowances: payload.fixedAllowances || [],
+          fixedDeductions: payload.fixedDeductions || [],
+          managerAr: payload.managerAr || '',
+          grade: payload.grade || '',
+          costCenterAr: payload.costCenterAr || '',
+          workType: payload.workType || '',
+          address: payload.address || '',
+          idType: payload.idType || '',
+          idNumber: payload.idNumber || '',
+          notes: payload.notes || '',
+          phone: payload.phone || payload.primary_mobile || '',
+          bankNameAr: payload.bankNameAr || '',
+          bankNameEn: payload.bankNameEn || payload.bankNameAr || '',
+          bankAccountNum: payload.bankAccountNum || '',
+          bankIban: payload.bankIban || '',
+          bankBranchAr: payload.bankBranchAr || '',
+          bankBranchEn: payload.bankBranchEn || payload.bankBranchAr || '',
+          assignedBranches: payload.assignedBranches || [],
+          commType: payload.commType || 'None',
+          commRate: Number(payload.commRate) || 0,
+          commMinSales: Number(payload.commMinSales) || 0,
+          insNumber: payload.insNumber || '',
+          insSubDate: payload.insSubDate || '',
+          insWage: Number(payload.insWage) || 0,
+          insTotalDue: Number(payload.insTotalDue) || 0,
+          insEmpAmount: Number(payload.insEmpAmount) || 0,
+          insCompAmount: Number(payload.insCompAmount) || 0,
+          insRateEmp: Number(payload.insRateEmp) || 0,
+          insRateComp: Number(payload.insRateComp) || 0,
+          permissionGroup: payload.permissionGroup || '',
+          documents: payload.documents || [],
+          hiringSalary: Number(payload.hiringSalary) || 0,
+          baseSalary: Number(payload.baseSalary ?? payload.hiringSalary) || 0,
+        },
+      });
+
+      const mapped: EmployeeExt = {
+        ...(staff.find((s) => s.id === saved.id) || {}),
+        ...saved,
+        code: empCode || saved.code || '',
+        name: fullName,
+        nameEn: nameEn || fullName,
+        nameAr: nameAr || fullName,
+        role: payload.role || payload.roleAr || saved.role || 'Officer Staff',
+        roleAr: payload.roleAr || payload.role || saved.roleAr || 'موظف',
+        departmentId: payload.departmentId || saved.departmentId || '',
+        sectionId: payload.sectionId || saved.sectionId || '',
+        groupId: payload.groupId || '',
+        shiftId: payload.shiftId || saved.shiftId || '',
+        baseSalary: payload.baseSalary ?? payload.hiringSalary ?? saved.baseSalary ?? 0,
+        hiringSalary: payload.hiringSalary ?? saved.hiringSalary ?? 0,
+        allowanceValue: payload.allowanceValue ?? payload.bonusValue ?? 0,
+        bonusValue: payload.bonusValue ?? 0,
+        deductValue: payload.deductValue ?? 0,
+        allowances: payload.allowances || [],
+        fixedAllowances: payload.fixedAllowances || [],
+        fixedDeductions: payload.fixedDeductions || [],
+        clockStatus: staff.find((s) => s.id === saved.id)?.clockStatus || saved.clockStatus || 'Absent',
+        email: saved.email || payload.email || '',
+        phone: payload.phone || payload.primary_mobile || saved.phone || '',
+        hireDate: payload.hireDate || saved.hireDate || '',
+        managerAr: payload.managerAr || '',
+        grade: payload.grade || '',
+        costCenterAr: payload.costCenterAr || '',
+        workType: payload.workType || '',
+        address: payload.address || '',
+        idType: payload.idType || '',
+        idNumber: payload.idNumber || '',
+        notes: payload.notes || '',
+        bankNameAr: payload.bankNameAr || '',
+        bankNameEn: payload.bankNameEn || payload.bankNameAr || '',
+        bankAccountNum: payload.bankAccountNum || '',
+        bankIban: payload.bankIban || '',
+        bankBranchAr: payload.bankBranchAr || '',
+        bankBranchEn: payload.bankBranchEn || payload.bankBranchAr || '',
+        assignedBranches: payload.assignedBranches || [],
+        commType: payload.commType || 'None',
+        commRate: Number(payload.commRate) || 0,
+        commMinSales: Number(payload.commMinSales) || 0,
+        insNumber: payload.insNumber || '',
+        insSubDate: payload.insSubDate || '',
+        insWage: Number(payload.insWage) || 0,
+        insTotalDue: Number(payload.insTotalDue) || 0,
+        insEmpAmount: Number(payload.insEmpAmount) || 0,
+        insCompAmount: Number(payload.insCompAmount) || 0,
+        permissionGroup: payload.permissionGroup || '',
+        documents: payload.documents || [],
+        isSystemUser: !!payload.isSystemUser,
+        username: payload.username || saved.username || '',
+        extra: {
+          ...(saved.extra || {}),
+          ...(payload || {}),
+        },
+      } as EmployeeExt;
+
+      if (editingEmpId) {
+        setStaff((prev) => prev.map((emp) => (emp.id === editingEmpId ? mapped : emp)));
+        triggerHrToast(lang === 'ar' ? 'تم الحفظ بنجاح' : 'Saved successfully');
+      } else {
+        setStaff((prev) => sortStaffOldestFirst([...prev.filter((s) => s.id !== mapped.id), mapped]));
+        triggerHrToast(lang === 'ar' ? 'تم الاضافة بنجاح' : 'Added successfully');
+      }
+      setIsEmpModalOpen(false);
+      setEditingEmpId(null);
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : '';
+      const friendly =
+        /email|بريد/i.test(raw)
+          ? lang === 'ar'
+            ? 'البريد الإلكتروني غير صالح — اتركه فارغاً أو أدخل بريداً إنجليزياً صحيحاً.'
+            : 'Invalid email — leave blank or use a valid ASCII email.'
+          : raw || (lang === 'ar' ? 'تعذر حفظ الموظف' : 'Could not save employee');
+      triggerHrToast(friendly, 'err');
+    } finally {
+      empSaveLock.current = false;
+    }
+  };
   const handleRewardTypeChange = (val: string) => {
     setSelectedRewardType(val);
     if (val !== 'custom') {
@@ -3101,23 +2604,37 @@ export const EmployeesTab: React.FC<{
     setShowDeductionModal(true);
   };
 
-  const handleAddBonus = (e: React.FormEvent) => {
+  const handleAddBonus = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newBonusAmount <= 0) return;
-    
+    if (!newBonusEmp || !staff.some((s) => s.id === newBonusEmp)) {
+      triggerHrToast(lang === 'ar' ? 'برجاء اختيار موظف صالح' : 'Please select a valid employee', 'err');
+      return;
+    }
+
+    if (editingBonusId) {
+      triggerHrToast(
+        lang === 'ar'
+          ? 'تعديل المكافأة المحفوظة غير متاح حالياً — أضف معاملة جديدة'
+          : 'Editing saved bonuses is not available yet — add a new entry',
+        'err',
+      );
+      return;
+    }
+
     let finalReasonEn = '';
     let finalReasonAr = '';
-    
+
     if (selectedRewardType === 'custom') {
       finalReasonEn = newBonusReason || 'Performance Reward Credit';
       finalReasonAr = newBonusReason || 'حافز أداء استثنائي مسجل';
     } else {
-      const finAlw = financialSettings.find(f => f.id === selectedRewardType);
+      const finAlw = financialSettings.find((f) => f.id === selectedRewardType);
       if (finAlw) {
         finalReasonEn = finAlw.nameEn + (newBonusReason ? ` (${newBonusReason})` : '');
         finalReasonAr = finAlw.nameAr + (newBonusReason ? ` (${newBonusReason})` : '');
       } else {
-        const titleItem = jobTitles.find(t => t.id === selectedRewardType);
+        const titleItem = jobTitles.find((t) => t.id === selectedRewardType);
         if (titleItem) {
           finalReasonEn = `Incentive: ${titleItem.titleEn}` + (newBonusReason ? ` (${newBonusReason})` : '');
           finalReasonAr = `حافز أداء: ${titleItem.titleAr}` + (newBonusReason ? ` (${newBonusReason})` : '');
@@ -3128,76 +2645,72 @@ export const EmployeesTab: React.FC<{
       }
     }
 
-    if (editingBonusId) {
-      // Edit Mode
-      const oldBonus = bonusesList.find(b => b.id === editingBonusId);
-      if (oldBonus) {
-        // Adjust cached bonusValue
-        setStaff(prev => prev.map(s => {
-          let updated = { ...s };
-          if (s.id === oldBonus.empId) {
-            updated.bonusValue = Math.max(0, updated.bonusValue - oldBonus.amount);
-          }
-          if (s.id === newBonusEmp) {
-            updated.bonusValue = updated.bonusValue + newBonusAmount;
-          }
-          return updated;
-        }));
-
-        setBonusesList(prev => prev.map(b => {
-          if (b.id === editingBonusId) {
-            return {
-              ...b,
-              empId: newBonusEmp,
-              amount: newBonusAmount,
-              reasonEn: finalReasonEn,
-              reasonAr: finalReasonAr,
-            };
-          }
-          return b;
-        }));
-      }
-    } else {
-      // Create Mode
-      const nextId = `B${bonusesList.length + 1}`;
-      setBonusesList([{
-        id: nextId,
+    if (bonusSaveLock.current) return;
+    bonusSaveLock.current = true;
+    try {
+      await persistStudioBonus({
         empId: newBonusEmp,
         amount: newBonusAmount,
+        bonusDate,
+        selectedRewardType,
+        financialSettings,
         reasonEn: finalReasonEn,
         reasonAr: finalReasonAr,
-        date: new Date().toISOString().split('T')[0]
-      }, ...bonusesList]);
-
-      // Update staff cached bonus value instantly
-      setStaff(prev => prev.map(s => {
-        if (s.id === newBonusEmp) {
-          return { ...s, bonusValue: s.bonusValue + newBonusAmount };
-        }
-        return s;
-      }));
+        notes: newBonusReason,
+      });
+      const { year, month } = monthFilterToApi(bonusFilterMonth);
+      const rows = await loadStudioBonuses(year, month);
+      setBonusesList(rows);
+      setStaff((prev) =>
+        prev.map((s) =>
+          s.id === newBonusEmp ? { ...s, bonusValue: s.bonusValue + newBonusAmount } : s,
+        ),
+      );
+      setNewBonusAmount(250);
+      setNewBonusReason('');
+      setSelectedRewardType('custom');
+      setEditingBonusId(null);
+      setShowRewardModal(false);
+      triggerHrToast(lang === 'ar' ? 'تم الاضافة بنجاح' : 'Added successfully');
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : lang === 'ar'
+            ? 'تعذر حفظ المكافأة'
+            : 'Could not save bonus';
+      triggerHrToast(msg, 'err');
+    } finally {
+      bonusSaveLock.current = false;
     }
-
-    setNewBonusAmount(250);
-    setNewBonusReason('');
-    setSelectedRewardType('custom');
-    setEditingBonusId(null);
-    setShowRewardModal(false);
-    triggerHrToast(lang === 'ar' ? `تم حفظ تعديلات المكافأة بنجاح` : `Bonus order parsed and updated!`);
   };
 
-  const handleAddDeduction = (e: React.FormEvent) => {
+  const handleAddDeduction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newDeductAmount <= 0) return;
+    if (!newDeductEmp || !staff.some((s) => s.id === newDeductEmp)) {
+      triggerHrToast(lang === 'ar' ? 'برجاء اختيار موظف صالح' : 'Please select a valid employee', 'err');
+      return;
+    }
+
+    if (editingDeductId) {
+      triggerHrToast(
+        lang === 'ar'
+          ? 'تعديل الخصم المحفوظ غير متاح حالياً — أضف معاملة جديدة'
+          : 'Editing saved deductions is not available yet — add a new entry',
+        'err',
+      );
+      return;
+    }
 
     let finalReasonEn = '';
     let finalReasonAr = '';
-    
+
     if (selectedDeductType === 'custom') {
       finalReasonEn = newDeductReason || 'Policy Infringement Offence';
       finalReasonAr = newDeductReason || 'خصم مخالفة إجرائية مسجلة';
     } else {
-      const finDed = financialSettings.find(f => f.id === selectedDeductType);
+      const finDed = financialSettings.find((f) => f.id === selectedDeductType);
       if (finDed) {
         finalReasonEn = finDed.nameEn + (newDeductReason ? ` (${newDeductReason})` : '');
         finalReasonAr = finDed.nameAr + (newDeductReason ? ` (${newDeductReason})` : '');
@@ -3207,84 +2720,96 @@ export const EmployeesTab: React.FC<{
       }
     }
 
-    if (editingDeductId) {
-      // Edit Mode
-      const oldDeduct = deductionsList.find(d => d.id === editingDeductId);
-      if (oldDeduct) {
-        // Adjust cached deductValue
-        setStaff(prev => prev.map(s => {
-          let updated = { ...s };
-          if (s.id === oldDeduct.empId) {
-            updated.deductValue = Math.max(0, updated.deductValue - oldDeduct.amount);
-          }
-          if (s.id === newDeductEmp) {
-            updated.deductValue = updated.deductValue + newDeductAmount;
-          }
-          return updated;
-        }));
-
-        setDeductionsList(prev => prev.map(d => {
-          if (d.id === editingDeductId) {
-            return {
-              ...d,
-              empId: newDeductEmp,
-              amount: newDeductAmount,
-              reasonEn: finalReasonEn,
-              reasonAr: finalReasonAr,
-            };
-          }
-          return d;
-        }));
-      }
-    } else {
-      // Create Mode
-      const nextId = `DED${deductionsList.length + 1}`;
-      setDeductionsList([{
-        id: nextId,
+    if (deductSaveLock.current) return;
+    deductSaveLock.current = true;
+    try {
+      await persistStudioDeduction({
         empId: newDeductEmp,
         amount: newDeductAmount,
+        deductionDate: deductDate,
+        selectedDeductType,
+        financialSettings,
         reasonEn: finalReasonEn,
         reasonAr: finalReasonAr,
-        date: new Date().toISOString().split('T')[0]
-      }, ...deductionsList]);
-
-      // Update staff cached deduct value instantly
-      setStaff(prev => prev.map(s => {
-        if (s.id === newDeductEmp) {
-          return { ...s, deductValue: s.deductValue + newDeductAmount };
-        }
-        return s;
-      }));
+        notes: newDeductReason,
+      });
+      const { year, month } = monthFilterToApi(deductFilterMonth);
+      const rows = await loadStudioDeductions(year, month);
+      setDeductionsList(rows);
+      setStaff((prev) =>
+        prev.map((s) =>
+          s.id === newDeductEmp ? { ...s, deductValue: s.deductValue + newDeductAmount } : s,
+        ),
+      );
+      setNewDeductAmount(100);
+      setNewDeductReason('');
+      setSelectedDeductType('custom');
+      setEditingDeductId(null);
+      setShowDeductionModal(false);
+      triggerHrToast(lang === 'ar' ? 'تم الاضافة بنجاح' : 'Added successfully');
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : lang === 'ar'
+            ? 'تعذر حفظ الخصم'
+            : 'Could not save deduction';
+      triggerHrToast(msg, 'err');
+    } finally {
+      deductSaveLock.current = false;
     }
-
-    setNewDeductAmount(100);
-    setNewDeductReason('');
-    setSelectedDeductType('custom');
-    setEditingDeductId(null);
-    setShowDeductionModal(false);
-    triggerHrToast(lang === 'ar' ? `تم حفظ تعديلات الخصم بنجاح` : `Deduction policy enforced!`);
   };
 
-  const handleDeleteBonus = (id: string, empId: string, amount: number) => {
-    setBonusesList(prev => prev.filter(b => b.id !== id));
-    setStaff(prev => prev.map(s => {
-      if (s.id === empId) {
-        return { ...s, bonusValue: Math.max(0, s.bonusValue - amount) };
+  const handleDeleteBonus = async (id: string, empId: string, amount: number) => {
+    const ok = await confirmDelete(
+      lang === 'ar' ? 'هل أنت متأكد من حذف المكافأة؟' : 'Are you sure you want to delete this bonus?',
+      { isAr: lang === 'ar' },
+    );
+    if (!ok) return;
+    try {
+      if (isPersistedUuid(id)) {
+        await bonusesApi.remove(id);
       }
-      return s;
-    }));
-    triggerHrToast(lang === 'ar' ? 'تم حذف المكافأة بنجاح' : 'Bonus record deleted successfully!');
+      setBonusesList((prev) => prev.filter((b) => b.id !== id));
+      setStaff((prev) =>
+        prev.map((s) =>
+          s.id === empId ? { ...s, bonusValue: Math.max(0, s.bonusValue - amount) } : s,
+        ),
+      );
+      triggerHrToast(lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (err: unknown) {
+      console.error(err);
+      triggerHrToast(
+        err instanceof Error ? err.message : (lang === 'ar' ? 'تعذر حذف المكافأة' : 'Could not delete bonus'),
+        'err',
+      );
+    }
   };
 
-  const handleDeleteDeduction = (id: string, empId: string, amount: number) => {
-    setDeductionsList(prev => prev.filter(d => d.id !== id));
-    setStaff(prev => prev.map(s => {
-      if (s.id === empId) {
-        return { ...s, deductValue: Math.max(0, s.deductValue - amount) };
+  const handleDeleteDeduction = async (id: string, empId: string, amount: number) => {
+    const ok = await confirmDelete(
+      lang === 'ar' ? 'هل أنت متأكد من حذف الخصم؟' : 'Are you sure you want to delete this deduction?',
+      { isAr: lang === 'ar' },
+    );
+    if (!ok) return;
+    try {
+      if (isPersistedUuid(id)) {
+        await deductionsApi.remove(id);
       }
-      return s;
-    }));
-    triggerHrToast(lang === 'ar' ? 'تم إلغاء الخصم بنجاح' : 'Deduction record removed successfully!');
+      setDeductionsList((prev) => prev.filter((d) => d.id !== id));
+      setStaff((prev) =>
+        prev.map((s) =>
+          s.id === empId ? { ...s, deductValue: Math.max(0, s.deductValue - amount) } : s,
+        ),
+      );
+      triggerHrToast(lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (err: unknown) {
+      console.error(err);
+      triggerHrToast(
+        err instanceof Error ? err.message : (lang === 'ar' ? 'تعذر حذف الخصم' : 'Could not delete deduction'),
+        'err',
+      );
+    }
   };
 
   const handleAddDisbursal = (e: React.FormEvent) => {
@@ -3393,9 +2918,14 @@ export const EmployeesTab: React.FC<{
     setShowDisbursalModal(true);
   };
 
-  const handleDeleteDisbursal = (id: string) => {
+  const handleDeleteDisbursal = async (id: string) => {
+    const ok = await confirmDelete(
+      lang === 'ar' ? 'هل أنت متأكد من حذف إذن الصرف؟' : 'Are you sure you want to delete this disbursal?',
+      { isAr: lang === 'ar' },
+    );
+    if (!ok) return;
     setDisbursalsList(prev => prev.filter(d => d.id !== id));
-    triggerHrToast(lang === 'ar' ? 'تم حذف إذن الصرف بنجاح' : 'Disbursal order deleted successfully!');
+    triggerHrToast(lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
   };
 
   // Add Dynamic advance / installments order split over multiple months
@@ -3434,77 +2964,97 @@ export const EmployeesTab: React.FC<{
   const handleImportDragLeave = () => {
     setImportDragActive(false);
   };
-  const handleImportDrop = (e: React.DragEvent) => {
+  const handleImportDrop = async (e: React.DragEvent) => {
     e.preventDefault();
     setImportDragActive(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const file = e.dataTransfer.files[0];
-      setImportedFileText(`${file.name} (${(file.size / 1024).toFixed(1)} KB)`);
-      triggerHrToast(lang === 'ar' ? `تم قراءة ملف بصمة البصمة وتطبيقه للورديات` : `Biometric logs imported dynamically into the attendance grid!`);
-      // Simulate adding a multi-period record
-      setAttendanceLogs(prev => [
-        { id: `AL${prev.length+1}`, empId: 'EMP2', branchId: 'b1', timeIn1: '08:50 AM', timeOut1: '12:00 PM', timeIn2: '01:00 PM', timeOut2: '05:00 PM', timeIn3: '--', timeOut3: '--', mode: 'Imported Biometrics File', status: 'On-Time Verified' },
-        ...prev
-      ]);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    setImportedFileText(`${file.name} (${(file.size / 1024).toFixed(1)} KB)`);
+    try {
+      const res = await importStudioAttendanceFile(file, staff as any[]);
+      const rows = await loadStudioAttendance(attendanceDate, attendanceDate);
+      setAttendanceLogs(rows);
+      triggerHrToast(
+        lang === 'ar'
+          ? `تم استيراد ${res.imported} سجل بصمة${res.errors.length ? ` — ${res.errors.length} أخطاء` : ''}`
+          : `Imported ${res.imported} biometric row(s)${res.errors.length ? ` — ${res.errors.length} error(s)` : ''}`,
+      );
+    } catch (err: any) {
+      console.error(err);
+      triggerHrToast(err?.message || (lang === 'ar' ? 'فشل استيراد ملف البصمة' : 'Biometric import failed'));
     }
   };
 
-  const handleSimulateClockIn = (empId: string, type: 'Checked-In' | 'Absent') => {
-    setStaff(prev => prev.map(s => {
-      if (s.id === empId) {
-        return { ...s, clockStatus: type };
-      }
-      return s;
-    }));
-    if (type === 'Checked-In') {
-      setAttendanceLogs(prev => {
-        const existingIdx = prev.findIndex(log => log.empId === empId);
-        if (existingIdx !== -1) {
-          const updated = [...prev];
-          const log = { ...updated[existingIdx] };
-          if (!log.timeIn1 || log.timeIn1 === '--') {
-            log.timeIn1 = '09:02 AM';
-          } else if (!log.timeIn2 || log.timeIn2 === '--') {
-            log.timeIn2 = '01:05 PM';
-          } else {
-            log.timeIn3 = '05:00 PM';
-          }
-          log.status = lang === 'ar' ? 'فترة نشطة' : 'Active Period';
-          updated[existingIdx] = log;
-          return updated;
-        } else {
-          const nextId = `AL${prev.length + 1}`;
-          return [
-            { id: nextId, empId: empId, timeIn1: '09:02 AM', timeOut1: '--', timeIn2: '--', timeOut2: '--', timeIn3: '--', timeOut3: '--', mode: 'Manual Attendance System', status: 'Checked-In' },
-            ...prev
-          ];
-        }
-      });
-      triggerHrToast(lang === 'ar' ? 'تم تسجيل حضور الموظف يدوياً' : 'Attendance verified & timestamped successfully!');
+  const applyPunchToLog = (
+    existing: StudioAttendanceLog | undefined,
+    empId: string,
+    kind: 'in' | 'out',
+    timeHHMM: string,
+  ): StudioAttendanceLog => {
+    const base: StudioAttendanceLog = existing
+      ? { ...existing }
+      : {
+          id: '',
+          empId,
+          workDate: attendanceDate,
+          branchId: manualAttendanceBranch || 'b1',
+          timeIn1: '--',
+          timeOut1: '--',
+          timeIn2: '--',
+          timeOut2: '--',
+          timeIn3: '--',
+          timeOut3: '--',
+          mode: 'Manual Portal Log',
+          status: 'Active Period',
+        };
+    base.workDate = attendanceDate;
+    if (kind === 'in') {
+      if (!base.timeIn1 || base.timeIn1 === '--') base.timeIn1 = timeHHMM;
+      else if (!base.timeIn2 || base.timeIn2 === '--') base.timeIn2 = timeHHMM;
+      else base.timeIn3 = timeHHMM;
+      base.status = lang === 'ar' ? 'فترة نشطة' : 'Active Period';
     } else {
-      setAttendanceLogs(prev => {
-        const existingIdx = prev.findIndex(log => log.empId === empId);
-        if (existingIdx !== -1) {
-          const updated = [...prev];
-          const log = { ...updated[existingIdx] };
-          if (log.timeIn1 && log.timeIn1 !== '--' && (!log.timeOut1 || log.timeOut1 === '--')) {
-            log.timeOut1 = '05:00 PM';
-          } else if (log.timeIn2 && log.timeIn2 !== '--' && (!log.timeOut2 || log.timeOut2 === '--')) {
-            log.timeOut2 = '05:00 PM';
-          } else {
-            log.timeOut3 = '05:00 PM';
-          }
-          log.status = lang === 'ar' ? 'خارج الدوام' : 'Absent';
-          updated[existingIdx] = log;
-          return updated;
+      if (base.timeIn1 && base.timeIn1 !== '--' && (!base.timeOut1 || base.timeOut1 === '--')) base.timeOut1 = timeHHMM;
+      else if (base.timeIn2 && base.timeIn2 !== '--' && (!base.timeOut2 || base.timeOut2 === '--')) base.timeOut2 = timeHHMM;
+      else base.timeOut3 = timeHHMM;
+      base.status = lang === 'ar' ? 'مكتمل الدوام' : 'Completed';
+    }
+    return base;
+  };
+
+  const handleSimulateClockIn = async (empId: string, type: 'Checked-In' | 'Absent') => {
+    const now = new Date();
+    const timeHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const existing = attendanceLogs.find((log) => log.empId === empId && log.workDate === attendanceDate);
+    const draft = applyPunchToLog(existing, empId, type === 'Checked-In' ? 'in' : 'out', timeHHMM);
+    try {
+      const saved = await persistStudioAttendance(draft);
+      setAttendanceLogs((prev) => {
+        const idx = prev.findIndex((l) => l.empId === empId && l.workDate === attendanceDate);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = saved;
+          return next;
         }
-        return prev;
+        return [...prev, saved];
       });
-      triggerHrToast(lang === 'ar' ? 'تم تسجيل انصراف الموظف أو الغياب' : 'Clock status updated successfully!');
+      setStaff((prev) => prev.map((s) => (s.id === empId ? { ...s, clockStatus: type === 'Checked-In' ? 'Checked-In' : 'Checked-Out' } : s)));
+      triggerHrToast(
+        type === 'Checked-In'
+          ? lang === 'ar'
+            ? 'تم تسجيل حضور الموظف وحفظه'
+            : 'Attendance saved'
+          : lang === 'ar'
+            ? 'تم تسجيل انصراف الموظف وحفظه'
+            : 'Clock-out saved',
+      );
+    } catch (err: any) {
+      console.error(err);
+      triggerHrToast(err?.message || (lang === 'ar' ? 'فشل حفظ الحضور' : 'Failed to save attendance'));
     }
   };
 
-  const handleSaveManualAttendance = (e: React.FormEvent) => {
+  const handleSaveManualAttendance = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualAttendanceEmpId) {
       triggerHrToast(lang === 'ar' ? 'برجاء اختيار موظف أولاً' : 'Please select an employee first!');
@@ -3514,76 +3064,51 @@ export const EmployeesTab: React.FC<{
       triggerHrToast(lang === 'ar' ? 'برجاء اختيار الفرع' : 'Please select a branch!');
       return;
     }
-
-    const [hourStr, minStr] = manualAttendanceTime.split(':');
-    const hour = parseInt(hourStr) || 0;
-    const min = parseInt(minStr) || 0;
-    const ampm = hour >= 12 ? 'PM' : 'AM';
-    const formattedHour = hour % 12 === 0 ? 12 : hour % 12;
-    const formattedHourStr = formattedHour < 10 ? `0${formattedHour}` : `${formattedHour}`;
-    const formattedTime = `${formattedHourStr}:${min < 10 ? '0' + min : min} ${ampm}`;
-
-    // Update staff check status
-    setStaff(prev => prev.map(s => {
-      if (s.id === manualAttendanceEmpId) {
-        return { ...s, clockStatus: manualAttendanceType === 'in' ? 'Checked-In' : 'Absent' };
-      }
-      return s;
-    }));
-
-    setAttendanceLogs(prev => {
-      const existingIdx = prev.findIndex(log => log.empId === manualAttendanceEmpId);
-      if (existingIdx !== -1) {
-        const updated = [...prev];
-        const log = { ...updated[existingIdx], branchId: manualAttendanceBranch };
-        
-        if (manualAttendanceType === 'in') {
-          if (!log.timeIn1 || log.timeIn1 === '--') {
-            log.timeIn1 = formattedTime;
-          } else if (!log.timeIn2 || log.timeIn2 === '--') {
-            log.timeIn2 = formattedTime;
-          } else {
-            log.timeIn3 = formattedTime;
-          }
-          log.status = lang === 'ar' ? 'فترة نشطة' : 'Active Period';
-        } else {
-          if (log.timeIn1 && log.timeIn1 !== '--' && (!log.timeOut1 || log.timeOut1 === '--')) {
-            log.timeOut1 = formattedTime;
-          } else if (log.timeIn2 && log.timeIn2 !== '--' && (!log.timeOut2 || log.timeOut2 === '--')) {
-            log.timeOut2 = formattedTime;
-          } else {
-            log.timeOut3 = formattedTime;
-          }
-          log.status = lang === 'ar' ? 'مكتمل الدوام' : 'Completed';
-        }
-        updated[existingIdx] = log;
-        return updated;
-      } else {
-        const nextId = `AL${prev.length + 1}`;
-        const newLog = {
-          id: nextId,
-          empId: manualAttendanceEmpId,
-          branchId: manualAttendanceBranch,
-          timeIn1: manualAttendanceType === 'in' ? formattedTime : '--',
-          timeOut1: manualAttendanceType === 'out' ? formattedTime : '--',
-          timeIn2: '--',
-          timeOut2: '--',
-          timeIn3: '--',
-          timeOut3: '--',
-          mode: 'Manual Portal Log',
-          status: manualAttendanceType === 'in' ? (lang === 'ar' ? 'حضور' : 'Active Regular') : (lang === 'ar' ? 'انصراف' : 'Checked Out')
-        };
-        return [newLog, ...prev];
-      }
-    });
-
-    triggerHrToast(
-      manualAttendanceType === 'in'
-        ? (lang === 'ar' ? 'تم تسجيل حضور الموظف يدوياً بنجاح' : 'Employee attendance checked in successfully!')
-        : (lang === 'ar' ? 'تم تسجيل انصراف الموظف يدوياً بنجاح' : 'Employee departure recorded successfully!')
+    const timeHHMM = manualAttendanceTime || '09:00';
+    const existing = attendanceLogs.find(
+      (log) => log.empId === manualAttendanceEmpId && log.workDate === attendanceDate,
     );
-
-    setIsManualAttendanceOpen(false);
+    const draft = applyPunchToLog(
+      existing,
+      manualAttendanceEmpId,
+      manualAttendanceType === 'in' ? 'in' : 'out',
+      timeHHMM,
+    );
+    draft.branchId = manualAttendanceBranch;
+    try {
+      const saved = await persistStudioAttendance(draft);
+      setAttendanceLogs((prev) => {
+        const idx = prev.findIndex(
+          (l) => l.empId === manualAttendanceEmpId && l.workDate === attendanceDate,
+        );
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = saved;
+          return next;
+        }
+        return [...prev, saved];
+      });
+      setStaff((prev) =>
+        prev.map((s) =>
+          s.id === manualAttendanceEmpId
+            ? { ...s, clockStatus: manualAttendanceType === 'in' ? 'Checked-In' : 'Checked-Out' }
+            : s,
+        ),
+      );
+      triggerHrToast(
+        manualAttendanceType === 'in'
+          ? lang === 'ar'
+            ? 'تم الاضافة بنجاح'
+            : 'Added successfully'
+          : lang === 'ar'
+            ? 'تم الاضافة بنجاح'
+            : 'Added successfully',
+      );
+      setIsManualAttendanceOpen(false);
+    } catch (err: any) {
+      console.error(err);
+      triggerHrToast(err?.message || (lang === 'ar' ? 'فشل حفظ الحضور' : 'Failed to save attendance'));
+    }
   };
 
   // Dynamic Real-time search query filter for Staff Profile Directory & Directory Cards
@@ -3725,9 +3250,18 @@ export const EmployeesTab: React.FC<{
             initial={{ opacity: 0, y: -20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#0a1945] border border-orange-500 text-white p-3.5 px-6 rounded-2xl shadow-xl flex items-center gap-3 text-xs md:text-sm font-semibold"
+            className={cn(
+              'fixed top-6 left-1/2 -translate-x-1/2 z-[200] text-white p-3.5 px-6 rounded-2xl shadow-xl flex items-center gap-3 text-xs md:text-sm font-semibold max-w-[min(92vw,420px)]',
+              hrToastTone === 'err'
+                ? 'bg-red-700 border border-red-400'
+                : 'bg-[#0a1945] border border-orange-500',
+            )}
           >
-            <Check className="text-orange-500 animate-bounce" size={18} strokeWidth={3} />
+            {hrToastTone === 'err' ? (
+              <AlertCircle className="text-white shrink-0" size={18} strokeWidth={3} />
+            ) : (
+              <Check className="text-orange-500 animate-bounce shrink-0" size={18} strokeWidth={3} />
+            )}
             <span>{hrToast}</span>
           </motion.div>
         )}
@@ -4049,7 +3583,7 @@ export const EmployeesTab: React.FC<{
                         </button>
                         <button
                           type="button"
-                          onClick={() => { setFinModalMode('all'); setEditingFinItem(null); setFinType('Allowance'); setFinNameEn(''); setFinNameAr(''); setFinAmount(150); setActiveFinModal(true); }}
+                          onClick={() => { setFinModalMode('all'); setEditingFinItem(null); setFinType('Allowance'); setFinNameAr(''); setFinAmount(150); setActiveFinModal(true); }}
                           className="text-[11.5px] font-extrabold bg-orange-500 hover:bg-orange-600 text-white px-3 py-1 rounded-lg flex items-center gap-1 transition shadow-xs cursor-pointer"
                         >
                           <Plus size={12} strokeWidth={3} />
@@ -4108,8 +3642,8 @@ export const EmployeesTab: React.FC<{
                             <div className="min-w-0">
                               <p className="font-bold text-slate-800">{lang === 'ar' ? item.nameAr : item.nameEn}</p>
                               <div className="flex items-center justify-end gap-1.5 mt-1 text-[10px] font-semibold">
-                                <span className="text-slate-500 font-mono font-bold">
-                                  {item.amount.toLocaleString()} EGP
+                                <span className="text-emerald-600 font-mono font-bold">
+                                  EGP {item.amount.toLocaleString()}
                                 </span>
                                 <span className={cn(
                                   "px-1.5 py-0.5 rounded border font-bold text-[9px]",
@@ -4186,7 +3720,7 @@ export const EmployeesTab: React.FC<{
                             <div className="min-w-0">
                               <p className="font-bold text-slate-800">{lang === 'ar' ? item.nameAr : item.nameEn}</p>
                               <div className="flex items-center justify-end gap-1.5 mt-1 text-[10px] font-semibold">
-                                <span className="text-slate-500 font-mono font-bold">{item.amount.toLocaleString()} EGP</span>
+                                <span className="text-rose-600 font-mono font-bold">EGP {item.amount.toLocaleString()}</span>
                                 <span className="px-1.5 py-0.5 rounded border font-bold text-[9px] bg-rose-50 text-rose-600 border-rose-200">
                                   {lang === 'ar' ? '(-) استقطاعات ثابتة' : 'Fixed deduction (-)'}
                                 </span>
@@ -4508,13 +4042,20 @@ export const EmployeesTab: React.FC<{
                           </div>
                         )}
                         <div className="flex items-center gap-2 pt-2 rtl:flex-row-reverse">
-                          <button type="submit" className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg text-xs transition cursor-pointer">
-                            {lang === 'ar' 
-                              ? (editingHolidayItem ? 'تعديل وحفظ' : 'حفظ نوع الإجازة') 
-                              : (editingHolidayItem ? 'Update Leave Type' : 'Save Leave Type')}
+                          <button
+                            type="submit"
+                            disabled={leaveSaving}
+                            className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white font-extrabold rounded-lg text-xs transition cursor-pointer"
+                          >
+                            {leaveSaving
+                              ? (lang === 'ar' ? 'جاري الحفظ…' : 'Saving…')
+                              : lang === 'ar'
+                                ? (editingHolidayItem ? 'تعديل وحفظ' : 'حفظ نوع الإجازة')
+                                : (editingHolidayItem ? 'Update Leave Type' : 'Save Leave Type')}
                           </button>
                           <button 
-                            type="button" 
+                            type="button"
+                            disabled={leaveSaving}
                             onClick={() => { setEditingHolidayItem(null); setActiveHolidayModal(false); }} 
                             className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold rounded-lg text-xs transition cursor-pointer"
                           >
@@ -4620,22 +4161,6 @@ export const EmployeesTab: React.FC<{
                         </div>
                         )}
 
-                        {finModalMode !== 'fixedDeduction' ? (
-                        <div>
-                          <label className="block text-[10px] font-bold text-slate-400 mb-1 rtl:text-right text-left">
-                            {lang === 'ar' ? 'المسمى بالإنجليزية' : 'Name (English)'}
-                          </label>
-                          <input 
-                            type="text" 
-                            value={finNameEn} 
-                            onChange={e => setFinNameEn(e.target.value)} 
-                            placeholder="e.g. Health Insurance Plan" 
-                            className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-500/50 focus:bg-white transition text-xs font-semibold text-slate-800" 
-                            required 
-                          />
-                        </div>
-                        ) : null}
-
                         <div>
                           <label className="block text-[10px] font-bold text-slate-400 mb-1 rtl:text-right text-left">
                             {lang === 'ar' ? 'المسمى' : 'Name'}
@@ -4665,13 +4190,20 @@ export const EmployeesTab: React.FC<{
                         </div>
 
                         <div className="flex items-center gap-2 pt-2 rtl:flex-row-reverse">
-                          <button type="submit" className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg text-xs transition cursor-pointer">
-                            {lang === 'ar' 
-                              ? (editingFinItem ? 'تعديل وحفظ' : (finModalMode === 'fixedDeduction' ? 'حفظ البند المالي' : 'حفظ البند المالي')) 
-                              : (editingFinItem ? 'Update Financial Item' : 'Save Item')}
+                          <button
+                            type="submit"
+                            disabled={finSaving}
+                            className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white font-extrabold rounded-lg text-xs transition cursor-pointer"
+                          >
+                            {finSaving
+                              ? (lang === 'ar' ? 'جاري الحفظ…' : 'Saving…')
+                              : lang === 'ar'
+                                ? (editingFinItem ? 'تعديل وحفظ' : 'حفظ البند المالي')
+                                : (editingFinItem ? 'Update Financial Item' : 'Save Item')}
                           </button>
                           <button 
                             type="button" 
+                            disabled={finSaving}
                             onClick={() => { setEditingFinItem(null); setFinModalMode('all'); setActiveFinModal(false); }} 
                             className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold rounded-lg text-xs transition cursor-pointer"
                           >
@@ -4743,10 +4275,10 @@ export const EmployeesTab: React.FC<{
                             </div>
                           ) : null}
                           <div className="flex items-center gap-2 pt-2 rtl:flex-row-reverse">
-                            <button type="submit" className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg text-xs transition cursor-pointer">
-                              {lang === 'ar' ? 'حفظ الإذن' : 'Save Permit'}
+                            <button type="submit" disabled={orgSaving} className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white font-extrabold rounded-lg text-xs transition cursor-pointer">
+                              {orgSaving ? (lang === 'ar' ? 'جاري الحفظ…' : 'Saving…') : (lang === 'ar' ? 'حفظ الإذن' : 'Save Permit')}
                             </button>
-                            <button type="button" onClick={() => setActivePermitModal(false)} className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold rounded-lg text-xs transition cursor-pointer">
+                            <button type="button" disabled={orgSaving} onClick={() => setActivePermitModal(false)} className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold rounded-lg text-xs transition cursor-pointer">
                               {lang === 'ar' ? 'إلغاء ورجوع' : 'Cancel'}
                             </button>
                           </div>
@@ -4789,10 +4321,10 @@ export const EmployeesTab: React.FC<{
                             <input type="text" value={identityCode} onChange={(e) => setIdentityCode(e.target.value)} placeholder={lang === 'ar' ? 'مثال: NID / PASS / DRV' : 'e.g. NID / PASS / DRV'} className="w-full p-2.5 bg-slate-50 border border-gray-300 rounded-xl outline-none focus:border-orange-500/50 focus:bg-white transition text-xs font-semibold text-slate-800 uppercase" />
                           </div>
                           <div className="flex items-center gap-2 pt-2 rtl:flex-row-reverse">
-                            <button type="submit" className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg text-xs transition cursor-pointer">
-                              {lang === 'ar' ? 'حفظ نوع الهوية' : 'Save Identity Type'}
+                            <button type="submit" disabled={orgSaving} className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white font-extrabold rounded-lg text-xs transition cursor-pointer">
+                              {orgSaving ? (lang === 'ar' ? 'جاري الحفظ…' : 'Saving…') : (lang === 'ar' ? 'حفظ نوع الهوية' : 'Save Identity Type')}
                             </button>
-                            <button type="button" onClick={() => setActiveIdentityModal(false)} className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold rounded-lg text-xs transition cursor-pointer">
+                            <button type="button" disabled={orgSaving} onClick={() => setActiveIdentityModal(false)} className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold rounded-lg text-xs transition cursor-pointer">
                               {lang === 'ar' ? 'إلغاء ورجوع' : 'Cancel'}
                             </button>
                           </div>
@@ -4959,12 +4491,18 @@ export const EmployeesTab: React.FC<{
 
                           {/* Footer buttons */}
                           <div className="flex items-center gap-2 pt-2 rtl:flex-row-reverse">
-                            <button type="submit" className="flex-1 py-2 bg-orange-500 hover:bg-orange-600 text-white font-extrabold rounded-lg text-xs transition cursor-pointer">
-                              {lang === 'ar' 
-                                ? (editingItem ? 'تعديل وحفظ' : 'حفظ البيانات') 
-                                : (editingItem ? 'Update Group' : 'Save Group')}
+                            <button
+                              type="submit"
+                              disabled={orgSaving}
+                              className="flex-1 py-2 bg-orange-500 hover:bg-orange-600 disabled:opacity-60 text-white font-extrabold rounded-lg text-xs transition cursor-pointer"
+                            >
+                              {orgSaving
+                                ? (lang === 'ar' ? 'جاري الحفظ…' : 'Saving…')
+                                : lang === 'ar'
+                                  ? (editingItem ? 'تعديل وحفظ' : 'حفظ البيانات')
+                                  : (editingItem ? 'Update Group' : 'Save Group')}
                             </button>
-                            <button type="button" onClick={() => { setEditingItem(null); setActiveOrgModal(null); }} className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold rounded-lg text-xs transition cursor-pointer">
+                            <button type="button" disabled={orgSaving} onClick={() => { setEditingItem(null); setActiveOrgModal(null); }} className="flex-1 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-extrabold rounded-lg text-xs transition cursor-pointer">
                               {lang === 'ar' ? 'إلغاء' : 'Cancel'}
                             </button>
                           </div>
@@ -4997,18 +4535,20 @@ export const EmployeesTab: React.FC<{
           {activeMenu === 'shifts' && (
             <div className={cn("space-y-6", lang === 'ar' && "font-[Cairo]")} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
               
-              {/* Header with Add New Shift Button */}
-              <div className="border-b border-gray-300 pb-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <div className="text-right rtl:text-right ltr:text-left w-full sm:w-auto">
-                  <h3 className="text-md font-bold text-[#0a1945] flex items-center gap-2 justify-start no-underline">
-                    <Clock className="text-orange-500 shrink-0" size={18} />
-                    <span className="no-underline">{lang === 'ar' ? 'لوحة إدارة ورديات العمل المتقدمة' : 'Advanced Roster & Shift Presets'}</span>
-                  </h3>
-                  <p className="text-slate-400 text-xs mt-0.5 no-underline">
-                    {lang === 'ar' 
-                      ? 'صمم عدد غير محدود من الورديات اليومية متعددة الفترات لربط كل موظف بوردية خاصة تناسب مواعيد دوامه.' 
-                      : 'Design unlimited multi-period work shift presets and assign them to custom personnel tags.'}
-                  </p>
+              {/* Header — matches Studio: white card, title+clock, orange add button */}
+              <div className="bg-white shadow-sm border border-gray-300 rounded-[8px] h-auto min-h-[76px] px-4 py-3 sm:px-[14px] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0 overflow-hidden">
+                  <Clock className="w-5 h-5 text-[#FF6900] shrink-0" strokeWidth={2.25} />
+                  <div className="min-w-0 space-y-0.5">
+                    <h2 className="text-base sm:text-lg font-bold text-slate-800 truncate leading-tight">
+                      {lang === 'ar' ? 'إدارة الورديات' : 'Shift Management'}
+                    </h2>
+                    <p className="text-[10px] sm:text-xs text-slate-500 truncate leading-tight">
+                      {lang === 'ar'
+                        ? 'صمم عدد غير محدود من الورديات اليومية متعددة الفترات'
+                        : 'Design unlimited daily multi-period work shifts'}
+                    </p>
+                  </div>
                 </div>
 
                 <button
@@ -5034,10 +4574,10 @@ export const EmployeesTab: React.FC<{
                     });
                     setActiveShiftModal(true);
                   }}
-                  className="px-5 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs rounded-lg shadow-md shadow-orange-500/10 hover:shadow-lg transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="h-[36px] min-h-[36px] max-h-[36px] px-4 bg-[#FF6900] hover:bg-[#e65c00] text-white font-black text-[11px] leading-none rounded-[8px] shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 active:scale-[0.98]"
                 >
-                  <Plus size={14} strokeWidth={3} />
-                  <span>{lang === 'ar' ? 'إضافة وردية جديدة' : 'Create New Shift'}</span>
+                  <Plus size={14} strokeWidth={3} className="shrink-0 text-white" />
+                  <span className="whitespace-nowrap leading-none">{lang === 'ar' ? 'إضافة وردية جديدة' : 'Add New Shift'}</span>
                 </button>
               </div>
 
@@ -5789,13 +5329,11 @@ export const EmployeesTab: React.FC<{
                     <button
                       type="button"
                       onClick={() => {
-                        setImportedFileText('biometric_dump_june_15.csv (42.5 KB)');
-                        triggerHrToast(lang === 'ar' ? 'تم استيراد ومعالجة البصمات آلياً لثلاث فترات بنجاح!' : 'Processed biometric dumps safely across 3 periods!');
-                        setAttendanceLogs(prev => [
-                          { id: `AL${prev.length + 1}`, empId: 'EMP3', branchId: 'b1', timeIn1: '08:58 AM', timeOut1: '12:00 PM', timeIn2: '01:00 PM', timeOut2: '05:01 PM', timeIn3: '05:30 PM', timeOut3: '08:00 PM', mode: 'Imported Biometrics File', status: 'Biometric Verified' },
-                          { id: `AL${prev.length + 2}`, empId: 'EMP1', branchId: 'b1', timeIn1: '08:45 AM', timeOut1: '12:15 PM', timeIn2: '01:15 PM', timeOut2: '04:59 PM', timeIn3: '--', timeOut3: '--', mode: 'Imported Biometrics File', status: 'Biometric Verified' },
-                          ...prev,
-                        ]);
+                        triggerHrToast(
+                          lang === 'ar'
+                            ? 'استيراد البصمة يتم عبر الربط الفعلي بجهاز الحضور — لا توجد بيانات تجريبية'
+                            : 'Biometric import requires a live device connection — no demo rows are injected',
+                        );
                       }}
                       className="h-[32px] px-3 text-xs font-black text-orange-600 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-[5px] shadow-none cursor-pointer flex items-center justify-center gap-1.5 transition-all outline-none shrink-0"
                     >
@@ -5827,9 +5365,6 @@ export const EmployeesTab: React.FC<{
                             {attendanceVisibleColumns.branch !== false && (
                               <th className="py-2.5 px-3 bg-[#fa5a15] text-white text-xs font-black text-center border-l border-r border-orange-400/30" rowSpan={2}>{lang==='ar'?'الفرع':'Branch'}</th>
                             )}
-                            {attendanceVisibleColumns.totalTime !== false && (
-                              <th className="py-2.5 px-3 bg-[#fa5a15] text-white text-xs font-black text-center border-l border-r border-orange-400/30" rowSpan={2}>{lang==='ar'?'إجمالي الوقت':'Total Time'}</th>
-                            )}
                             {attendanceVisibleColumns.period1 && (
                               <th className="py-1 px-3 bg-[#fa5a15] text-white text-[11px] font-black text-center border-l border-r border-orange-400/40" colSpan={2}>{lang==='ar'?'الفترة الأولى (1)':'Period 1'}</th>
                             )}
@@ -5839,11 +5374,14 @@ export const EmployeesTab: React.FC<{
                             {attendanceVisibleColumns.period3 && (
                               <th className="py-1 px-3 bg-[#fa5a15] text-white text-[11px] font-black text-center border-l border-r border-orange-400/40" colSpan={2}>{lang==='ar'?'الفترة الثالثة (3)':'Period 3'}</th>
                             )}
+                            {attendanceVisibleColumns.totalTime !== false && (
+                              <th className="py-2.5 px-3 bg-[#fa5a15] text-white text-xs font-black text-center border-l border-r border-orange-400/30" rowSpan={2}>{lang==='ar'?'إجمالي الوقت':'Total Time'}</th>
+                            )}
                             {attendanceVisibleColumns.deviceType && (
                               <th className="py-2 px-3 bg-[#fa5a15] text-white text-xs font-black text-center border-l border-r border-orange-400/30" rowSpan={2}>{lang==='ar'?'الحال والوسيلة':'Device / Type'}</th>
                             )}
                             {attendanceVisibleColumns.actions && (
-                              <th className="py-2 px-3 bg-[#fa5a15] text-white text-xs font-black text-center border-l border-r border-orange-400/30" rowSpan={2}>{lang==='ar'?'الجراءات':'Actions'}</th>
+                              <th className="py-2 px-3 bg-[#fa5a15] text-white text-xs font-black text-center border-l border-r border-orange-400/30" rowSpan={2}>{lang==='ar'?'الإجراءات':'Actions'}</th>
                             )}
                           </tr>
                           <tr className="bg-orange-600 text-white text-[10px]">
@@ -5874,17 +5412,17 @@ export const EmployeesTab: React.FC<{
                               <tr key={log.id} className="hover:bg-slate-50/20 text-xs">
                                 {attendanceVisibleColumns.user !== false && (
                                   <td className="py-3 px-4 font-bold text-slate-800 text-center border-r border-gray-300">
-                                    {emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Staff'}
+                                    <div className="flex flex-col items-center gap-0.5">
+                                      <span>{emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Staff'}</span>
+                                      <span className="text-[10px] font-mono font-black text-[#FF6900] bg-orange-50 border border-orange-100 px-1.5 py-0.5 rounded">
+                                        {staffDisplayCode(emp)}
+                                      </span>
+                                    </div>
                                   </td>
                                 )}
                                 {attendanceVisibleColumns.branch !== false && (
                                   <td className="py-3 px-4 font-bold text-slate-700 text-center border-r border-gray-300">
                                     {resolveAttendanceBranchLabel((log as any).branchId, lang === 'ar')}
-                                  </td>
-                                )}
-                                {attendanceVisibleColumns.totalTime !== false && (
-                                  <td className="py-3 px-4 font-black text-slate-800 text-center border-r border-gray-300 font-mono">
-                                    {formatAttendanceTotalTime(log, lang === 'ar')}
                                   </td>
                                 )}
                                 {attendanceVisibleColumns.period1 && (
@@ -5904,6 +5442,11 @@ export const EmployeesTab: React.FC<{
                                     <td className="py-3 px-2 text-center font-mono font-bold text-blue-600 border-r border-gray-300 bg-sky-50/20">{log.timeIn3 || '--'}</td>
                                     <td className="py-3 px-2 text-center font-mono font-bold text-slate-500 border-r border-gray-300">{log.timeOut3 || '--'}</td>
                                   </>
+                                )}
+                                {attendanceVisibleColumns.totalTime !== false && (
+                                  <td className="py-3 px-4 font-black text-slate-800 text-center border-r border-gray-300 font-mono">
+                                    {formatAttendanceTotalTime(log, lang === 'ar')}
+                                  </td>
                                 )}
                                 {attendanceVisibleColumns.deviceType && (
                                   <td className="py-3 px-4 text-center">
@@ -5927,10 +5470,19 @@ export const EmployeesTab: React.FC<{
                                         <Edit2 size={13} className="text-blue-550 shrink-0" />
                                       </button>
                                       <button
-                                        onClick={() => {
-                                          if (confirm(lang === 'ar' ? 'هل أنت متأكد من حذف سجل الحضور هذا؟' : 'Are you sure you want to delete this attendance log?')) {
-                                            setAttendanceLogs(prev => prev.filter(l => l.id !== log.id));
-                                            triggerHrToast(lang === 'ar' ? 'تم حذف سجل الحضور بنجاح' : 'Attendance record deleted');
+                                        onClick={async () => {
+                                          const ok = await confirmDelete(
+                                            lang === 'ar' ? 'هل أنت متأكد من حذف سجل الحضور هذا؟' : 'Are you sure you want to delete this attendance log?',
+                                            { isAr: lang === 'ar' },
+                                          );
+                                          if (!ok) return;
+                                          try {
+                                            await removeStudioAttendance(log.id);
+                                            setAttendanceLogs((prev) => prev.filter((l) => l.id !== log.id));
+                                            triggerHrToast(lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+                                          } catch (err: any) {
+                                            console.error(err);
+                                            triggerHrToast(err?.message || (lang === 'ar' ? 'فشل الحذف' : 'Delete failed'));
                                           }
                                         }}
                                         className="p-1.5 text-red-650 hover:text-red-800 hover:bg-red-50 border border-red-200 hover:border-red-300 rounded-lg cursor-pointer transition-all flex items-center justify-center shadow-2xs"
@@ -5972,10 +5524,13 @@ export const EmployeesTab: React.FC<{
                                 <div className="text-right w-full min-w-0">
                                   <span className="font-extrabold text-slate-800 text-xs block truncate">{empName}</span>
                                   <div className="flex items-center justify-end gap-2 mt-1 flex-wrap">
-                                    <span className="text-[10px] font-bold text-slate-600 bg-orange-50 border border-orange-100 px-1.5 py-0.5 rounded">
+                                    <span className="text-[10px] font-mono font-black text-[#FF6900] bg-orange-50 border border-orange-100 px-1.5 py-0.5 rounded">
+                                      {staffDisplayCode(emp)}
+                                    </span>
+                                    <span className="text-[10px] font-bold text-slate-600 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded">
                                       {resolveAttendanceBranchLabel((log as any).branchId, lang === 'ar')}
                                     </span>
-                                    <span className="text-[10px] font-black font-mono text-[#FF6900] bg-orange-50/70 border border-orange-100 px-1.5 py-0.5 rounded">
+                                    <span className="text-[10px] font-black font-mono text-slate-700 bg-orange-50/70 border border-orange-100 px-1.5 py-0.5 rounded">
                                       {formatAttendanceTotalTime(log, lang === 'ar')}
                                     </span>
                                   </div>
@@ -5994,10 +5549,19 @@ export const EmployeesTab: React.FC<{
                                         <Edit2 size={12} />
                                       </button>
                                       <button
-                                        onClick={() => {
-                                          if (confirm(lang === 'ar' ? 'هل أنت متأكد من حذف سجل الحضور هذا؟' : 'Are you sure you want to delete this attendance log?')) {
-                                            setAttendanceLogs(prev => prev.filter(l => l.id !== log.id));
-                                            triggerHrToast(lang === 'ar' ? 'تم حذف سجل الحضور بنجاح' : 'Attendance record deleted');
+                                        onClick={async () => {
+                                          const ok = await confirmDelete(
+                                            lang === 'ar' ? 'هل أنت متأكد من حذف سجل الحضور هذا؟' : 'Are you sure you want to delete this attendance log?',
+                                            { isAr: lang === 'ar' },
+                                          );
+                                          if (!ok) return;
+                                          try {
+                                            await removeStudioAttendance(log.id);
+                                            setAttendanceLogs((prev) => prev.filter((l) => l.id !== log.id));
+                                            triggerHrToast(lang === 'ar' ? 'تم الحذف بنجاح' : 'Deleted successfully');
+                                          } catch (err: any) {
+                                            console.error(err);
+                                            triggerHrToast(err?.message || (lang === 'ar' ? 'فشل الحذف' : 'Delete failed'));
                                           }
                                         }}
                                         className="p-1 text-red-650 hover:bg-red-55 rounded-lg transition cursor-pointer"
@@ -6216,7 +5780,7 @@ export const EmployeesTab: React.FC<{
                     type="button"
                     onClick={() => {
                       setEditingBonusId(null);
-                      setNewBonusEmp(staff[0]?.id || 'EMP1');
+                      setNewBonusEmp(staff[0]?.id || newBonusEmp);
                       setNewBonusAmount(250);
                       setNewBonusReason('');
                       setSelectedRewardType('custom');
@@ -6281,7 +5845,7 @@ export const EmployeesTab: React.FC<{
                           >
                             {staff.map(emp => (
                               <option key={emp.id} value={emp.id}>
-                                {emp.id} - {lang === 'ar' ? emp.nameAr : emp.name} ({lang === 'ar' ? emp.roleAr : emp.role})
+                                {staffLabelWithCode(emp, lang === 'ar')} ({lang === 'ar' ? emp.roleAr : emp.role})
                               </option>
                             ))}
                           </select>
@@ -6406,7 +5970,7 @@ export const EmployeesTab: React.FC<{
                         type="text"
                         value={bonusSearchQuery}
                         onChange={e => setBonusSearchQuery(e.target.value)}
-                        placeholder={lang === 'ar' ? 'البحث باسم الموظف، الكود أو سبب المكافأة...' : 'Search employee, code or reason...'}
+                        placeholder={lang === 'ar' ? 'البحث باسم أو كود الموظف أو السبب...' : 'Search name, employee code or reason...'}
                         style={{ height: '36px' }}
                         className="w-full text-xs p-2 pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-xl outline-none focus:border-orange-400 transition h-[36px]"
                       />
@@ -6469,10 +6033,10 @@ export const EmployeesTab: React.FC<{
                             
                             <div className="space-y-2.5 max-h-68 overflow-y-auto">
                               {Object.entries({
-                                empId: { en: 'Emp ID', ar: 'كود الموظف' },
-                                name: { en: 'Employee', ar: 'الموظف' },
-                                amount: { en: 'Amount', ar: 'القيمة' },
-                                reason: { en: 'Reason', ar: 'السبب' },
+                                name: { en: 'Employee & Code', ar: 'الموظف والكود' },
+                                empId: { en: 'Employee Code', ar: 'كود الموظف' },
+                                amount: { en: 'Bonus Amount', ar: 'قيمة المكافأة' },
+                                reason: { en: 'Reason / Justification', ar: 'السبب والمسوغات' },
                                 date: { en: 'Date', ar: 'التاريخ' },
                                 actions: { en: 'Actions', ar: 'خيارات' }
                               }).map(([key, label]) => (
@@ -6598,9 +6162,10 @@ export const EmployeesTab: React.FC<{
                     <table className="w-full text-left rtl:text-right text-xs table-auto">
                       <thead className="bg-orange-500 text-white sticky top-0 z-10 font-bold select-none rounded-t-2xl">
                         <tr className="border-b border-orange-600/20 text-white">
-                          {bonusVisibleColumns.name && <th className="py-3 px-3 text-white font-extrabold">{lang === 'ar' ? 'الموظف' : 'Employee'}</th>}
-                          {bonusVisibleColumns.amount && <th className="py-3 px-3 text-center text-white font-extrabold">{lang === 'ar' ? 'القيمة' : 'Amount'}</th>}
-                          {bonusVisibleColumns.reason && <th className="py-3 px-3 text-white font-extrabold">{lang === 'ar' ? 'التفاصيل والسبب' : 'Reason / Note'}</th>}
+                          {bonusVisibleColumns.name && <th className="py-3 px-3 text-white font-extrabold">{lang === 'ar' ? 'الموظف والكود' : 'Employee & Code'}</th>}
+                          {bonusVisibleColumns.empId && <th className="py-3 px-3 text-center text-white font-extrabold">{lang === 'ar' ? 'كود الموظف' : 'Employee Code'}</th>}
+                          {bonusVisibleColumns.amount && <th className="py-3 px-3 text-center text-white font-extrabold">{lang === 'ar' ? 'قيمة المكافأة' : 'Bonus Amount'}</th>}
+                          {bonusVisibleColumns.reason && <th className="py-3 px-3 text-white font-extrabold">{lang === 'ar' ? 'السبب والمسوغات' : 'Reason / Justification'}</th>}
                           {bonusVisibleColumns.date && <th className="py-3 px-3 text-center text-white font-extrabold">{lang === 'ar' ? 'التاريخ' : 'Date'}</th>}
                           {bonusVisibleColumns.actions && <th className="py-3 px-3 text-center"></th>}
                         </tr>
@@ -6608,26 +6173,32 @@ export const EmployeesTab: React.FC<{
                       <tbody className="divide-y divide-gray-300 text-slate-705">
                         {filteredBonuses.length === 0 ? (
                           <tr>
-                            <td colSpan={5} className="py-8 text-center text-slate-400 font-bold">
-                              {lang === 'ar' ? 'لا توجد مكافآت مسجلة حالياً' : 'No rewards registered yet.'}
+                            <td colSpan={6} className="py-8 text-center text-slate-400 font-bold">
+                              {lang === 'ar' ? 'لا توجد مكافآت تطابق شروط البحث في هذا الشهر' : 'No bonuses match the search filters for this month.'}
                             </td>
                           </tr>
                         ) : (
                           paginatedBonuses.map(b => {
                             const emp = staff.find(s => s.id === b.empId);
+                            const code = b.employeeCode || emp?.code || b.empId.slice(0, 8);
                             return (
                               <tr key={b.id} className="hover:bg-slate-55/40 transition">
                                 {bonusVisibleColumns.name && (
                                 <td className="py-2.5 px-3">
                                   <div>
                                     <p className="font-extrabold text-slate-800 text-[11px] font-sans">{emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Unknown'}</p>
-                                    {bonusVisibleColumns.empId && <p className="text-[9px] text-slate-400 font-mono tracking-tight">{b.empId}</p>}
+                                    <p className="text-[9px] text-slate-400 font-mono tracking-tight">{code}</p>
                                   </div>
+                                </td>
+                                )}
+                                {bonusVisibleColumns.empId && (
+                                <td className="py-2.5 px-3 text-center font-mono text-[10px] text-slate-600 font-bold">
+                                  {code}
                                 </td>
                                 )}
                                 {bonusVisibleColumns.amount && (
                                 <td className="py-2.5 px-3 text-center font-mono font-black text-emerald-600">
-                                  +{b.amount.toLocaleString()} EGP
+                                  +{b.amount.toLocaleString()} {lang === 'ar' ? 'ج.م' : 'EGP'}
                                 </td>
                                 )}
                                 {bonusVisibleColumns.reason && (
@@ -6684,7 +6255,9 @@ export const EmployeesTab: React.FC<{
                               <div className="flex justify-between items-start mb-3">
                                 <div>
                                   <h4 className="font-extrabold text-[#0a1945] text-xs font-sans">{emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Unknown'}</h4>
-                                  <p className="text-[10px] text-slate-400 font-mono mt-0.5">{b.empId}</p>
+                                  <p className="text-[10px] text-slate-400 font-mono mt-0.5">
+                                    {b.employeeCode || b.empId.slice(0, 8)}
+                                  </p>
                                 </div>
                                 <span className="bg-emerald-50 text-emerald-600 px-2 py-1 rounded text-[11px] font-black font-mono">
                                   +{b.amount.toLocaleString()}
@@ -6726,7 +6299,9 @@ export const EmployeesTab: React.FC<{
                                 <p className="font-extrabold text-slate-800 text-xs">
                                   {emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Unknown'}
                                 </p>
-                                <p className="text-[10px] text-slate-400 font-mono tracking-tight">{b.empId}</p>
+                                <p className="text-[10px] text-slate-400 font-mono tracking-tight">
+                                  {b.employeeCode || b.empId.slice(0, 8)}
+                                </p>
                               </div>
                               <span className="text-xs font-mono font-black text-emerald-600 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-lg">
                                 +{b.amount.toLocaleString()} EGP
@@ -6899,7 +6474,7 @@ export const EmployeesTab: React.FC<{
                     type="button"
                     onClick={() => {
                       setEditingDeductId(null);
-                      setNewDeductEmp(staff[0]?.id || 'EMP1');
+                      setNewDeductEmp(staff[0]?.id || newDeductEmp);
                       setNewDeductAmount(100);
                       setNewDeductReason('');
                       setSelectedDeductType('custom');
@@ -6924,7 +6499,7 @@ export const EmployeesTab: React.FC<{
                         type="text"
                         value={deductSearchQuery}
                         onChange={e => setDeductSearchQuery(e.target.value)}
-                        placeholder={lang === 'ar' ? 'البحث باسم الموظف، الكود أو سبب الخصم...' : 'Search employee, code or reason...'}
+                        placeholder={lang === 'ar' ? 'البحث باسم أو كود الموظف أو السبب...' : 'Search name, employee code or reason...'}
                         style={{ height: '36px' }}
                         className="w-full text-xs p-2 pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-xl outline-none focus:border-orange-400 transition h-[36px]"
                       />
@@ -6987,10 +6562,10 @@ export const EmployeesTab: React.FC<{
                             
                             <div className="space-y-2.5 max-h-68 overflow-y-auto">
                               {Object.entries({
-                                empId: { en: 'Emp ID', ar: 'كود الموظف' },
-                                name: { en: 'Employee', ar: 'الموظف' },
-                                amount: { en: 'Amount', ar: 'القيمة' },
-                                reason: { en: 'Reason', ar: 'السبب' },
+                                name: { en: 'Employee & Code', ar: 'الموظف والكود' },
+                                empId: { en: 'Employee Code', ar: 'كود الموظف' },
+                                amount: { en: 'Deduction Amount', ar: 'قيمة الخصم' },
+                                reason: { en: 'Reason / Justification', ar: 'السبب والمسوغات' },
                                 date: { en: 'Date', ar: 'التاريخ' },
                                 actions: { en: 'Actions', ar: 'خيارات' }
                               }).map(([key, label]) => (
@@ -7116,9 +6691,10 @@ export const EmployeesTab: React.FC<{
                     <table className="w-full text-left rtl:text-right text-xs table-auto">
                       <thead className="bg-orange-500 text-white sticky top-0 z-10 font-bold select-none rounded-t-2xl">
                         <tr className="border-b border-orange-600/20 text-white">
-                          {deductVisibleColumns.name && <th className="py-3 px-3 text-white font-extrabold">{lang === 'ar' ? 'الموظف' : 'Employee'}</th>}
-                          {deductVisibleColumns.amount && <th className="py-3 px-3 text-center text-white font-extrabold">{lang === 'ar' ? 'القيمة' : 'Amount'}</th>}
-                          {deductVisibleColumns.reason && <th className="py-3 px-3 text-white font-extrabold">{lang === 'ar' ? 'التفاصيل والسبب' : 'Reason / Note'}</th>}
+                          {deductVisibleColumns.name && <th className="py-3 px-3 text-white font-extrabold">{lang === 'ar' ? 'الموظف والكود' : 'Employee & Code'}</th>}
+                          {deductVisibleColumns.empId && <th className="py-3 px-3 text-center text-white font-extrabold">{lang === 'ar' ? 'كود الموظف' : 'Employee Code'}</th>}
+                          {deductVisibleColumns.amount && <th className="py-3 px-3 text-center text-white font-extrabold">{lang === 'ar' ? 'قيمة الخصم' : 'Deduction Amount'}</th>}
+                          {deductVisibleColumns.reason && <th className="py-3 px-3 text-white font-extrabold">{lang === 'ar' ? 'السبب والمسوغات' : 'Reason / Justification'}</th>}
                           {deductVisibleColumns.date && <th className="py-3 px-3 text-center text-white font-extrabold">{lang === 'ar' ? 'التاريخ' : 'Date'}</th>}
                           {deductVisibleColumns.actions && <th className="py-3 px-3 text-center"></th>}
                         </tr>
@@ -7126,26 +6702,32 @@ export const EmployeesTab: React.FC<{
                       <tbody className="divide-y divide-gray-300 text-slate-755">
                         {filteredDeductions.length === 0 ? (
                           <tr>
-                            <td colSpan={Object.values(deductVisibleColumns).filter(Boolean).length} className="py-8 text-center text-slate-400 font-bold">
-                              {lang === 'ar' ? 'لا توجد خصومات مقيدة حالياً' : 'No deductions applied yet.'}
+                            <td colSpan={6} className="py-8 text-center text-slate-400 font-bold">
+                              {lang === 'ar' ? 'لا توجد خصومات تطابق شروط البحث في هذا الشهر' : 'No deductions match the search filters for this month.'}
                             </td>
                           </tr>
                         ) : (
                           paginatedDeductions.map(d => {
                             const emp = staff.find(s => s.id === d.empId);
+                            const code = d.employeeCode || emp?.code || d.empId.slice(0, 8);
                             return (
                               <tr key={d.id} className="hover:bg-slate-50/50 transition">
                                 {deductVisibleColumns.name && (
                                 <td className="py-2.5 px-3">
                                   <div>
                                     <p className="font-extrabold text-slate-800 text-[11px] font-sans">{emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Unknown'}</p>
-                                    {deductVisibleColumns.empId && <p className="text-[9px] text-slate-400 font-mono tracking-tight">{d.empId}</p>}
+                                    <p className="text-[9px] text-slate-400 font-mono tracking-tight">{code}</p>
                                   </div>
+                                </td>
+                                )}
+                                {deductVisibleColumns.empId && (
+                                <td className="py-2.5 px-3 text-center font-mono text-[10px] text-slate-600 font-bold">
+                                  {code}
                                 </td>
                                 )}
                                 {deductVisibleColumns.amount && (
                                 <td className="py-2.5 px-3 text-center font-mono font-black text-rose-600">
-                                  -{d.amount.toLocaleString()} EGP
+                                  -{d.amount.toLocaleString()} {lang === 'ar' ? 'ج.م' : 'EGP'}
                                 </td>
                                 )}
                                 {deductVisibleColumns.reason && (
@@ -7202,7 +6784,9 @@ export const EmployeesTab: React.FC<{
                               <div className="flex justify-between items-start mb-3">
                                 <div>
                                   <h4 className="font-extrabold text-[#0a1945] text-xs font-sans">{emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Unknown'}</h4>
-                                  <p className="text-[10px] text-slate-400 font-mono mt-0.5">{d.empId}</p>
+                                  <p className="text-[10px] text-slate-400 font-mono mt-0.5">
+                                    {d.employeeCode || d.empId.slice(0, 8)}
+                                  </p>
                                 </div>
                                 <span className="bg-rose-50 text-rose-600 px-2 py-1 rounded text-[11px] font-black font-mono">
                                   -{d.amount.toLocaleString()}
@@ -7243,7 +6827,9 @@ export const EmployeesTab: React.FC<{
                                 <p className="font-extrabold text-slate-800 text-xs">
                                   {emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Unknown'}
                                 </p>
-                                <p className="text-[10px] text-slate-400 font-mono tracking-tight">{d.empId}</p>
+                                <p className="text-[10px] text-slate-400 font-mono tracking-tight">
+                                  {d.employeeCode || d.empId.slice(0, 8)}
+                                </p>
                               </div>
                               <span className="text-xs font-mono font-black text-rose-600 bg-rose-50 border border-rose-100 px-2.5 py-1 rounded-lg">
                                 -{d.amount.toLocaleString()} EGP
@@ -7405,7 +6991,7 @@ export const EmployeesTab: React.FC<{
                           >
                             {staff.map(emp => (
                               <option key={emp.id} value={emp.id}>
-                                {emp.id} - {lang === 'ar' ? emp.nameAr : emp.name} ({lang === 'ar' ? emp.roleAr : emp.role})
+                                {staffLabelWithCode(emp, lang === 'ar')} ({lang === 'ar' ? emp.roleAr : emp.role})
                               </option>
                             ))}
                           </select>
@@ -8556,1264 +8142,10 @@ export const EmployeesTab: React.FC<{
           </div>
         )}
 
-        {/* TAB: Salary Disbursals / أذونات صرف الرواتب */}
+        {/* TAB: Salary Disbursals — same live module as vouchers */}
         {activeMenu === 'disbursals' && (
-          <div className="space-y-4 animate-fadeIn font-sans">
-            
-            {/* Studio header bar */}
-            <div className="bg-white shadow-sm border border-gray-300 rounded-[8px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px] mb-5 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-[10px] bg-orange-50 border border-orange-200 text-[#FF6900] flex items-center justify-center font-bold shrink-0">
-                  <Receipt size={22} className="text-[#FF6900]" />
-                </div>
-                <div>
-                  <h3 className="text-sm sm:text-base font-black text-slate-800 flex items-center gap-1.5">
-                    {lang === 'ar' ? 'أذونات صرف الرواتب والسلف' : 'Salary & Advances Disbursals'}
-                  </h3>
-                  <p className="text-[11px] font-medium text-slate-500 hidden sm:block">
-                    {lang === 'ar'
-                      ? 'إصدار ومتابعة أذونات صرف الرواتب، الدفعات المقدمة والسلف مع ربط الخزائن'
-                      : 'Issue and track salary disbursements, advances, and loans linked with safes'}
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-col justify-center gap-1 shrink-0">
-                <div
-                  className="w-[125px] sm:w-[145px] h-[26px] sm:h-[28px] px-2 text-[10px] sm:text-[11px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-[5px] flex items-center justify-between shadow-none"
-                  title={lang === 'ar' ? 'إجمالي أذونات الصرف المسجلة' : 'Total Issued Disbursals'}
-                >
-                  <span className="text-[10px] font-bold text-emerald-600">{lang === 'ar' ? 'الإجمالي:' : 'Total:'}</span>
-                  <span className="font-mono font-black text-xs">
-                    {filteredDisbursals.reduce((sum, d) => sum + d.amount, 0).toLocaleString()}{' '}
-                    <span className="text-[9px] font-sans font-bold">{lang === 'ar' ? 'ج.م' : 'EGP'}</span>
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingDisbursalId(null);
-                    setNewDisbursalEmp('');
-                    setNewDisbursalAmount('');
-                    setNewDisbursalType('salary');
-                    setNewDisbursalSafe('الخزينة الرئيسية');
-                    setNewDisbursalDate(new Date().toISOString().split('T')[0]);
-                    setNewDisbursalSalaryMonth(`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`);
-                    setNewDisbursalNotes('');
-                    setNewDisbursalWalletTransfer(false);
-                    setShowDisbursalModal(true);
-                  }}
-                  className="w-[70px] sm:w-[145px] h-[26px] sm:h-[28px] px-2 text-[10px] sm:text-[11px] font-black text-white bg-[#FF6900] hover:bg-[#e65c00] rounded-[5px] shadow-xs cursor-pointer flex items-center justify-center gap-1.5 transition-all outline-none active:scale-95"
-                  title={lang === 'ar' ? 'إضافة إذن صرف' : 'Add Disbursal'}
-                >
-                  <Plus size={13} className="shrink-0 stroke-[3]" />
-                  <span className="hidden sm:inline whitespace-nowrap">{lang === 'ar' ? 'إضافة إذن صرف' : 'Add Disbursal'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Disbursals Toolbar */}
-            <div className="bg-white border-4 border-white rounded-2xl overflow-visible shadow-md relative hidden md:block mb-2">
-                <div className="p-3.5 border-b border-gray-300 bg-slate-50/50 hidden md:flex flex-col sm:flex-row justify-between items-start sm:items-center rtl:flex-row-reverse gap-3.5 min-h-[48px] h-auto">
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 w-full sm:w-auto flex-1 max-w-md" style={{ direction: 'ltr' }}>
-                    <div className="relative flex-1 flex items-center min-w-0">
-                      <Search size={14} className="absolute left-3 rtl:right-3 rtl:left-auto text-slate-400 pointer-events-none" />
-                      <input 
-                        type="text"
-                        value={disbursalSearchQuery}
-                        onChange={e => setDisbursalSearchQuery(e.target.value)}
-                        placeholder={lang === 'ar' ? 'ابحث باسم الموظف...' : 'Search employee...'}
-                        style={{ height: '36px' }}
-                        className="w-full text-xs p-2 pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-xl outline-none focus:border-orange-400 transition h-[36px]"
-                      />
-                      {disbursalSearchQuery && (
-                        <button
-                          onClick={() => setDisbursalSearchQuery('')}
-                          className="absolute right-3 rtl:left-3 rtl:right-auto top-1/2 -translate-y-1/2 p-0.5 text-slate-450 hover:text-orange-500 rounded-lg hover:bg-slate-100 transition cursor-pointer"
-                          title={lang === 'ar' ? 'مسح البحث' : 'Clear search'}
-                        >
-                          <X size={13} />
-                        </button>
-                      )}
-                    </div>
-
-                    {disbursalViewMode === 'table' && (
-                      <div className="relative group/filter shrink-0">
-                        <button
-                          onClick={() => setIsDisbursalColumnFiltersOpen(!isDisbursalColumnFiltersOpen)}
-                          style={{ height: '36px' }}
-                          className={cn(
-                            "p-2 px-3 text-xs font-black rounded-lg border transition flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap min-h-[36px]",
-                            isDisbursalColumnFiltersOpen 
-                              ? "bg-[#0a1945] text-white border-[#0a1945]" 
-                              : "bg-white text-black border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                          )}
-                        >
-                          <Filter size={13} className="text-orange-500" />
-                        </button>
-                        
-                        <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/filter:block bg-slate-800 text-white text-[10px] py-1 px-2 rounded shadow-lg whitespace-nowrap z-50 font-bold font-sans pointer-events-none">
-                          {lang === 'ar' ? 'بحث متقدم' : 'Advanced Search'}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  
-                  <div className="flex items-center gap-2 w-full justify-between sm:w-auto sm:justify-start" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-                    {/* 1 Settings */}
-                    <div className="relative group/settings">
-                      <button 
-                        onClick={() => {
-                          setTempDisbursalVisibleColumns({ ...disbursalVisibleColumns });
-                          setDisbursalColumnDropdownOpen(!disbursalColumnDropdownOpen);
-                        }}
-                        style={{ height: '36px' }}
-                        className="p-2 text-black hover:text-orange-500 bg-white border border-gray-300 hover:border-orange-400 rounded-lg hover:shadow-xs transition cursor-pointer flex items-center justify-center font-black text-[11px] min-h-[36px] w-[36px]"
-                      >
-                        <Settings size={14} className="text-orange-500 animate-spin-hover" />
-                      </button>
-                      
-                      <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/settings:block bg-slate-800 text-white text-[10px] py-1 px-2 rounded shadow-lg whitespace-nowrap z-50 font-bold font-sans pointer-events-none">
-                        {lang === 'ar' ? 'تخصيص الأعمدة' : 'Customize Columns'}
-                      </div>
-                    
-                      <AnimatePresence>
-                        {disbursalColumnDropdownOpen && (
-                          <div className="absolute right-0 left-auto mt-2 w-64 bg-white rounded-2xl border border-gray-300 shadow-2xl z-50 p-3.5 text-xs text-right">
-                            <div className="pb-2 border-b border-gray-300 mb-2.5 flex justify-between items-center">
-                              <h4 className="font-extrabold text-slate-800 text-[12px] text-left rtl:text-right">{lang === 'ar' ? 'اختر الأعمدة' : 'Choose Columns'}</h4>
-                              <button onClick={() => setDisbursalColumnDropdownOpen(false)} className="p-1 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600">
-                                <X size={14} />
-                              </button>
-                            </div>
-                            
-                            <div className="space-y-2.5 max-h-68 overflow-y-auto">
-                              {[
-                                { key: 'id', labelAr: 'رقم الإذن', labelEn: 'Order No.' },
-                                { key: 'emp', labelAr: 'الموظف', labelEn: 'Employee' },
-                                { key: 'type', labelAr: 'نوع الصرف', labelEn: 'Disbursal Type' },
-                                { key: 'safeName', labelAr: 'اسم الخزينة', labelEn: 'Safe Name' },
-                                { key: 'date', labelAr: 'التاريخ', labelEn: 'Date' },
-                                { key: 'amount', labelAr: 'المبلغ', labelEn: 'Amount' }
-                              ].map((col) => (
-                                <div key={col.key} className="flex items-center gap-2 py-0.5 select-none rtl:flex-row-reverse">
-                                  <GripVertical size={12} className="text-slate-400 shrink-0" />
-                                  <label className="flex items-center gap-2 w-full cursor-pointer select-none font-bold text-slate-700 text-left rtl:text-right flex-row rtl:flex-row-reverse">
-                                    <input 
-                                      type="checkbox" 
-                                      checked={tempDisbursalVisibleColumns[col.key as keyof typeof tempDisbursalVisibleColumns]} 
-                                      onChange={() => setTempDisbursalVisibleColumns(prev => ({ ...prev, [col.key]: !prev[col.key as keyof typeof tempDisbursalVisibleColumns] }))}
-                                      className="w-4 h-4 rounded border border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer transition shrink-0"
-                                    />
-                                    <span className="text-[10px] font-semibold text-slate-700 truncate">{lang === 'ar' ? col.labelAr : col.labelEn}</span>
-                                  </label>
-                                </div>
-                              ))}
-                            </div>
-
-                            <div className="mt-3.5 pt-2.5 border-t border-black flex items-center justify-between gap-1">
-                              <button 
-                                onClick={() => setTempDisbursalVisibleColumns({ id: true, emp: true, type: true, safeName: true, date: true, amount: true, actions: true })}
-                                className="px-1.5 py-1 border border-gray-300 text-slate-700 hover:text-[#0a1945] bg-white rounded-lg text-[8.5px] font-bold transition cursor-pointer uppercase tracking-tight"
-                              >
-                                {lang === 'ar' ? 'إعادة' : 'RESET'}
-                              </button>
-                              <div className="flex items-center gap-1">
-                                <button 
-                                  onClick={() => setDisbursalColumnDropdownOpen(false)}
-                                  className="px-1.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-650 rounded-lg text-[8.5px] font-bold transition cursor-pointer uppercase tracking-tight"
-                                >
-                                  {lang === 'ar' ? 'إلغاء' : 'CANCEL'}
-                                </button>
-                                <button 
-                                  onClick={() => {
-                                    setDisbursalVisibleColumns({ ...tempDisbursalVisibleColumns });
-                                    setDisbursalColumnDropdownOpen(false);
-                                  }}
-                                  className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[8.5px] font-bold hover:shadow-xs transition cursor-pointer uppercase tracking-tight"
-                                >
-                                  {lang === 'ar' ? 'تطبيق' : 'APPLY'}
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </AnimatePresence>
-                    </div>
-
-                    {/* 2 Download between settings and cards */}
-                    <div className="relative shrink-0" style={{ height: '36px', width: '36px' }} title={lang === 'ar' ? 'تحميل / تصدير' : 'Download / Export'}>
-                      <ExportDataButton
-                        lang={lang}
-                        hideText
-                        onToast={triggerHrToast}
-                        onCopy={() => triggerHrToast(lang === 'ar' ? 'تم نسخ سجل أذونات الصرف' : 'Disbursals registry copied!')}
-                        onPrint={() => triggerHrToast(lang === 'ar' ? 'تم فتح خيارات الطباعة لسجل أذونات الصرف' : 'Print options opened for disbursals!')}
-                        className="w-full h-full block"
-                        buttonClassName="!w-[36px] !h-[36px] !min-h-[36px]"
-                      />
-                    </div>
-
-                    {/* 3 Cards — orange grid */}
-                    <div className="relative group/toggle">
-                      <button
-                        type="button"
-                        onClick={() => setDisbursalViewMode(disbursalViewMode === 'table' ? 'cards' : 'table')}
-                        style={{ height: '36px' }}
-                        className="flex items-center justify-center gap-1.5 p-2 px-3 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-650 hover:shadow-xs transition cursor-pointer select-none min-h-[36px] text-[11px] font-black"
-                      >
-                        {disbursalViewMode === 'table' ? (
-                          <>
-                            <LayoutGrid size={14} className="text-orange-500" />
-                            <span className="font-sans">{lang === 'ar' ? 'بطاقات' : 'Cards'}</span>
-                          </>
-                        ) : (
-                          <>
-                            <List size={14} className="text-orange-500" />
-                            <span className="font-sans">{lang === 'ar' ? 'جدول' : 'Table'}</span>
-                          </>
-                        )}
-                      </button>
-                      <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover/toggle:block bg-slate-800 text-white text-[10px] py-1 px-2 rounded shadow-lg whitespace-nowrap z-50 font-bold font-sans pointer-events-none">
-                        {disbursalViewMode === 'table' 
-                          ? (lang === 'ar' ? 'تحويل لعرض البطاقات' : 'Switch to Cards view')
-                          : (lang === 'ar' ? 'تحويل للجدول الكلاسيكي' : 'Switch to Classic Table view')
-                        }
-                      </div>
-                    </div>
-
-                    {/* 4 Month filter */}
-                    <div className="relative group/date">
-                      <select
-                        value={disbursalFilterMonth}
-                        onChange={(e) => {
-                          setDisbursalFilterMonth(e.target.value);
-                          setDisbursalCurrentPage(1);
-                        }}
-                        style={{ height: '36px' }}
-                        className="p-1 px-3 pr-7 rtl:pl-7 rtl:pr-3 bg-white border border-gray-300 rounded-xl text-[11px] font-bold font-sans outline-none w-full sm:w-auto min-h-[36px] hover:border-orange-400 focus:border-orange-400 transition cursor-pointer appearance-none text-[#0a1945]"
-                      >
-                        <option value="all">{lang === 'ar' ? 'كل الأشهر' : 'All Months'}</option>
-                        <option value="2026-05">{lang === 'ar' ? 'مايو - 2026' : 'May - 2026'}</option>
-                        <option value="2026-06">{lang === 'ar' ? 'يونيو - 2026' : 'June - 2026'}</option>
-                        <option value="2026-07">{lang === 'ar' ? 'يوليو - 2026' : 'July - 2026'}</option>
-                        <option value="2026-08">{lang === 'ar' ? 'أغسطس - 2026' : 'August - 2026'}</option>
-                      </select>
-                      <div className="absolute top-1/2 right-2.5 rtl:left-2.5 rtl:right-auto -translate-y-1/2 pointer-events-none text-slate-500">
-                        <ChevronDown size={13} />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <AnimatePresence>
-                {showDisbursalModal && (() => {
-                  const selectedDisbursalEmp = staff.find(s => s.id === newDisbursalEmp);
-                  const empLabelOptions = staff.map(emp => (lang === 'ar' ? emp.nameAr : emp.name));
-                  const empLabelValue = selectedDisbursalEmp
-                    ? (lang === 'ar' ? selectedDisbursalEmp.nameAr : selectedDisbursalEmp.name)
-                    : '';
-                  const typeOptions = [
-                    { id: 'salary' as const, labelAr: 'صرف راتب شهري', labelEn: 'Monthly Salary Disbursal' },
-                    { id: 'advance' as const, labelAr: 'سلفة مؤقتة (من الشهر الحالي)', labelEn: 'Advance (Current Month)' },
-                    { id: 'advance_carried' as const, labelAr: 'سلفة مرحلة مجدولة على أقساط', labelEn: 'Carried Over Advance (Installments)' },
-                  ];
-                  const typeLabelValue = (() => {
-                    const found = typeOptions.find(t => t.id === newDisbursalType);
-                    return found ? (lang === 'ar' ? found.labelAr : found.labelEn) : '';
-                  })();
-                  const salaryMonthOptions = [
-                    { id: '2026-11', labelAr: 'الشهر الحالي (نوفمبر 2026)', labelEn: 'Current Month (November 2026)' },
-                    { id: '2026-10', labelAr: 'أكتوبر 2026', labelEn: 'October 2026' },
-                    { id: '2026-09', labelAr: 'سبتمبر 2026', labelEn: 'September 2026' },
-                    { id: '2026-08', labelAr: 'أغسطس 2026', labelEn: 'August 2026' },
-                    { id: '2026-07', labelAr: 'يوليو 2026', labelEn: 'July 2026' },
-                    { id: '2026-06', labelAr: 'يونيو 2026', labelEn: 'June 2026' },
-                  ];
-                  const salaryMonthLabel = (() => {
-                    const found = salaryMonthOptions.find(m => m.id === newDisbursalSalaryMonth);
-                    return found ? (lang === 'ar' ? found.labelAr : found.labelEn) : '';
-                  })();
-                  const currentUserName = lang === 'ar' ? 'أحمد عبد الرحمن المنشاوي' : 'Ahmed Abdel Rahman El-Minshawi';
-
-                  return (
-                  <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-[100] p-4">
-                    <motion.div
-                      initial={{ scale: 0.95, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.95, opacity: 0 }}
-                      className="bg-white rounded-[8px] shadow-2xl border border-gray-200 w-full max-w-[680px] h-[580px] max-h-[90vh] flex flex-col overflow-hidden"
-                    >
-                      {/* Orange header */}
-                      <div className="bg-[#FF6900] h-[45px] px-4 rounded-t-[8px] flex items-center justify-between shrink-0 text-white select-none">
-                        <div className="flex items-center gap-2">
-                          <Receipt size={17} className="text-white shrink-0" />
-                          <h3 className="font-black text-sm text-white">
-                            {editingDisbursalId
-                              ? (lang === 'ar' ? 'تعديل إذن صرف' : 'Edit Disbursal Order')
-                              : (lang === 'ar' ? 'إضافة إذن صرف جديد' : 'Add New Disbursal Order')}
-                          </h3>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setShowDisbursalModal(false)}
-                          className="w-6 h-6 rounded-[5px] bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-colors cursor-pointer"
-                          title={lang === 'ar' ? 'إغلاق' : 'Close'}
-                        >
-                          <X size={14} />
-                        </button>
-                      </div>
-
-                      <form onSubmit={handleAddDisbursal} className="flex flex-col flex-1 overflow-hidden">
-                        <div className="p-4 overflow-y-auto overflow-x-hidden flex-1 text-left rtl:text-right">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                            {/* Employee Name */}
-                            <div>
-                              <label className="block text-xs font-bold text-slate-700 mb-1">
-                                {lang === 'ar' ? 'اسم الموظف *' : 'Employee Name *'}
-                              </label>
-                              <SearchableSelect
-                                label=""
-                                placeholder={lang === 'ar' ? 'اختر اسم الموظف ...' : 'Select employee name...'}
-                                options={empLabelOptions}
-                                value={empLabelValue}
-                                onChange={(val) => {
-                                  const found = staff.find(emp => (lang === 'ar' ? emp.nameAr : emp.name) === val);
-                                  setNewDisbursalEmp(found?.id || '');
-                                }}
-                                isAr={lang === 'ar'}
-                                labelClassName="hidden"
-                                triggerClassName="h-[36px] bg-slate-50 border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 hover:bg-white focus:border-[#FF6900]"
-                                valueClassName="text-xs font-bold text-slate-800"
-                              />
-                              {selectedDisbursalEmp && (
-                                <div className="mt-1.5 px-2.5 py-1 bg-orange-50/70 border border-orange-200/80 rounded-[5px] text-[11px] text-slate-700 flex items-center justify-between">
-                                  <span className="font-bold text-slate-800 truncate">
-                                    {lang === 'ar' ? selectedDisbursalEmp.roleAr : selectedDisbursalEmp.role}
-                                  </span>
-                                  <span className="font-black text-[#FF6900] font-mono shrink-0">
-                                    {lang === 'ar' ? 'الراتب: ' : 'Salary: '}
-                                    {(selectedDisbursalEmp.baseSalary || 0).toLocaleString()}{' '}
-                                    {lang === 'ar' ? 'ج.م' : 'EGP'}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Disbursal Type + wallet checkbox */}
-                            <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="block text-xs font-bold text-slate-700">
-                                  {lang === 'ar' ? 'نوع إذن الصرف *' : 'Disbursal Type *'}
-                                </label>
-                                {(newDisbursalType === 'salary' || newDisbursalType === 'advance') && (
-                                  <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-orange-600 hover:text-orange-700 select-none">
-                                    <input
-                                      type="checkbox"
-                                      checked={newDisbursalWalletTransfer}
-                                      onChange={(e) => setNewDisbursalWalletTransfer(e.target.checked)}
-                                      className="accent-[#FF6900] w-3.5 h-3.5 rounded-[3px] cursor-pointer"
-                                    />
-                                    <span>{lang === 'ar' ? 'تحويل من محفظه - انستا' : 'Transfer from Wallet - InstaPay'}</span>
-                                  </label>
-                                )}
-                              </div>
-                              <SearchableSelect
-                                label=""
-                                placeholder={lang === 'ar' ? 'اختر نوع الصرف' : 'Select Disbursal Type'}
-                                options={typeOptions.map(t => (lang === 'ar' ? t.labelAr : t.labelEn))}
-                                value={typeLabelValue}
-                                onChange={(val) => {
-                                  const found = typeOptions.find(t => (lang === 'ar' ? t.labelAr : t.labelEn) === val);
-                                  if (found) {
-                                    setNewDisbursalType(found.id);
-                                    if (found.id === 'advance_carried') setNewDisbursalWalletTransfer(false);
-                                  }
-                                }}
-                                isAr={lang === 'ar'}
-                                labelClassName="hidden"
-                                triggerClassName="h-[36px] bg-slate-50 border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 hover:bg-white focus:border-[#FF6900]"
-                                valueClassName="text-xs font-bold text-slate-800"
-                              />
-                            </div>
-
-                            {/* Paying Safe */}
-                            <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="block text-xs font-bold text-slate-700">
-                                  {lang === 'ar' ? 'الخزينة المنصرف منها' : 'Paying Safe'}
-                                </label>
-                                <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
-                                  <Lock size={10} className="text-slate-400" />
-                                  {lang === 'ar' ? 'خزينة المستخدم الحالي' : 'Current User Safe'}
-                                </span>
-                              </div>
-                              <div className="w-full h-[36px] px-3 bg-slate-100 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-700 flex items-center justify-between select-none cursor-not-allowed">
-                                <div className="flex items-center gap-2">
-                                  <Building2 size={14} className="text-slate-500 shrink-0" />
-                                  <span className="font-bold text-slate-800">
-                                    {lang === 'ar' ? (newDisbursalSafe || 'الخزينة الرئيسية') : 'Main Cash Safe'}
-                                  </span>
-                                </div>
-                                <span className="text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded border border-gray-200">
-                                  {currentUserName}
-                                </span>
-                              </div>
-                            </div>
-
-                            {/* Amount */}
-                            <div>
-                              <label className="block text-xs font-bold text-slate-700 mb-1">
-                                {lang === 'ar' ? 'المبلغ المنصرف (ج.م) *' : 'Disbursal Amount (EGP) *'}
-                              </label>
-                              <input
-                                type="number"
-                                min="1"
-                                value={newDisbursalAmount === '' || newDisbursalAmount == null ? '' : newDisbursalAmount}
-                                onChange={(e) => {
-                                  const v = e.target.value;
-                                  setNewDisbursalAmount(v === '' ? '' : Number(v));
-                                }}
-                                className="w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-sm font-black font-mono text-emerald-600 outline-none focus:border-[#FF6900] focus:bg-white transition-colors"
-                                placeholder={lang === 'ar' ? 'أدخل المبلغ...' : 'Enter amount...'}
-                                required
-                              />
-                            </div>
-
-                            {/* Date */}
-                            <div>
-                              <label className="block text-xs font-bold text-slate-700 mb-1">
-                                {lang === 'ar' ? 'تاريخ إذن الصرف' : 'Disbursal Date'}
-                              </label>
-                              <input
-                                type="date"
-                                value={newDisbursalDate}
-                                onChange={(e) => setNewDisbursalDate(e.target.value)}
-                                className="w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 outline-none focus:border-[#FF6900] focus:bg-white transition-colors font-mono"
-                                required
-                              />
-                            </div>
-
-                            {/* Salary month (for salary type) */}
-                            {newDisbursalType === 'salary' && (
-                              <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1">
-                                  {lang === 'ar' ? 'عن راتب شهر *' : 'For Salary Month *'}
-                                </label>
-                                <SearchableSelect
-                                  label=""
-                                  placeholder={lang === 'ar' ? 'اختر شهر الراتب' : 'Select Salary Month'}
-                                  options={salaryMonthOptions.map(m => (lang === 'ar' ? m.labelAr : m.labelEn))}
-                                  value={salaryMonthLabel}
-                                  onChange={(val) => {
-                                    const found = salaryMonthOptions.find(m => (lang === 'ar' ? m.labelAr : m.labelEn) === val);
-                                    if (found) setNewDisbursalSalaryMonth(found.id);
-                                  }}
-                                  isAr={lang === 'ar'}
-                                  labelClassName="hidden"
-                                  triggerClassName="h-[36px] bg-slate-50 border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 hover:bg-white focus:border-[#FF6900]"
-                                  valueClassName="text-xs font-bold text-slate-800"
-                                />
-                              </div>
-                            )}
-
-                            {/* Advance carried: installment months hint */}
-                            {newDisbursalType === 'advance_carried' && (
-                              <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1">
-                                  {lang === 'ar' ? 'عدد الأقساط ( شهور ) *' : 'Installment Months *'}
-                                </label>
-                                <input
-                                  type="number"
-                                  min="1"
-                                  max="60"
-                                  value={installmentMonths || ''}
-                                  onChange={(e) => setInstallmentMonths(Math.max(1, Math.min(60, parseInt(e.target.value) || 1)))}
-                                  className="w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold font-mono text-slate-800 outline-none focus:border-[#FF6900] focus:bg-white transition-colors"
-                                  placeholder="3"
-                                  required
-                                />
-                              </div>
-                            )}
-
-                            {/* Notes - full width */}
-                            <div className="col-span-1 sm:col-span-2">
-                              <label className="block text-xs font-bold text-slate-700 mb-1">
-                                {lang === 'ar' ? 'البيان / ملاحظات الصرف' : 'Disbursal Statement / Notes'}
-                              </label>
-                              <input
-                                type="text"
-                                value={newDisbursalNotes}
-                                onChange={(e) => setNewDisbursalNotes(e.target.value)}
-                                placeholder={lang === 'ar' ? 'البيان والسبب...' : 'Statement / Notes...'}
-                                className="w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 outline-none focus:border-[#FF6900] focus:bg-white transition-colors"
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Footer */}
-                        <div className="bg-[#f3f4f6] h-[45px] px-4 border-t border-gray-200 flex items-center justify-between gap-3 shrink-0 rounded-b-[8px]">
-                          <button
-                            type="submit"
-                            className="h-[34px] px-4 rounded-[5px] font-black text-xs text-white bg-[#FF6900] hover:bg-[#e65c00] flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
-                          >
-                            <Check size={14} className="stroke-[3]" />
-                            <span>
-                              {editingDisbursalId
-                                ? (lang === 'ar' ? 'حفظ التعديلات' : 'Save Changes')
-                                : (lang === 'ar' ? 'اعتماد وصرف الإذن' : 'Approve & Issue Disbursal')}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setShowDisbursalModal(false)}
-                            className="h-[34px] px-3.5 rounded-[5px] font-bold text-xs bg-white text-slate-700 border border-gray-300 hover:bg-gray-100 flex items-center gap-1.5 transition-colors cursor-pointer"
-                          >
-                            {lang === 'ar' ? <ArrowRight size={13} /> : <ArrowLeft size={13} />}
-                            <span>{lang === 'ar' ? 'إلغاء ورجوع' : 'Cancel & Back'}</span>
-                          </button>
-                        </div>
-                      </form>
-                    </motion.div>
-                  </div>
-                  );
-                })()}
-              </AnimatePresence>
-
-              {/* Installments Split Modal Popup for Carried Advances */}
-              <AnimatePresence>
-                {showInstallmentsModal && (
-                  <div className="fixed inset-0 bg-[#0a1945]/60 backdrop-blur-md flex items-center justify-center z-[100] p-4 overflow-y-auto">
-                    <motion.div 
-                      initial={{ scale: 0.95, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.95, opacity: 0 }}
-                      className="bg-white border border-gray-300 rounded-3xl overflow-hidden shadow-2xl max-w-lg w-full text-xs select-none max-h-[95vh] my-auto relative text-left rtl:text-right flex flex-col"
-                    >
-                      <div className="flex items-center justify-between bg-orange-500 px-5 shrink-0" style={{ height: '66px' }}>
-                        <span className="flex items-center gap-2">
-                          <span className="w-8 h-8 rounded-xl bg-orange-600/30 text-white flex items-center justify-center font-bold">
-                            🗓️
-                          </span>
-                          <div>
-                            <h3 className="text-sm font-black text-white">
-                              {lang === 'ar' ? 'تقسيم السلفة المرحلة' : 'Installments Split Planning'}
-                            </h3>
-                            <p className="text-[10px] text-white/80 font-bold mt-0.5">
-                              {lang === 'ar' ? 'توزيع قيمة السلفة على أشهر تالية معتمدة' : 'Distribute the advance amount over consecutive future months'}
-                            </p>
-                          </div>
-                        </span>
-                        <button 
-                          type="button"
-                          onClick={() => setShowInstallmentsModal(false)}
-                          className="text-white hover:text-orange-100 p-1.5 rounded-lg hover:bg-orange-600 transition cursor-pointer"
-                        >
-                          <X size={16} strokeWidth={2.5} />
-                        </button>
-                      </div>
-
-                      <div className="p-6 space-y-4 overflow-y-auto">
-
-                      {/* Info box */}
-                      <div className="bg-orange-50/50 border border-orange-100 rounded-2xl p-4 flex justify-between items-center">
-                        <div>
-                          <span className="text-slate-500 font-bold block">{lang === 'ar' ? 'إجمالي مبلغ السلفة:' : 'Total Advance Amount:'}</span>
-                          <span className="text-sm font-black text-slate-800 font-mono">{newDisbursalAmount.toLocaleString()} EGP</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-500 font-bold block">{lang === 'ar' ? 'المبلغ الموزع حالياً:' : 'Currently Distributed:'}</span>
-                          <span className={cn(
-                            "text-sm font-black font-mono px-2 py-1 rounded-lg",
-                            installmentsDistribution.reduce((sum, inst) => sum + inst.amount, 0) === newDisbursalAmount
-                              ? "bg-emerald-50 text-emerald-600 border border-emerald-100"
-                              : "bg-rose-50 text-rose-600 border border-rose-100 animate-pulse"
-                          )}>
-                            {installmentsDistribution.reduce((sum, inst) => sum + inst.amount, 0).toLocaleString()} EGP
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Inputs to adjust Months Term */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-[11px] font-extrabold text-slate-505 mb-1.5">
-                            {lang === 'ar' ? 'عدد أشهر التقسيط' : 'Number of Months'}
-                          </label>
-                          <select
-                            value={installmentMonths}
-                            onChange={e => {
-                              const terms = Number(e.target.value);
-                              setInstallmentMonths(terms);
-                              // Auto distribute equally
-                              const dist = [];
-                              const today = new Date('2026-06-25');
-                              for (let i = 1; i <= terms; i++) {
-                                const nextMonth = new Date(today.getFullYear(), today.getMonth() + i, 1);
-                                const monthStr = nextMonth.toISOString().substring(0, 7); // YYYY-MM
-                                dist.push({
-                                  month: monthStr,
-                                  amount: Math.round(newDisbursalAmount / terms)
-                                });
-                              }
-                              setInstallmentsDistribution(dist);
-                            }}
-                            className="w-full text-xs p-2.5 bg-slate-50 border border-slate-250 rounded-xl outline-none focus:border-orange-500 font-bold text-slate-800 transition cursor-pointer"
-                          >
-                            {[2, 3, 4, 5, 6, 8, 10, 12].map(val => (
-                              <option key={val} value={val}>{val} {lang === 'ar' ? 'أشهر' : 'months'}</option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div className="flex flex-col justify-end">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const terms = installmentMonths;
-                              const dist = [];
-                              const today = new Date('2026-06-25');
-                              let remaining = newDisbursalAmount;
-                              for (let i = 1; i <= terms; i++) {
-                                const nextMonth = new Date(today.getFullYear(), today.getMonth() + i, 1);
-                                const monthStr = nextMonth.toISOString().substring(0, 7); // YYYY-MM
-                                const currentPart = i === terms ? remaining : Math.round(newDisbursalAmount / terms);
-                                remaining -= currentPart;
-                                dist.push({
-                                  month: monthStr,
-                                  amount: currentPart
-                                });
-                              }
-                              setInstallmentsDistribution(dist);
-                            }}
-                            className="py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-[#0a1945] font-extrabold rounded-lg text-center cursor-pointer transition"
-                          >
-                            🔄 {lang === 'ar' ? 'توزيع بالتساوي' : 'Distribute Equally'}
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Dynamic installments input lines */}
-                      <div className="space-y-3.5 max-h-[220px] overflow-y-auto border border-gray-300 rounded-2xl p-3.5 bg-slate-50/40">
-                        <span className="text-[10px] text-slate-400 font-extrabold uppercase tracking-wider block border-b border-gray-300 pb-1 mb-2">
-                          {lang === 'ar' ? 'توزيع الأقساط الشهرية' : 'Monthly Installments Plan'}
-                        </span>
-                        {installmentsDistribution.map((inst, idx) => (
-                          <div key={idx} className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 bg-white border border-gray-300 rounded-xl p-2 sm:p-2.5">
-                            <span className="font-mono font-bold text-slate-500 bg-slate-50 p-2 py-1 rounded-lg self-start sm:self-auto text-center w-full sm:w-auto">#{idx + 1}</span>
-                            
-                            <div className="flex-1">
-                              <label className="block text-[9px] text-slate-400 font-extrabold mb-0.5">{lang === 'ar' ? 'الشهر المستحق (يجب أن يكون مستقبلاً)' : 'Due Month (must be future)'}</label>
-                              <input
-                                type="month"
-                                value={inst.month}
-                                min="2026-07"
-                                onChange={e => {
-                                  const newMonth = e.target.value;
-                                  const minAllowed = "2026-07";
-                                  if (newMonth < minAllowed) {
-                                    triggerHrToast(lang === 'ar' ? 'لا يمكن اختيار تاريخ سابق أو مساوي للشهر الحالي!' : 'Must choose a future month!');
-                                    return;
-                                  }
-                                  const updated = [...installmentsDistribution];
-                                  updated[idx].month = newMonth;
-                                  setInstallmentsDistribution(updated);
-                                }}
-                                className="w-full text-xs p-1.5 sm:p-1 bg-slate-50 border border-gray-300 rounded-lg font-bold font-mono outline-none focus:border-orange-500 text-slate-800"
-                                required
-                              />
-                            </div>
-
-                            <div className="w-full sm:w-32">
-                              <label className="block text-[9px] text-slate-400 font-extrabold mb-0.5">{lang === 'ar' ? 'القيمة (ج.م)' : 'Amount (EGP)'}</label>
-                              <input
-                                type="number"
-                                min="1"
-                                value={inst.amount}
-                                onChange={e => {
-                                  const updated = [...installmentsDistribution];
-                                  updated[idx].amount = Number(e.target.value);
-                                  setInstallmentsDistribution(updated);
-                                }}
-                                className="w-full text-xs p-1.5 sm:p-1 bg-slate-50 border border-gray-300 rounded-lg font-bold font-mono outline-none focus:border-orange-500 text-slate-800"
-                                required
-                              />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Validation message */}
-                      {installmentsDistribution.reduce((sum, inst) => sum + inst.amount, 0) !== newDisbursalAmount && (
-                        <p className="text-[10px] text-rose-600 font-bold bg-rose-50 border border-rose-100 p-2.5 rounded-xl text-center animate-pulse">
-                          ⚠️ {lang === 'ar' 
-                            ? `المجموع الحالي هو ${installmentsDistribution.reduce((sum, inst) => sum + inst.amount, 0).toLocaleString()} ج.م. يجب أن يكون مساوياً لمبلغ السلفة الكلي: ${newDisbursalAmount.toLocaleString()} ج.م.`
-                            : `Sum is ${installmentsDistribution.reduce((sum, inst) => sum + inst.amount, 0).toLocaleString()} EGP. Must equal the total advance: ${newDisbursalAmount.toLocaleString()} EGP.`
-                          }
-                        </p>
-                      )}
-
-                      {/* Actions */}
-                      <div className="flex items-center gap-2 pt-2 border-t border-black">
-                        <button
-                          type="button"
-                          onClick={() => setShowInstallmentsModal(false)}
-                          className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold rounded-lg cursor-pointer transition text-xs"
-                        >
-                          {lang === 'ar' ? 'السابق' : 'Back'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={installmentsDistribution.reduce((sum, inst) => sum + inst.amount, 0) !== newDisbursalAmount}
-                          onClick={() => {
-                            saveDisbursalData(installmentsDistribution);
-                          }}
-                          className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold rounded-lg shadow-md cursor-pointer transition text-xs flex items-center justify-center gap-1.5"
-                        >
-                          🏆
-                          <span>{lang === 'ar' ? 'تأكيد وحفظ التقسيم' : 'Confirm & Save Split'}</span>
-                        </button>
-                      </div>
-                      </div>
-                    </motion.div>
-                  </div>
-                )}
-              </AnimatePresence>
-
-              {/* View Disbursal Modal */}
-              {viewingDisbursal && (
-                <div className="fixed inset-0 bg-[#0a1945]/45 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-                  <motion.div 
-                    initial={{ scale: 0.95, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    className="bg-white border border-gray-300 rounded-3xl overflow-hidden shadow-2xl max-w-md w-full text-xs relative text-left rtl:text-right"
-                  >
-                    <div className="flex justify-between items-center bg-orange-500 text-white px-5" style={{ height: '56px' }}>
-                      <h3 className="text-sm font-black text-white flex items-center gap-2">
-                        <Eye size={18} className="text-white" />
-                        {lang === 'ar' ? 'تفاصيل إذن صرف الرواتب والسلف' : 'Disbursal Order Details'}
-                      </h3>
-                      <button 
-                        onClick={() => setViewingDisbursal(null)}
-                        className="text-white hover:text-orange-100 p-1.5 rounded-lg hover:bg-orange-600 transition cursor-pointer"
-                      >
-                        <X size={16} />
-                      </button>
-                    </div>
-
-                    <div className="p-6 space-y-4">
-
-                    <div className="border border-gray-300 rounded-2xl p-4 bg-slate-50/50 space-y-3">
-                      <div className="flex justify-between border-b border-gray-300 pb-2">
-                        <span className="text-slate-400 font-bold">{lang === 'ar' ? 'رقم الإذن:' : 'Order Number:'}</span>
-                        <span className="font-mono font-black text-[#0a1945]">{viewingDisbursal.id}</span>
-                      </div>
-                      <div className="flex justify-between border-b border-gray-300 pb-2">
-                        <span className="text-slate-400 font-bold">{lang === 'ar' ? 'الموظف:' : 'Employee:'}</span>
-                        <span className="font-bold text-slate-800">
-                          {(() => {
-                            const emp = staff.find(s => s.id === viewingDisbursal.empId);
-                            return emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Unknown';
-                          })()}
-                        </span>
-                      </div>
-                      <div className="flex justify-between border-b border-gray-300 pb-2">
-                        <span className="text-slate-400 font-bold">{lang === 'ar' ? 'كود الموظف:' : 'Employee Code:'}</span>
-                        <span className="font-mono font-bold text-slate-600">{viewingDisbursal.empId}</span>
-                      </div>
-                      <div className="flex justify-between border-b border-gray-300 pb-2">
-                        <span className="text-slate-400 font-bold">{lang === 'ar' ? 'نوع الصرف:' : 'Disbursal Type:'}</span>
-                        <span className="font-bold px-2 py-0.5 rounded-lg text-[10px] bg-blue-50 text-blue-700">
-                          {viewingDisbursal.type === 'advance' && (lang === 'ar' ? 'سلفة' : 'Advance')}
-                          {viewingDisbursal.type === 'advance_carried' && (lang === 'ar' ? 'سلفة مرحلة' : 'Carried Advance')}
-                          {viewingDisbursal.type === 'salary' && (lang === 'ar' ? 'راتب' : 'Salary')}
-                        </span>
-                      </div>
-                      <div className="flex justify-between border-b border-gray-300 pb-2">
-                        <span className="text-slate-400 font-bold">{lang === 'ar' ? 'اسم الخزنة:' : 'Safe Name:'}</span>
-                        <span className="font-bold text-slate-700">{viewingDisbursal.safeName}</span>
-                      </div>
-                      <div className="flex justify-between border-b border-gray-300 pb-2">
-                        <span className="text-slate-400 font-bold">{lang === 'ar' ? 'التاريخ:' : 'Date:'}</span>
-                        <span className="font-mono text-slate-600">{viewingDisbursal.date}</span>
-                      </div>
-                      <div className="flex justify-between pt-1">
-                        <span className="text-slate-400 font-extrabold">{lang === 'ar' ? 'المبلغ الصافي:' : 'Net Amount:'}</span>
-                        <span className="font-mono font-black text-emerald-600 text-sm">
-                          {viewingDisbursal.amount.toLocaleString()} EGP
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Show installments split for viewing and editing if it is a carried advance */}
-                    {viewingDisbursal.type === 'advance_carried' && (
-                      <div className="border border-gray-300 rounded-2xl p-4 bg-orange-50/20 space-y-2.5 text-left rtl:text-right">
-                        <span className="block text-[10px] font-extrabold text-orange-700 uppercase tracking-wider">
-                          🗓️ {lang === 'ar' ? 'خطة أقساط السلفة المرحّلة:' : 'Carried Advance Installments Plan:'}
-                        </span>
-                        
-                        {viewingDisbursal.installments && viewingDisbursal.installments.length > 0 ? (
-                          <div className="space-y-1.5 max-h-[120px] overflow-y-auto">
-                            {viewingDisbursal.installments.map((inst: any, idx: number) => (
-                              <div key={idx} className="flex justify-between items-center bg-white border border-gray-300 p-2 rounded-xl font-mono text-[10px]">
-                                <span className="text-slate-500 font-bold">#{idx + 1} {inst.month}</span>
-                                <span className="font-black text-slate-800">{inst.amount.toLocaleString()} EGP</span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="text-[10px] text-slate-400 italic">
-                            {lang === 'ar' ? 'لم يتم تحديد جدول أقساط بعد لهذه السلفة' : 'No installment schedule set for this advance.'}
-                          </p>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingDisbursalId(viewingDisbursal.id);
-                            setNewDisbursalEmp(viewingDisbursal.empId);
-                            setNewDisbursalType(viewingDisbursal.type);
-                            setNewDisbursalSafe(viewingDisbursal.safeName);
-                            setNewDisbursalAmount(viewingDisbursal.amount);
-                            setNewDisbursalDate(viewingDisbursal.date);
-                            setNewDisbursalNotes(viewingDisbursal.notes || '');
-                            setNewDisbursalWalletTransfer(!!viewingDisbursal.walletTransfer);
-                            if (viewingDisbursal.salaryMonth) {
-                              setNewDisbursalSalaryMonth(viewingDisbursal.salaryMonth);
-                            }
-                            
-                            const existingInstallments = viewingDisbursal.installments || [];
-                            if (existingInstallments.length > 0) {
-                              setInstallmentsDistribution(existingInstallments);
-                              setInstallmentMonths(existingInstallments.length);
-                            } else {
-                              const dist = [];
-                              const today = new Date('2026-06-25');
-                              for (let i = 1; i <= 3; i++) {
-                                const nextMonth = new Date(today.getFullYear(), today.getMonth() + i, 1);
-                                const monthStr = nextMonth.toISOString().substring(0, 7); // YYYY-MM
-                                dist.push({
-                                  month: monthStr,
-                                  amount: Math.round(viewingDisbursal.amount / 3)
-                                });
-                              }
-                              setInstallmentsDistribution(dist);
-                              setInstallmentMonths(3);
-                            }
-                            
-                            setShowInstallmentsModal(true);
-                            setViewingDisbursal(null);
-                          }}
-                          className="w-full py-2 px-3 bg-orange-100 hover:bg-orange-200 text-orange-700 font-extrabold rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 mt-1"
-                        >
-                          ⚙️
-                          <span>{lang === 'ar' ? 'تعديل أو إعادة تقسيم السلفة' : 'Edit or Redistribute Advance'}</span>
-                        </button>
-                      </div>
-                    )}
-
-                    <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 pt-3 border-t border-black">
-                      {/* Paper Size selector */}
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap">
-                          {lang === 'ar' ? 'مقاس الورق:' : 'Paper size:'}
-                        </span>
-                        <select
-                          value={disbursalPaperSize}
-                          onChange={(e) => setDisbursalPaperSize(e.target.value)}
-                          className="text-[11px] font-bold text-slate-700 bg-slate-50 border border-gray-300 rounded-lg p-1.5 outline-none focus:border-orange-400 font-sans cursor-pointer flex-1 sm:flex-none"
-                        >
-                          <option value="A4">A4</option>
-                          <option value="A5">A5</option>
-                          <option value="thermal">{lang === 'ar' ? 'ورق حراري' : 'Thermal'}</option>
-                        </select>
-                      </div>
-
-                      <div className="flex items-center gap-2 justify-end">
-                        <button
-                          onClick={() => {
-                            const sizeLabel = disbursalPaperSize === 'A4' ? 'A4' : disbursalPaperSize === 'A5' ? 'A5' : (lang === 'ar' ? 'ورق حراري' : 'Thermal');
-                            triggerHrToast(lang === 'ar' ? `تم إرسال الإذن للطباعة بمقاس ${sizeLabel}` : `Sent to print queue with ${sizeLabel} paper size!`);
-                            setViewingDisbursal(null);
-                          }}
-                          className="py-2 px-3.5 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-lg flex items-center gap-1.5 transition cursor-pointer active:scale-[0.98] shadow-xs"
-                        >
-                          <Printer size={13} />
-                          <span>{lang === 'ar' ? 'طباعة' : 'Print'}</span>
-                        </button>
-                        <button
-                          onClick={() => setViewingDisbursal(null)}
-                          className="py-2 px-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg transition cursor-pointer active:scale-[0.98]"
-                        >
-                          {lang === 'ar' ? 'إغلاق' : 'Close'}
-                        </button>
-                      </div>
-                    </div>
-                    </div>
-                  </motion.div>
-                </div>
-              )}
-
-              {/* Live Interactive Ledgers Section */}
-              <div className="bg-white border border-slate-205 rounded-3xl p-5 shadow-sm">
-
-                <div className="space-y-3">
-                  {disbursalViewMode === 'table' ? (
-                    <>
-                      {/* Web Tables view - shown on desktop (lg and up) */}
-                      <div className="hidden md:block bg-white border border-gray-300 rounded-2xl shadow-xs overflow-hidden w-full">
-                        <div className="overflow-x-auto w-full">
-                          <table className="w-full text-left rtl:text-right border-collapse">
-                            <thead className="bg-[#f97316] text-[11px] font-sans text-white font-bold uppercase tracking-wider whitespace-nowrap h-10 border-b border-orange-600">
-                              <tr>
-                                {disbursalVisibleColumns.id && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'رقم الإذن' : 'Order No.'}</th>}
-                                {disbursalVisibleColumns.emp && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'الموظف' : 'Employee'}</th>}
-                                {disbursalVisibleColumns.type && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'نوع الصرف' : 'Disbursal Type'}</th>}
-                                {disbursalVisibleColumns.safeName && <th className="py-2.5 px-4 text-white">{lang === 'ar' ? 'اسم الخزينة' : 'Safe Name'}</th>}
-                                {disbursalVisibleColumns.date && <th className="py-2.5 px-4 text-center text-white">{lang === 'ar' ? 'التاريخ' : 'Date'}</th>}
-                                {disbursalVisibleColumns.amount && <th className="py-2.5 px-4 text-center text-white">{lang === 'ar' ? 'المبلغ' : 'Amount'}</th>}
-                                {disbursalVisibleColumns.actions && <th className="py-2.5 px-4 text-center text-white">{lang === 'ar' ? 'خيارات الإجراءات' : 'Actions'}</th>}
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-300 text-slate-700 text-xs font-sans">
-                        {filteredDisbursals.length === 0 ? (
-                           <tr>
-                            <td colSpan={Object.values(disbursalVisibleColumns).filter(Boolean).length} className="py-8 text-center text-slate-400 font-bold">
-                              {lang === 'ar' ? 'لا توجد أذونات صرف مسجلة حالياً' : 'No disbursals registered yet.'}
-                            </td>
-                          </tr>
-                        ) : (
-                          paginatedDisbursals.map(d => {
-                            const emp = staff.find(s => s.id === d.empId);
-                            return (
-                              <tr key={d.id} className="hover:bg-slate-55/40 transition">
-                                {disbursalVisibleColumns.id && (
-                                  <td className="py-2.5 px-3 font-mono font-black text-slate-800">
-                                    {d.id}
-                                  </td>
-                                )}
-                                {disbursalVisibleColumns.emp && (
-                                  <td className="py-2.5 px-3">
-                                    <div>
-                                      <p className="font-extrabold text-slate-800 text-[11px] font-sans">{emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Unknown'}</p>
-                                      <p className="text-[9px] text-slate-400 font-mono tracking-tight">{d.empId}</p>
-                                    </div>
-                                  </td>
-                                )}
-                                {disbursalVisibleColumns.type && (
-                                  <td className="py-2.5 px-3">
-                                    <span className="font-extrabold text-[10px] px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700">
-                                      {d.type === 'advance' && (lang === 'ar' ? 'سلفة' : 'Advance')}
-                                      {d.type === 'advance_carried' && (lang === 'ar' ? 'سلفة مرحلة' : 'Carried Advance')}
-                                      {d.type === 'salary' && (lang === 'ar' ? 'راتب' : 'Salary')}
-                                    </span>
-                                  </td>
-                                )}
-                                {disbursalVisibleColumns.safeName && (
-                                  <td className="py-2.5 px-3 font-medium text-slate-600">
-                                    {d.safeName}
-                                  </td>
-                                )}
-                                {disbursalVisibleColumns.date && (
-                                  <td className="py-2.5 px-3 text-center font-mono text-[10px] text-slate-400">
-                                    {d.date}
-                                  </td>
-                                )}
-                                {disbursalVisibleColumns.amount && (
-                                  <td className="py-2.5 px-3 text-center font-mono font-black text-emerald-600">
-                                    {d.amount.toLocaleString()} EGP
-                                  </td>
-                                )}
-                                {disbursalVisibleColumns.actions && (
-                                  <td className="py-2.5 px-3 text-center">
-                                    <div className="flex items-center justify-center gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => setViewingDisbursal(d)}
-                                        className="p-1 text-slate-450 hover:text-emerald-600 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                                        title={lang === 'ar' ? 'عرض الإذن' : 'View order'}
-                                      >
-                                        <Eye size={12} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => startEditDisbursal(d)}
-                                        className="p-1 text-slate-450 hover:text-[#0a1945] hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                                        title={lang === 'ar' ? 'تعديل المعاملة' : 'Edit transaction'}
-                                      >
-                                        <Edit2 size={12} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleDeleteDisbursal(d.id)}
-                                        className="p-1 text-slate-450 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                                        title={lang === 'ar' ? 'حذف المعاملة' : 'Delete transaction'}
-                                      >
-                                        <Trash2 size={12} />
-                                      </button>
-                                    </div>
-                                  </td>
-                                )}
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                      {/* Mobile & Tablet Kanban Cards View - fallback below lg */}
-                      <div className="block md:hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {filteredDisbursals.length === 0 ? (
-                      <div className="py-10 text-center text-slate-400 font-bold bg-slate-50/50 rounded-2xl border border-dashed border-gray-300">
-                        {lang === 'ar' ? 'لا توجد أذونات صرف مسجلة حالياً' : 'No disbursals registered yet.'}
-                      </div>
-                    ) : (
-                      paginatedDisbursals.map(d => {
-                        const emp = staff.find(s => s.id === d.empId);
-                        return (
-                          <div key={d.id} className="bg-white border border-gray-300/95 rounded-3xl p-5 shadow-xs hover:border-emerald-300 transition flex flex-col gap-4 relative">
-                            <div className="flex justify-between items-start">
-                              <div className="text-left rtl:text-right">
-                                <span className="text-[9px] font-mono bg-slate-100 text-slate-500 rounded-lg px-2 py-0.5 block w-max mb-1">{d.id}</span>
-                                <p className="font-extrabold text-slate-800 text-xs">
-                                  {emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Unknown'}
-                                </p>
-                                <p className="text-[10px] text-slate-400 font-mono tracking-tight">{d.empId}</p>
-                              </div>
-                              <span className="text-xs font-mono font-black text-emerald-600 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-lg">
-                                {d.amount.toLocaleString()} EGP
-                              </span>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-705 bg-white/70 border border-gray-300 rounded-xl p-2.5 text-left rtl:text-right">
-                              <div>
-                                <span className="text-slate-400 text-[8px] font-extrabold uppercase tracking-widest block mb-0.5">
-                                  {lang === 'ar' ? 'نوع الصرف' : 'Disbursal Type'}
-                                </span>
-                                <span className="font-bold">
-                                  {d.type === 'advance' && (lang === 'ar' ? 'سلفة' : 'Advance')}
-                                  {d.type === 'advance_carried' && (lang === 'ar' ? 'سلفة مرحلة' : 'Carried Advance')}
-                                  {d.type === 'salary' && (lang === 'ar' ? 'راتب' : 'Salary')}
-                                </span>
-                              </div>
-                              <div>
-                                <span className="text-slate-400 text-[8px] font-extrabold uppercase tracking-widest block mb-0.5">
-                                  {lang === 'ar' ? 'الخزنة' : 'Safe Name'}
-                                </span>
-                                <span className="font-bold">{d.safeName}</span>
-                              </div>
-                            </div>
-
-                            <div className="flex justify-between items-center pt-2.5 border-t border-black">
-                              <span className="text-slate-400 text-[10px] font-mono font-bold">{d.date}</span>
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setViewingDisbursal(d)}
-                                  className="p-1.5 text-slate-550 hover:text-emerald-600 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                                  title={lang === 'ar' ? 'عرض الإذن' : 'View order'}
-                                >
-                                  <Eye size={13} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => startEditDisbursal(d)}
-                                  className="p-1.5 text-slate-550 hover:text-[#0a1945] hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                                  title={lang === 'ar' ? 'تعديل المعاملة' : 'Edit transaction'}
-                                >
-                                  <Edit2 size={13} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteDisbursal(d.id)}
-                                  className="p-1.5 text-slate-550 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                                  title={lang === 'ar' ? 'حذف المعاملة' : 'Delete transaction'}
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </>
-              ) : (
-                /* Pure Cards View for all screen widths */
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {filteredDisbursals.length === 0 ? (
-                    <div className="py-10 text-center text-slate-400 font-bold bg-slate-50/50 rounded-2xl border border-dashed border-gray-300 col-span-full">
-                      {lang === 'ar' ? 'لا توجد أذونات صرف مسجلة حالياً' : 'No disbursals registered yet.'}
-                    </div>
-                  ) : (
-                    paginatedDisbursals.map(d => {
-                      const emp = staff.find(s => s.id === d.empId);
-                      return (
-                        <div key={d.id} className="bg-white border border-gray-300/95 rounded-3xl p-5 shadow-xs hover:border-emerald-300 transition flex flex-col gap-4 relative">
-                          <div className="flex justify-between items-start">
-                            <div className="text-left rtl:text-right">
-                              <span className="text-[9px] font-mono bg-slate-100 text-slate-500 rounded-lg px-2 py-0.5 block w-max mb-1">{d.id}</span>
-                              <p className="font-extrabold text-slate-800 text-xs">
-                                {emp ? (lang === 'ar' ? emp.nameAr : emp.name) : 'Unknown'}
-                              </p>
-                              <p className="text-[10px] text-slate-400 font-mono tracking-tight">{d.empId}</p>
-                            </div>
-                            <span className="text-xs font-mono font-black text-emerald-600 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-lg">
-                              {d.amount.toLocaleString()} EGP
-                            </span>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-705 bg-white/70 border border-gray-300 rounded-xl p-2.5 text-left rtl:text-right">
-                            <div>
-                              <span className="text-slate-400 text-[8px] font-extrabold uppercase tracking-widest block mb-0.5">
-                                {lang === 'ar' ? 'نوع الصرف' : 'Disbursal Type'}
-                              </span>
-                              <span className="font-bold">
-                                {d.type === 'advance' && (lang === 'ar' ? 'سلفة' : 'Advance')}
-                                {d.type === 'advance_carried' && (lang === 'ar' ? 'سلفة مرحلة' : 'Carried Advance')}
-                                {d.type === 'salary' && (lang === 'ar' ? 'راتب' : 'Salary')}
-                              </span>
-                            </div>
-                            <div>
-                              <span className="text-slate-400 text-[8px] font-extrabold uppercase tracking-widest block mb-0.5">
-                                {lang === 'ar' ? 'الخزنة' : 'Safe Name'}
-                              </span>
-                              <span className="font-bold">{d.safeName}</span>
-                            </div>
-                          </div>
-
-                          <div className="flex justify-between items-center pt-2.5 border-t border-black">
-                            <span className="text-slate-400 text-[10px] font-mono font-bold">{d.date}</span>
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setViewingDisbursal(d)}
-                                className="p-1.5 text-slate-550 hover:text-emerald-600 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                                title={lang === 'ar' ? 'عرض الإذن' : 'View order'}
-                              >
-                                <Eye size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => startEditDisbursal(d)}
-                                className="p-1.5 text-slate-550 hover:text-[#0a1945] hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                                title={lang === 'ar' ? 'تعديل المعاملة' : 'Edit transaction'}
-                              >
-                                <Edit2 size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteDisbursal(d.id)}
-                                className="p-1.5 text-slate-550 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                                title={lang === 'ar' ? 'حذف المعاملة' : 'Delete transaction'}
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              )}
-
-                  {/* Dynamic Disbursal Pagination Controls with orange/navy theme details */}
-                  <div className="p-4 border border-gray-300 rounded-2xl bg-[#fbfbfb] flex flex-col md:flex-row items-center justify-between gap-4 font-sans text-xs text-slate-650 mt-4">
-                    {/* 1. Showing elements counter range */}
-                    <div className="flex items-center gap-1.5 font-bold shrink-0 text-center flex-wrap justify-center">
-                      <span>{lang === 'ar' ? 'عرض' : 'Showing'}</span>
-                      {filteredDisbursals.length === 0 ? (
-                        <span className="font-extrabold text-[#0a1945] font-mono bg-slate-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">0</span>
-                      ) : (
-                        <>
-                          <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                            {disbursalStartIndex + 1}
-                          </span>
-                          <span>-</span>
-                          <span className="font-extrabold text-[#0a1945] font-mono bg-slate-50 border border-gray-300 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                            {Math.min(disbursalStartIndex + disbursalPageSize, filteredDisbursals.length)}
-                          </span>
-                          <span>{lang === 'ar' ? 'من أصل' : 'of'}</span>
-                          <span className="font-extrabold text-orange-650 font-mono bg-orange-50 border border-orange-100 px-2.5 py-0.5 rounded-lg text-[10.5px]">
-                            {filteredDisbursals.length}
-                          </span>
-                        </>
-                      )}
-                    </div>
-
-                    {/* 2. Numerical Pagination Items */}
-                    <div className="flex items-center justify-center gap-1 shrink-0 select-none flex-wrap">
-                      {/* Previous Page arrow */}
-                      <button
-                        type="button"
-                        disabled={activeDisbursalPage === 1}
-                        onClick={() => setDisbursalCurrentPage(prev => Math.max(1, prev - 1))}
-                        className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white border border-gray-300 text-slate-650 hover:text-orange-500 hover:border-orange-400 hover:bg-orange-50/20 transition cursor-pointer h-[36px] w-[36px] flex items-center justify-center shadow-xs shrink-0"
-                        title={lang === 'ar' ? 'الصفحة السابقة' : 'Previous page'}
-                      >
-                        {lang === 'ar' ? <ChevronRight size={13} strokeWidth={2.5} /> : <ChevronLeft size={13} strokeWidth={2.5} />}
-                      </button>
-
-                      {/* Calculated dynamic pages range */}
-                      <div className="flex items-center justify-center gap-1 flex-wrap">
-                        {Array.from({ length: totalDisbursalPages }, (_, i) => i + 1).map(page => {
-                          const isActive = page === activeDisbursalPage;
-                          return (
-                            <button
-                              type="button"
-                              key={page}
-                              onClick={() => setDisbursalCurrentPage(page)}
-                              className={cn(
-                                "h-[36px] min-w-[36px] px-2.5 rounded-lg font-extrabold transition cursor-pointer text-xs flex items-center justify-center border border-gray-300 font-mono bg-white hover:border-orange-400 hover:text-orange-500 shadow-xs shrink-0",
-                                isActive
-                                  ? "bg-orange-500 text-white border-orange-500"
-                                  : "bg-white text-slate-700 border-gray-300 hover:border-orange-400 hover:text-orange-500"
-                              )}
-                            >
-                              {page}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Next Page arrow */}
-                      <button
-                        type="button"
-                        disabled={activeDisbursalPage === totalDisbursalPages}
-                        onClick={() => setDisbursalCurrentPage(prev => Math.min(totalDisbursalPages, prev + 1))}
-                        className="p-2 border border-gray-300 hover:border-orange-400 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white border border-gray-300 text-slate-650 hover:text-orange-500 hover:border-orange-400 hover:bg-orange-50/20 transition cursor-pointer h-[36px] w-[36px] flex items-center justify-center shadow-xs shrink-0"
-                        title={lang === 'ar' ? 'الصفحة التالية' : 'Next page'}
-                      >
-                        {lang === 'ar' ? <ChevronLeft size={13} strokeWidth={2.5} /> : <ChevronRight size={13} strokeWidth={2.5} />}
-                      </button>
-                    </div>
-
-                    {/* 3. Page Size Dropdown Select Menu */}
-                    <div className="flex items-center gap-2 text-slate-500 font-bold shrink-0">
-                      <span>{lang === 'ar' ? 'عرض' : 'Show'}</span>
-                      <select
-                        value={disbursalPageSize}
-                        onChange={(e) => {
-                          setDisbursalPageSize(Number(e.target.value));
-                          setDisbursalCurrentPage(1);
-                        }}
-                        className="p-2 border border-gray-300 rounded-xl outline-none focus:border-orange-400 font-extrabold text-slate-700 transition bg-white cursor-pointer h-8 text-[11px] font-mono shadow-xs"
-                      >
-                        <option value={5}>5</option>
-                        <option value={10}>10</option>
-                        <option value={15}>15</option>
-                        <option value={20}>20</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+          <DisbursalsTab lang={lang} />
+        )}
 
           {/* TAB 8: Staff Reports — Studio-exact StaffReportsTab */}
           {activeMenu === 'reports' && (
@@ -9830,379 +8162,19 @@ export const EmployeesTab: React.FC<{
 
         </div>
       
-      {/* ========================================================== */}
-      {/* DETAILED EMPLOYEE PROFILE FLIP FOLDER VIEW (viewingEmp)   */}
-      {/* ========================================================== */}
-      <AnimatePresence>
-        {viewingEmp && (
-          <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4">
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setViewingEmp(null)}
-              className="fixed inset-0 bg-slate-900/65 backdrop-blur-xs"
-            />
-            
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: 15 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              className="bg-white rounded-[32px] shadow-2xl max-w-4xl w-full z-50 overflow-hidden border border-gray-300 flex flex-col max-h-[90vh]"
-            >
-              {/* Profile Card Colored Top Ribbon Header */}
-              <div className="py-1.5 px-6 bg-gradient-to-r from-[#0a1945] to-orange-500 text-white relative flex items-center justify-start min-h-[56px]">
-                <button 
-                  onClick={() => setViewingEmp(null)}
-                  className="absolute top-1/2 -translate-y-1/2 right-5 p-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg transition cursor-pointer z-10"
-                >
-                  <X size={14} />
-                </button>
-                
-                <div className="flex items-center gap-3.5 text-left rtl:text-right pr-12">
-                  <div className="w-9 h-9 rounded-xl bg-white text-[#0a1945] font-black flex items-center justify-center text-xs shadow-md border border-orange-500 shrink-0">
-                    {viewingEmp.name.split(' ').slice(0, 2).map(n=>n[0]).join('')}
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-black flex flex-wrap items-center gap-1.5">
-                      <span className="bg-orange-500 text-white text-[7px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full border border-orange-450/40">
-                        ID: {viewingEmp.id}
-                      </span>
-                      <span>{lang === 'ar' ? viewingEmp.nameAr : viewingEmp.name}</span>
-                    </h3>
-                    <p className="text-white/80 text-[9px] font-medium leading-none mt-0.5">{lang === 'ar' ? viewingEmp.roleAr : viewingEmp.role} ({viewingEmp.grade || 'Grade A'})</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* View Sheet Internal Tab Bars */}
-              <div className="bg-slate-50 border-b border-gray-300 p-2.5 flex items-center justify-start gap-1.5 overflow-x-auto select-none rtl:flex-row-reverse">
-                {[
-                  { id: 'job', en: 'Employment Profile', ar: 'البيانات الوظيفية' },
-                  { id: 'salary', en: 'Salary & Increments', ar: 'الراتب الأساسي والزيادات' },
-                  { id: 'ins', en: 'Welfare & Bank Account', ar: 'التأمينات وحساب البنك' },
-                  { id: 'system', en: 'System Usage', ar: 'استخدام النظام' }
-                ].map((tb) => (
-                  <button
-                    key={tb.id}
-                    onClick={() => setActiveViewTab(tb.id as any)}
-                    className={cn(
-                      "px-4 py-2 text-[10px] md:text-xs font-black rounded-lg transition cursor-pointer whitespace-nowrap shrink-0",
-                      activeViewTab === tb.id 
-                        ? "bg-[#0a1945] text-white shadow-md font-sans" 
-                        : "bg-white text-slate-500 hover:text-slate-700 hover:bg-slate-100"
-                    )}
-                  >
-                    {lang === 'ar' ? tb.ar : tb.en}
-                  </button>
-                ))}
-              </div>
-
-              {/* View Sheet Body Area Content Grid */}
-              <div className="p-6 overflow-y-auto h-[380px] md:h-[400px] text-left rtl:text-right text-xs">
-                {activeViewTab === 'job' && (
-                  <div className="space-y-5">
-                    <h4 className="text-xs font-black text-[#0a1945] uppercase tracking-wider border-b pb-2">{lang === 'ar' ? 'البطاقة الوظيفية المعتمدة' : 'Official Professional Job Folder'}</h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
-                      <div className="bg-slate-50 p-3 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'الاسم بالإنجليزية' : 'English Full Name'}</span>
-                        <span className="font-extrabold text-slate-700">{viewingEmp.name}</span>
-                      </div>
-                      <div className="bg-slate-50 p-3 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'الاسم بالكامل (رسمي)' : 'Arabic Legal Name'}</span>
-                        <span className="font-extrabold text-[#0a1945]">{viewingEmp.nameAr}</span>
-                      </div>
-                      <div className="bg-slate-50 p-3 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'المسمى الوظيفي والدرجة' : 'Job Title & Grade'}</span>
-                        <span className="font-extrabold text-slate-800">{lang === 'ar' ? viewingEmp.roleAr : viewingEmp.role}</span>
-                        <span className="block text-[10px] text-slate-450 mt-1 font-mono font-bold">{viewingEmp.grade || '03 — الدرجة الثالثة'}</span>
-                      </div>
-                      <div className="bg-slate-50 p-3 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'المدير المباشر المسؤول' : 'Immediate Line Manager'}</span>
-                        <span className="font-extrabold text-slate-700">{lang === 'ar' ? viewingEmp.managerAr || 'غير مخصص حاليا' : viewingEmp.managerEn || 'Unassigned Line Manager'}</span>
-                      </div>
-                      <div className="bg-slate-50 p-3 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'تاريخ المباشرة والتعيين' : 'Enrollment / Hire Date'}</span>
-                        <span className="font-extrabold font-mono text-slate-700">{viewingEmp.hireDate || '2025-06-01'}</span>
-                      </div>
-                      <div className="bg-slate-50 p-3 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'نوع الدوام وعقد العمل' : 'Work Type Setting'}</span>
-                        <span className="font-extrabold text-slate-705">{viewingEmp.workType || 'Full-Time (رسمي كامل اليوم)'}</span>
-                      </div>
-                      <div className="bg-slate-50 p-3 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'الإدارة والقطاع' : 'Associated Department'}</span>
-                        <span className="font-extrabold text-[#0a1945]">
-                          {lang === 'ar' 
-                            ? departments.find(d=>d.id === viewingEmp.departmentId)?.nameAr 
-                            : departments.find(d=>d.id === viewingEmp.departmentId)?.nameEn || 'Unassigned'}
-                        </span>
-                      </div>
-                      <div className="bg-slate-50 p-3 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'القسم الفرعي للنشاط' : 'Associated Sub-section'}</span>
-                        <span className="font-extrabold text-slate-700">
-                          {lang === 'ar' 
-                            ? sections.find(s=>s.id === viewingEmp.sectionId)?.nameAr 
-                            : sections.find(s=>s.id === viewingEmp.sectionId)?.nameEn || 'Unassigned'}
-                        </span>
-                      </div>
-                      <div className="bg-slate-50 p-3 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'مركز التكلفة للموازنة' : 'Cost Center Budget code'}</span>
-                        <span className="font-extrabold font-mono text-slate-650">{lang === 'ar' ? viewingEmp.costCenterAr || 'عقد عام' : viewingEmp.costCenterEn || 'HQ Pool'}</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {activeViewTab === 'salary' && (
-                  <div className="space-y-5">
-                    <h4 className="text-xs font-black text-[#0a1945] uppercase tracking-wider border-b pb-2">{lang === 'ar' ? 'تفاصيل الراتب الأساسي والزيادات التراكمية' : 'Base Contract Salary & Salary Increments'}</h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 font-mono">
-                      <div className="bg-slate-50 p-4 rounded-2xl border border-slate-110 text-center">
-                        <span className="text-[9px] uppercase tracking-wider font-extrabold text-slate-400 block mb-1 font-sans">{lang === 'ar' ? 'الراتب الأساسي عند التعيين' : 'Hiring Base Salary'}</span>
-                        <span className="text-lg font-black text-[#0a1945]">{viewingEmp.baseSalary.toLocaleString()}</span>
-                        <span className="text-[9px] text-slate-400 block font-sans mt-0.5">EGP / monthly</span>
-                      </div>
-                      <div className="bg-orange-50/50 p-4 rounded-2xl border border-orange-100 text-center">
-                        <span className="text-[9px] uppercase tracking-wider font-extrabold text-orange-500 block mb-1 font-sans">{lang === 'ar' ? 'إجمالي زيادات الراتب' : 'Total Salary Increments'}</span>
-                        <span className="text-lg font-black text-orange-600 font-bold">+{viewingEmp.allowanceValue.toLocaleString()}</span>
-                        <span className="text-[9px] text-orange-450 block font-sans mt-0.5">EGP / monthly</span>
-                      </div>
-                      <div className="bg-emerald-50/50 p-4 rounded-2xl border border-emerald-100 text-center">
-                        <span className="text-[9px] uppercase tracking-wider font-extrabold text-emerald-600 block mb-1 font-sans">{lang === 'ar' ? 'الراتب الأساسي الحالي للموظف' : 'Current Base Salary'}</span>
-                        <span className="text-lg font-black text-emerald-600 font-bold">{(viewingEmp.baseSalary + viewingEmp.allowanceValue).toLocaleString()}</span>
-                        <span className="text-[9px] text-emerald-500 block font-sans mt-0.5">EGP / monthly</span>
-                      </div>
-                    </div>
-
-                    {/* ENROLLED ALLOWANCES DETAILED SHEETS - INDIVIDUAL ITEMS */}
-                    <div className="bg-slate-50/50 p-4 rounded-2xl border border-gray-300 space-y-2.5">
-                      <p className="text-[10px] font-black text-[#0a1945] uppercase tracking-wider">{lang === 'ar' ? 'تفصيل بنود الزيادات والعلاوات المستحقة للموظف' : 'Itemized Contractual Salary Increments Enrolled'}</p>
-                      {!viewingEmp.allowances || viewingEmp.allowances.length === 0 ? (
-                        <div className="bg-white p-3 rounded-xl border border-gray-300 text-[11px] text-slate-500">
-                          {lang === 'ar' ? 'مسجل زيادة دورية سنوية افتراضية بقيمة ' : 'Default regular increment is registered for '} {viewingEmp.allowanceValue} EGP
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {viewingEmp.allowances.map((alw, idx) => (
-                            <div key={idx} className="bg-white px-3.5 py-2.5 rounded-xl border border-gray-300 flex justify-between items-center text-[11px] shadow-2xs">
-                              <div>
-                                <span className="font-extrabold text-slate-800">{lang === 'ar' ? alw.nameAr : alw.nameEn}</span>
-                              </div>
-                              <span className="font-bold text-orange-650 font-mono">+{alw.amount.toLocaleString()} EGP</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* DIRECT COMMISSIONS INTEGRATION HERE WITH AN ORANGE SEPARATOR */}
-                    <div className="border-t border-orange-500/30 pt-4 mt-5">
-                      <h5 className="text-[11px] font-black text-orange-655 flex items-center gap-1.5 uppercase tracking-wider mb-3">
-                        <span className="w-1.5 h-3.5 bg-orange-500 rounded-xs" />
-                        <span>{lang === 'ar' ? 'خطة تفعيل المبيعات وإطار عمولات الأداء والعملاء' : 'Performance Sales & Commission Plan'}</span>
-                      </h5>
-                      {viewingEmp.commType === 'None' || !viewingEmp.commType ? (
-                        <div className="p-4 bg-orange-50/10 border border-orange-100 rounded-xl text-center text-slate-450 text-[10px] font-extrabold italic">
-                          {lang === 'ar' ? 'هذا الموظف غير مستحق لوثيقة عمولة أداء مبيعات حالياً.' : 'This employee profile is currently exempt from automated sales commission schemas.'}
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-[11px]">
-                          <div className="bg-white p-3 rounded-xl border border-gray-300">
-                            <span className="text-[9px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'نوع وهيكل احتساب العمولات' : 'Commission Formula'}</span>
-                            <span className="font-extrabold text-[#0a1945]">{viewingEmp.commType === 'Percentage' ? (lang === 'ar' ? 'نسبة مئوية' : 'Percentage') : (lang === 'ar' ? 'مبلغ ثابت' : 'Fixed Bonus')}</span>
-                          </div>
-                          <div className="bg-white p-3 rounded-xl border border-gray-300 font-mono">
-                            <span className="text-[9px] font-bold text-slate-400 block mb-0.5 font-sans">{lang === 'ar' ? 'نسبة أو قيمة العمولة' : 'Ratio / Commission fixed payout'}</span>
-                            <span className="font-black text-orange-600">
-                              {viewingEmp.commType === 'Percentage' ? `${viewingEmp.commRate}% margins` : `${viewingEmp.commAmount} EGP`}
-                            </span>
-                          </div>
-                          <div className="bg-white p-3 rounded-xl border border-gray-300 font-mono">
-                            <span className="text-[9px] font-bold text-slate-400 block mb-0.5 font-sans">{lang === 'ar' ? 'الحد الأدنى لشرط تفعيل الاستحقاف' : 'Minimum Quota Sales Threshold'}</span>
-                            <span className="font-extrabold text-slate-700 font-bold">{(viewingEmp.commMinSales || 0).toLocaleString()} EGP target</span>
-                          </div>
-                          <div className="bg-white p-3 rounded-xl border border-gray-300 font-mono">
-                            <span className="text-[9px] font-bold text-slate-400 block mb-0.5 font-sans">{lang === 'ar' ? 'تاريخ تفعيل واستحقاق الحافز' : 'Commencement Date'}</span>
-                            <span className="font-extrabold text-slate-600">{viewingEmp.commStartDate || '2026-01-01'}</span>
-                          </div>
-                          <div className="bg-white p-3 rounded-xl border border-gray-300 font-mono">
-                            <span className="text-[9px] font-bold text-slate-400 block mb-0.5 font-sans">{lang === 'ar' ? 'تاريخ انقضاء صلاحية البند' : 'Expiration Date'}</span>
-                            <span className="font-extrabold text-slate-600">{viewingEmp.commEndDate || '2026-12-31'}</span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {activeViewTab === 'ins' && (
-                  <div className="space-y-5">
-                    <h4 className="text-xs font-black text-[#0a1945] uppercase tracking-wider border-b pb-2">{lang === 'ar' ? 'قضايا وتطبيقات التأمينات الاجتماعية والخصم' : 'Social Security Enrollment & Insured Wages'}</h4>
-                    {!viewingEmp.insNumber ? (
-                      <div className="p-8 bg-slate-50 border rounded-3xl text-center text-slate-450 font-extrabold text-xs">
-                        {lang === 'ar' ? 'لا توجد سجل التأمينات الاجتماعية مخصصة لملف هذا الموظف حالياً.' : 'This employee profile is not enrolled in social security or insurance calculations yet.'}
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                        <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300">
-                          <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'الرقم التأميني للموظف' : 'Insurance Account ID'}</span>
-                          <span className="font-extrabold font-mono text-[#0a1945] text-sm">{viewingEmp.insNumber}</span>
-                        </div>
-                        <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300 font-mono">
-                          <span className="text-[10px] font-bold text-slate-400 block mb-0.5 font-sans">{lang === 'ar' ? 'تاريخ سريان العمل بالتأمين' : 'Subscription Active Date'}</span>
-                          <span className="font-extrabold text-slate-700">{viewingEmp.insSubDate || '2024-05-15'}</span>
-                        </div>
-                        <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300 font-mono">
-                          <span className="text-[10px] font-bold text-slate-400 block mb-0.5 font-sans">{lang === 'ar' ? 'أجر الاشتراك الأساسي الخاضع للتأمين' : 'Insurance Wage Base'}</span>
-                          <span className="font-black text-emerald-600">{(viewingEmp.insWage || 0).toLocaleString()} EGP</span>
-                        </div>
-                        <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300">
-                          <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'حصة الموظف من الاستقطاع' : 'Employee Contribution Rent'}</span>
-                          <span className="font-extrabold text-rose-500 font-mono">{viewingEmp.insRateEmp || 11}% ded. from salary</span>
-                        </div>
-                        <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300">
-                          <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'عبء صاحب العمل المالي' : 'Employer (Ma7aly) Contribution'}</span>
-                          <span className="font-extrabold text-slate-650 font-mono">{viewingEmp.insRateComp || 18.75}% on gross budget</span>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Orange line separator as requested */}
-                    <div className="border-t-2 border-orange-500 pt-5 mt-6" />
-
-                    <h4 className="text-xs font-black text-[#0a1945] uppercase tracking-wider border-b pb-2">{lang === 'ar' ? 'مستندات وبيانات التحويل المصرفي' : 'Bank Accounts & Wire Transfer details'}</h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
-                      <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'اسم المؤسسة المصرفية' : 'Bank Name'}</span>
-                        <span className="font-extrabold text-slate-800">{lang === 'ar' ? viewingEmp.bankNameAr || 'البنك التجاري الدولي CIB' : viewingEmp.bankNameEn || 'CIB Bank Egypt'}</span>
-                      </div>
-                      <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'اسم المستفيد بالكامل ورقم الهوية' : 'Beneficiary Account Name'}</span>
-                        <span className="font-extrabold text-slate-700">{lang === 'ar' ? viewingEmp.bankHolderAr || viewingEmp.nameAr : viewingEmp.bankHolderEn || viewingEmp.nameEn}</span>
-                      </div>
-                      <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'رقم الحساب المصرفي' : 'Account Number'}</span>
-                        <span className="text-slate-800 font-extrabold font-mono text-[13px]">{viewingEmp.bankAccountNum || '1000 — 4321 — 1120'}</span>
-                      </div>
-                      <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300 col-span-1 sm:col-span-2">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'رقم الآيبان الدولي (IBAN String)' : 'IBAN Code String'}</span>
-                        <span className="text-[#0a1945] font-extrabold font-mono text-[12px]">{viewingEmp.bankIban || 'EG12 0002 0100 0456 7891 2000 1'}</span>
-                      </div>
-                      <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'رمز السويفت الدولي (SWIFT Code)' : 'SWIFT Code'}</span>
-                        <span className="text-slate-700 font-extrabold font-mono font-bold">{viewingEmp.bankSwift || 'CIBEEGXX'}</span>
-                      </div>
-                      <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300">
-                        <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'فرع البنك الحالي' : 'Bank Branch Name'}</span>
-                        <span className="font-extrabold text-slate-755">{lang === 'ar' ? viewingEmp.bankBranchAr || 'فرع الدقي الرئيسي' : viewingEmp.bankBranchEn || 'Dokki Main Branch'}</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {activeViewTab === 'system' && (
-                  <div className="space-y-5">
-                    <h4 className="text-xs font-black text-[#0a1945] uppercase tracking-wider border-b pb-2">
-                      {lang === 'ar' ? 'صلاحيات وسجلات حساب النظام' : 'System Account Credentials & Permissions'}
-                    </h4>
-
-                    {!viewingEmp.isSystemUser ? (
-                      <div className="p-8 bg-slate-50 border rounded-3xl text-center text-slate-450 font-extrabold text-xs">
-                        {lang === 'ar' ? 'هذا الموظف ليس لديه صلاحية للوصول إلى النظام (ليس مستخدماً نشطاً للسيستم).' : 'This employee in not configured as a system user and has no login credentials assigned.'}
-                      </div>
-                    ) : (
-                      <div className="space-y-5">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                          <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300">
-                            <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'اسم المستخدم (Username)' : 'Account Username'}</span>
-                            <span className="font-extrabold text-slate-800 font-mono text-sm">{viewingEmp.username}</span>
-                          </div>
-                          <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300">
-                            <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'مجموعة الصلاحيات المرتبطة' : 'Permission Template Group'}</span>
-                            <span className="font-extrabold text-[#0a1945]">
-                              {lang === 'ar' 
-                                ? (PERM_GROUPS.find(g => g.id === viewingEmp.permissionGroup)?.nameAr || viewingEmp.permissionGroup || 'مخصص')
-                                : (PERM_GROUPS.find(g => g.id === viewingEmp.permissionGroup)?.nameEn || viewingEmp.permissionGroup || 'Custom Template')}
-                            </span>
-                          </div>
-                          <div className="bg-slate-50 p-3.5 rounded-2xl border border-gray-300">
-                            <span className="text-[10px] font-bold text-slate-400 block mb-0.5">{lang === 'ar' ? 'بيانات وحجوزات الخزينة المالية' : 'Sub-Safe Cash Drawer Option'}</span>
-                            <span className="font-extrabold text-slate-700">
-                              {viewingEmp.hasSubSafe 
-                                ? (lang === 'ar' ? 'نعم، لديه صندوق / خزينة فرعية باسمه واشتراكاته' : 'Yes, assigned dedicated sub-safe terminal') 
-                                : (lang === 'ar' ? 'لا توجد حاجة لخزينة / صندوق باسم الموظف' : 'No sub-safe needed / HR Admin role')}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Custom screen permissions read-only display */}
-                        <div className="border border-gray-300 rounded-2xl overflow-hidden mt-4 bg-white">
-                          <div className="bg-slate-50 p-3 border-b border-gray-300 flex items-center justify-between">
-                            <span className="text-[10px] font-black text-[#0a1945] uppercase tracking-wider">
-                              {lang === 'ar' ? 'سجل الصلاحيات المخصصة والمفعّلة للموظف حالياً' : 'Enabled Screen Access & Operations Grid'}
-                            </span>
-                          </div>
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-left rtl:text-right border-collapse text-[11px]">
-                              <thead>
-                                <tr className="bg-slate-100 text-slate-500 font-extrabold border-b border-gray-300">
-                                  <th className="p-3 font-black text-slate-600">{lang === 'ar' ? 'الرابط الأساسي / الشاشة (السايد بار)' : 'Sidebar Section'}</th>
-                                  <th className="p-3 text-center w-14 font-black">{lang === 'ar' ? 'عرض' : 'View'}</th>
-                                  <th className="p-3 text-center w-14 font-black">{lang === 'ar' ? 'إضافة' : 'Add'}</th>
-                                  <th className="p-3 text-center w-14 font-black">{lang === 'ar' ? 'تعديل' : 'Edit'}</th>
-                                  <th className="p-3 text-center w-14 font-black">{lang === 'ar' ? 'تصدير' : 'Export'}</th>
-                                  <th className="p-3 text-center w-14 font-black">{lang === 'ar' ? 'حذف' : 'Delete'}</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {SCREENS_LIST.map((scr) => {
-                                  // fallback on group standard if custom permissions is empty
-                                  const rawPerm = viewingEmp.customPermissions || getDefaultPermissions(viewingEmp.permissionGroup || 'HR');
-                                  const userScrPerm = rawPerm?.[scr.id] || { view: false, add: false, edit: false, export: false, delete: false };
-                                  return (
-                                    <tr key={scr.id} className="border-b border-gray-300 hover:bg-slate-55/30 transition">
-                                      <td className="p-3 font-extrabold text-slate-705">
-                                        {lang === 'ar' ? scr.nameAr : scr.nameEn}
-                                        <span className="block text-[8px] text-slate-400 font-mono mt-0.5 font-normal uppercase">{scr.id} navigation route</span>
-                                      </td>
-                                      {(['view', 'add', 'edit', 'export', 'delete'] as const).map((act) => (
-                                        <td key={act} className="p-3 text-center">
-                                          <input
-                                            type="checkbox"
-                                            className="w-4 h-4 accent-orange-500 rounded scale-95 opacity-80 cursor-not-allowed"
-                                            checked={userScrPerm[act] || false}
-                                            disabled
-                                          />
-                                        </td>
-                                      ))}
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Close Bottom Actions controls */}
-              <div className="p-5 border-t bg-slate-50 flex justify-end gap-3 rounded-b-[32px]">
-                <button 
-                  onClick={() => setViewingEmp(null)}
-                  className="px-6 py-2.5 bg-[#0a1945] hover:bg-orange-500 text-white font-extrabold rounded-lg transition cursor-pointer text-xs uppercase"
-                >
-                  {lang === 'ar' ? 'إغلاق الملف' : 'Dismiss Folder'}
-                </button>
-              </div>
-
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
+      <EmployeeDetailsModal
+        employee={viewingEmp}
+        departments={departments}
+        sections={sections}
+        employeeGroups={employeeGroups}
+        shifts={shifts}
+        lang={lang}
+        onClose={() => setViewingEmp(null)}
+        onEdit={(emp) => {
+          setViewingEmp(null);
+          openEditEmployeeModal(emp);
+        }}
+      />
 
       {/* ========================================================== */}
       {/* EDIT ATTENDANCE LOG MODAL (isEditAttendanceOpen)          */}
@@ -10393,10 +8365,24 @@ export const EmployeesTab: React.FC<{
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setAttendanceLogs(prev => prev.map(l => l.id === editingAttendanceLog.id ? editingAttendanceLog : l));
-                    setIsEditAttendanceOpen(false);
-                    triggerHrToast(lang === 'ar' ? 'تم حفظ تعديلات سجل الحضور بنجاح' : 'Attendance record updated successfully!');
+                  onClick={async () => {
+                    try {
+                      const saved = await persistStudioAttendance({
+                        ...editingAttendanceLog,
+                        empId: editingAttendanceLog.empId,
+                        workDate: editingAttendanceLog.workDate || attendanceDate,
+                      });
+                      setAttendanceLogs((prev) =>
+                        prev.map((l) => (l.id === editingAttendanceLog.id || l.empId === saved.empId ? saved : l)),
+                      );
+                      setIsEditAttendanceOpen(false);
+                      triggerHrToast(
+                        lang === 'ar' ? 'تم الحفظ بنجاح' : 'Attendance record saved',
+                      );
+                    } catch (err: any) {
+                      console.error(err);
+                      triggerHrToast(err?.message || (lang === 'ar' ? 'فشل الحفظ' : 'Save failed'));
+                    }
                   }}
                   className="px-5 py-2 bg-[#0a1945] hover:bg-orange-600 text-white rounded-lg text-xs font-black transition cursor-pointer shadow-xs"
                 >
@@ -10425,6 +8411,8 @@ export const EmployeesTab: React.FC<{
         identityTypes={identityTypes}
         financialSettings={financialSettings}
         lang={lang}
+        suggestedCode={editingEmpId ? '' : nextEmployeeCode()}
+        currentUserName={sessionUserName}
       />
 
       {/* ========================================================== */}
@@ -10509,7 +8497,7 @@ export const EmployeesTab: React.FC<{
                     </option>
                     {staff.map((emp) => (
                       <option key={emp.id} value={emp.id} className="font-bold">
-                        {lang === 'ar' ? `${emp.nameAr} (${emp.id})` : `${emp.name} (${emp.id})`}
+                        {staffLabelWithCode(emp, lang === 'ar')}
                       </option>
                     ))}
                   </select>

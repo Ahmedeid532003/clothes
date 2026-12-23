@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 from uuid import UUID
 
@@ -30,20 +32,40 @@ from erp.services import catalog as catalog_service
 
 
 def _adjust_balance(warehouse_id, variant_id, delta: Decimal):
-    bal, _ = StockBalance.objects.using("tenant").select_for_update().get_or_create(
-        warehouse_id=warehouse_id,
-        variant_id=variant_id,
-        defaults={"quantity": Decimal("0")},
-    )
+    """Atomically adjust SKU qty; safe under concurrent POS/transfer races.
+
+    get_or_create + select_for_update can race on first insert; catch IntegrityError
+    and re-lock the winner row (unique warehouse+variant).
+    """
+    from django.db import IntegrityError
+
+    alias = erp_alias()
+    qs = StockBalance.objects.using(alias)
+    try:
+        bal = qs.select_for_update().get(
+            warehouse_id=warehouse_id, variant_id=variant_id
+        )
+    except StockBalance.DoesNotExist:
+        try:
+            bal = qs.create(
+                warehouse_id=warehouse_id,
+                variant_id=variant_id,
+                quantity=Decimal("0"),
+            )
+            bal = qs.select_for_update().get(pk=bal.pk)
+        except IntegrityError:
+            bal = qs.select_for_update().get(
+                warehouse_id=warehouse_id, variant_id=variant_id
+            )
     bal.quantity = (bal.quantity or Decimal("0")) + delta
     if bal.quantity < 0:
         raise ValidationError("الكمية غير كافية في المخزن المصدر.")
-    bal.save(using="tenant", update_fields=["quantity"])
+    bal.save(using=alias, update_fields=["quantity"])
     return bal
 
 
 def get_inventory_settings() -> InventorySettings:
-    settings, _ = InventorySettings.objects.using("tenant").get_or_create(pk=1)
+    settings, _ = InventorySettings.objects.using(erp_alias()).get_or_create(pk=1)
     return settings
 
 
@@ -54,7 +76,7 @@ def user_can_approve_transfer(user) -> bool:
 
 
 def _branch_sale_warehouse_id(branch_id) -> UUID:
-    branch = Branch.objects.using("tenant").get(pk=branch_id, is_active=True)
+    branch = Branch.objects.using(erp_alias()).get(pk=branch_id, is_active=True)
     warehouse = get_branch_sale_warehouse(branch)
     return warehouse.id
 
@@ -116,7 +138,7 @@ def transfer_options(*, user) -> dict:
     from erp.models import Warehouse
 
     warehouses = []
-    for wh in Warehouse.objects.using("tenant").filter(is_active=True).order_by("code"):
+    for wh in Warehouse.objects.using(erp_alias()).filter(is_active=True).order_by("code"):
         warehouses.append(
             {
                 "id": str(wh.id),
@@ -155,7 +177,7 @@ def transfer_options(*, user) -> dict:
     }
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_transfer(*, data: dict, user) -> StockTransfer:
     lines_data = data.get("lines") or []
     if not lines_data:
@@ -168,7 +190,7 @@ def create_transfer(*, data: dict, user) -> StockTransfer:
         requires_approval = settings.transfer_requires_approval
 
     code = (data.get("code") or "").strip() or catalog_service._next_code("TR", StockTransfer)
-    transfer = StockTransfer.objects.using("tenant").create(
+    transfer = StockTransfer.objects.using(erp_alias()).create(
         code=code,
         transfer_type=resolved["transfer_type"],
         from_warehouse_id=resolved["from_warehouse"],
@@ -181,7 +203,7 @@ def create_transfer(*, data: dict, user) -> StockTransfer:
         created_by=user,
     )
     for row in lines_data:
-        StockTransferLine.objects.using("tenant").create(
+        StockTransferLine.objects.using(erp_alias()).create(
             transfer=transfer,
             variant_id=row["variant"],
             quantity=Decimal(str(row["quantity"])),
@@ -189,22 +211,22 @@ def create_transfer(*, data: dict, user) -> StockTransfer:
     return transfer
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def submit_transfer(transfer_id) -> StockTransfer:
-    transfer = StockTransfer.objects.using("tenant").select_for_update().get(pk=transfer_id)
+    transfer = StockTransfer.objects.using(erp_alias()).select_for_update().get(pk=transfer_id)
     if transfer.status != StockTransfer.Status.DRAFT:
         raise ValidationError("لا يمكن إرسال هذا الإذن.")
     if not transfer.requires_approval:
         raise ValidationError("هذا الإذن لا يحتاج موافقة — اعتمده مباشرة.")
     transfer.status = StockTransfer.Status.PENDING
-    transfer.save(using="tenant", update_fields=["status"])
+    transfer.save(using=erp_alias(), update_fields=["status"])
     return transfer
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def approve_transfer(transfer_id, user, *, skip_permission: bool = False) -> StockTransfer:
     transfer = (
-        StockTransfer.objects.using("tenant")
+        StockTransfer.objects.using(erp_alias())
         .select_for_update()
         .prefetch_related("lines")
         .get(pk=transfer_id)
@@ -231,23 +253,23 @@ def approve_transfer(transfer_id, user, *, skip_permission: bool = False) -> Sto
     transfer.approved_by = user
     transfer.approved_at = timezone.now()
     transfer.save(
-        using="tenant",
+        using=erp_alias(),
         update_fields=["status", "approved_by", "approved_at"],
     )
     return transfer
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def cancel_transfer(transfer_id) -> StockTransfer:
-    transfer = StockTransfer.objects.using("tenant").select_for_update().get(pk=transfer_id)
+    transfer = StockTransfer.objects.using(erp_alias()).select_for_update().get(pk=transfer_id)
     if transfer.status == StockTransfer.Status.APPROVED:
         raise ValidationError("لا يمكن إلغاء إذن معتمد.")
     transfer.status = StockTransfer.Status.CANCELLED
-    transfer.save(using="tenant", update_fields=["status"])
+    transfer.save(using=erp_alias(), update_fields=["status"])
     return transfer
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_scrap(*, data: dict, user) -> StockScrap:
     lines_data = data.get("lines") or []
     if not lines_data:
@@ -256,7 +278,7 @@ def create_scrap(*, data: dict, user) -> StockScrap:
         raise ValidationError("سبب الهالك مطلوب.")
 
     code = (data.get("code") or "").strip() or catalog_service._next_code("SC", StockScrap)
-    scrap = StockScrap.objects.using("tenant").create(
+    scrap = StockScrap.objects.using(erp_alias()).create(
         code=code,
         warehouse_id=data["warehouse"],
         reason=data["reason"].strip(),
@@ -264,7 +286,7 @@ def create_scrap(*, data: dict, user) -> StockScrap:
         created_by=user,
     )
     for row in lines_data:
-        StockScrapLine.objects.using("tenant").create(
+        StockScrapLine.objects.using(erp_alias()).create(
             scrap=scrap,
             variant_id=row["variant"],
             quantity=Decimal(str(row["quantity"])),
@@ -272,10 +294,10 @@ def create_scrap(*, data: dict, user) -> StockScrap:
     return scrap
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def approve_scrap(scrap_id) -> StockScrap:
     scrap = (
-        StockScrap.objects.using("tenant")
+        StockScrap.objects.using(erp_alias())
         .select_for_update()
         .prefetch_related("lines")
         .get(pk=scrap_id)
@@ -287,28 +309,28 @@ def approve_scrap(scrap_id) -> StockScrap:
         _adjust_balance(scrap.warehouse_id, line.variant_id, -line.quantity)
 
     scrap.status = StockScrap.Status.APPROVED
-    scrap.save(using="tenant", update_fields=["status"])
+    scrap.save(using=erp_alias(), update_fields=["status"])
     return scrap
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def cancel_scrap(scrap_id) -> StockScrap:
-    scrap = StockScrap.objects.using("tenant").select_for_update().get(pk=scrap_id)
+    scrap = StockScrap.objects.using(erp_alias()).select_for_update().get(pk=scrap_id)
     if scrap.status == StockScrap.Status.APPROVED:
         raise ValidationError("لا يمكن إلغاء إذن معتمد.")
     scrap.status = StockScrap.Status.CANCELLED
-    scrap.save(using="tenant", update_fields=["status"])
+    scrap.save(using=erp_alias(), update_fields=["status"])
     return scrap
 
 
 def _create_stock_voucher_lines(*, parent, lines_data, line_model, parent_field: str) -> None:
     for row in lines_data:
-        line_model.objects.using("tenant").create(
+        line_model.objects.using(erp_alias()).create(
             **{parent_field: parent, "variant_id": row["variant"], "quantity": Decimal(str(row["quantity"]))}
         )
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_disbursement(*, data: dict, user) -> StockDisbursement:
     lines_data = data.get("lines") or []
     if not lines_data:
@@ -318,7 +340,7 @@ def create_disbursement(*, data: dict, user) -> StockDisbursement:
         raise ValidationError("اختر غرض الصرف.")
 
     code = (data.get("code") or "").strip() or catalog_service._next_code("SR", StockDisbursement)
-    voucher = StockDisbursement.objects.using("tenant").create(
+    voucher = StockDisbursement.objects.using(erp_alias()).create(
         code=code,
         warehouse_id=data["warehouse"],
         purpose=purpose,
@@ -335,10 +357,10 @@ def create_disbursement(*, data: dict, user) -> StockDisbursement:
     return voucher
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def approve_disbursement(disbursement_id) -> StockDisbursement:
     voucher = (
-        StockDisbursement.objects.using("tenant")
+        StockDisbursement.objects.using(erp_alias())
         .select_for_update()
         .prefetch_related("lines")
         .get(pk=disbursement_id)
@@ -351,21 +373,21 @@ def approve_disbursement(disbursement_id) -> StockDisbursement:
 
     voucher.status = StockDisbursement.Status.APPROVED
     voucher.approved_at = timezone.now()
-    voucher.save(using="tenant", update_fields=["status", "approved_at"])
+    voucher.save(using=erp_alias(), update_fields=["status", "approved_at"])
     return voucher
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def cancel_disbursement(disbursement_id) -> StockDisbursement:
-    voucher = StockDisbursement.objects.using("tenant").select_for_update().get(pk=disbursement_id)
+    voucher = StockDisbursement.objects.using(erp_alias()).select_for_update().get(pk=disbursement_id)
     if voucher.status == StockDisbursement.Status.APPROVED:
         raise ValidationError("لا يمكن إلغاء إذن معتمد.")
     voucher.status = StockDisbursement.Status.CANCELLED
-    voucher.save(using="tenant", update_fields=["status"])
+    voucher.save(using=erp_alias(), update_fields=["status"])
     return voucher
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_addition(*, data: dict, user) -> StockAddition:
     lines_data = data.get("lines") or []
     if not lines_data:
@@ -375,7 +397,7 @@ def create_addition(*, data: dict, user) -> StockAddition:
         raise ValidationError("اختر غرض الإضافة.")
 
     code = (data.get("code") or "").strip() or catalog_service._next_code("AD", StockAddition)
-    voucher = StockAddition.objects.using("tenant").create(
+    voucher = StockAddition.objects.using(erp_alias()).create(
         code=code,
         warehouse_id=data["warehouse"],
         purpose=purpose,
@@ -392,10 +414,10 @@ def create_addition(*, data: dict, user) -> StockAddition:
     return voucher
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def approve_addition(addition_id) -> StockAddition:
     voucher = (
-        StockAddition.objects.using("tenant")
+        StockAddition.objects.using(erp_alias())
         .select_for_update()
         .prefetch_related("lines")
         .get(pk=addition_id)
@@ -408,17 +430,17 @@ def approve_addition(addition_id) -> StockAddition:
 
     voucher.status = StockAddition.Status.APPROVED
     voucher.approved_at = timezone.now()
-    voucher.save(using="tenant", update_fields=["status", "approved_at"])
+    voucher.save(using=erp_alias(), update_fields=["status", "approved_at"])
     return voucher
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def cancel_addition(addition_id) -> StockAddition:
-    voucher = StockAddition.objects.using("tenant").select_for_update().get(pk=addition_id)
+    voucher = StockAddition.objects.using(erp_alias()).select_for_update().get(pk=addition_id)
     if voucher.status == StockAddition.Status.APPROVED:
         raise ValidationError("لا يمكن إلغاء إذن معتمد.")
     voucher.status = StockAddition.Status.CANCELLED
-    voucher.save(using="tenant", update_fields=["status"])
+    voucher.save(using=erp_alias(), update_fields=["status"])
     return voucher
 
 

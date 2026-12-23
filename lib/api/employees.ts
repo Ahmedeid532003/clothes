@@ -24,6 +24,10 @@ export type EmployeeDto = {
   work_shift_name: string;
   work_shift_code: string;
   hire_date: string | null;
+  hire_salary?: string | number | null;
+  basic_salary?: string | number | null;
+  employee_group?: string | null;
+  extra_data?: Record<string, unknown> | null;
   uses_system: boolean;
   is_active: boolean;
   is_owner: boolean;
@@ -50,8 +54,9 @@ export type PermissionsSchemaDto = {
   actions: string[];
 };
 
-export async function fetchEmployees(): Promise<EmployeeDto[]> {
-  return apiFetch<EmployeeDto[]>('/hr/employees/');
+export async function fetchEmployees(opts?: { compact?: boolean }): Promise<EmployeeDto[]> {
+  const q = opts?.compact ? '?compact=1' : '';
+  return apiFetch<EmployeeDto[]>(`/hr/employees/${q}`);
 }
 
 export async function fetchEmployeeLimits(): Promise<EmployeeLimitsDto> {
@@ -88,6 +93,10 @@ export type CreateEmployeePayload = {
   department_id?: string | null;
   hr_section_id?: string | null;
   work_shift_id?: string | null;
+  employee_group_id?: string | null;
+  hire_salary?: number | string | null;
+  basic_salary?: number | string | null;
+  extra_data?: Record<string, unknown>;
   permissions?: UserPermissions;
   grant_all_permissions?: boolean;
   branch_access_mode?: BranchAccessMode;

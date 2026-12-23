@@ -3,9 +3,9 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Landmark } from 'lucide-react';
-import { AccountCategoriesApiTab as AccountCategoriesTab } from './components/AccountCategoriesApiTab';
+import { AccountCategoriesTab } from './components/AccountCategoriesTab';
 import { BankAccountsCategoryTab } from './components/BankAccountsTab';
-import { EWalletsApiTab } from './components/EWalletsApiTab';
+import { SalesPaymentMethodsTab } from './components/EWalletsTab';
 import {
   ExpenseTypesCategoryTab,
   AccountsExpensesTab,
@@ -17,10 +17,8 @@ import {
   AccountChequesTab,
   ShiftManagementTab,
 } from './components/AccountsTabs';
-import { ShiftManagementApiActions } from './components/ShiftManagementApiActions';
-import { ChequeCreateApiPanel } from './components/ChequeCreateApiPanel';
-import { VisaMachinesApiTab } from './components/VisaMachinesApiTab';
-import { AccountReportsApiTab } from './components/AccountReportsApiTab';
+import { VisaMachinesCategoryTab } from './components/VisaMachinesTab';
+import { AccountReportsTab } from './components/AccountReportsTab';
 
 export const ACCOUNTS_SUBMENUS = [
   {
@@ -128,9 +126,9 @@ export default function AccountsCanvasApp({
       case 'bank-accounts-category':
         return <BankAccountsCategoryTab lang={lang} />;
       case 'visa-machines-category':
-        return <VisaMachinesApiTab lang={lang} />;
+        return <VisaMachinesCategoryTab lang={lang} />;
       case 'sales-payment-methods':
-        return <EWalletsApiTab lang={lang} />;
+        return <SalesPaymentMethodsTab lang={lang} />;
       case 'expense-types-category':
         return <ExpenseTypesCategoryTab lang={lang} />;
       case 'expenses':
@@ -146,21 +144,12 @@ export default function AccountsCanvasApp({
       case 'income-statement':
         return <IncomeStatementTab lang={lang} />;
       case 'cheque-disbursements':
-        return (
-          <div>
-            <ChequeCreateApiPanel lang={lang} />
-            <AccountChequesTab lang={lang} />
-          </div>
-        );
+        // نفس شاشة سندات دفع/قبض: صرف من الخزينة (الإنشاء من أذون الموردين)
+        return <AccountChequesTab lang={lang} />;
       case 'shift-management':
-        return (
-          <div>
-            <ShiftManagementApiActions lang={lang} />
-            <ShiftManagementTab lang={lang} />
-          </div>
-        );
+        return <ShiftManagementTab lang={lang} />;
       case 'account-reports':
-        return <AccountReportsApiTab lang={lang} />;
+        return <AccountReportsTab lang={lang} />;
       default:
         return (
           <div className="bg-white border border-slate-100 rounded-3xl p-12 shadow-xs flex flex-col items-center justify-center text-center min-h-[400px]">

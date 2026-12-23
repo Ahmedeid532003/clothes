@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 import json
 import re
 from decimal import Decimal
@@ -13,14 +15,12 @@ from rest_framework.exceptions import ValidationError
 from erp.branch_context import get_branch_sale_warehouse
 from erp.models import Branch, BranchWarehouse, InventorySettings
 from erp.product_models import CompositeProduct, Product, ProductVariant, StockBalance
-from erp.services.okazion_notice import get_branch_offer_price
+from erp.services.okazion_notice import get_effective_offer_price
 from django.utils import timezone
 
 from erp.accounting_models import Treasury, TreasuryMovement
 from erp.sale_models import Sale, SaleLine, SalePayment, SaleReturn
-from tenancy.db_alias import erp_database_alias
-
-_ERP_DB = erp_database_alias()
+_ERP_DB = erp_alias()
 from erp.services import catalog as catalog_service
 from erp.services.catalog import get_current_season
 from erp.services import stock as stock_service
@@ -71,7 +71,7 @@ def _compute_line_commission(
     from erp.hr_structure_models import EmployeeProfile
 
     profile = (
-        EmployeeProfile.objects.using("tenant")
+        EmployeeProfile.objects.using(erp_alias())
         .filter(user_id=seller_id)
         .first()
     )
@@ -89,7 +89,7 @@ def _record_seller_commission(*, seller_id, line_total: Decimal, commission: Dec
         return
     from erp.hr_payroll_models import EmployeeCommissionRecord
 
-    EmployeeCommissionRecord.objects.using("tenant").create(
+    EmployeeCommissionRecord.objects.using(erp_alias()).create(
         employee_id=seller_id,
         period_type=EmployeeCommissionRecord.PeriodType.DAILY,
         period_date=timezone.localdate(),
@@ -110,7 +110,7 @@ def _create_sale_line_record(
     variant=None,
     composite=None,
 ) -> SaleLine:
-    settings = InventorySettings.objects.using("tenant").get_or_create(pk=1)[0]
+    settings = InventorySettings.objects.using(erp_alias()).get_or_create(pk=1)[0]
     line_total = _line_total(qty, unit_price, discount_percent)
     commission = _compute_line_commission(
         line_total=line_total,
@@ -118,7 +118,7 @@ def _create_sale_line_record(
         product=product,
         basis=settings.pos_commission_basis,
     )
-    ln = SaleLine.objects.using("tenant").create(
+    ln = SaleLine.objects.using(erp_alias()).create(
         sale=sale,
         variant=variant,
         composite_product=composite,
@@ -165,7 +165,7 @@ def resolve_pos_seller(*, code: str):
     c = (code or "").strip()
     if not c:
         raise ValidationError("رقم البائع مطلوب.")
-    qs = User.objects.using("tenant").filter(is_active=True)
+    qs = User.objects.using(erp_alias()).filter(is_active=True)
     user = qs.filter(employee_code__iexact=c).first()
     if not user:
         user = qs.filter(username__iexact=c).first()
@@ -178,7 +178,7 @@ def list_pos_sellers() -> list[dict]:
     from erp.models import User
 
     rows = (
-        User.objects.using("tenant")
+        User.objects.using(erp_alias())
         .filter(is_active=True)
         .order_by("employee_code", "username")[:500]
     )
@@ -260,13 +260,13 @@ def _post_cash_receipt(*, sale: Sale, amount: Decimal, user) -> None:
 
     ensure_default_treasuries()
     treasury = (
-        Treasury.objects.using("tenant")
+        Treasury.objects.using(erp_alias())
         .filter(kind=Treasury.TreasuryKind.CASH, is_active=True)
         .order_by("code")
         .first()
     )
     if not treasury:
-        return
+        raise ValidationError("لا توجد خزينة نقدية نشطة — تعذر ترحيل تحصيل المبيعات.")
     movement = treasury_service.create_treasury_movement(
         data={
             "movement_date": timezone.localdate(),
@@ -288,7 +288,7 @@ def _store_sale_payments(*, sale: Sale, payments: list[dict], payment_amounts: d
         if amount > 0
     ]
     for row in rows:
-        SalePayment.objects.using("tenant").create(
+        SalePayment.objects.using(erp_alias()).create(
             sale=sale,
             payment_method=row["payment_method"],
             amount=Decimal(str(row["amount"])),
@@ -318,7 +318,7 @@ def get_pos_context(branch: Branch) -> dict:
 
 def _branch_id_from_warehouse(warehouse_id) -> str | None:
     bw = (
-        BranchWarehouse.objects.using("tenant")
+        BranchWarehouse.objects.using(erp_alias())
         .filter(warehouse_id=warehouse_id)
         .order_by("-is_default")
         .first()
@@ -334,9 +334,7 @@ def _variant_sale_and_offer(*, product, variant, branch_id) -> tuple[Decimal, De
             else product.sale_price
         )
     )
-    offer = get_branch_offer_price(product=product, branch_id=branch_id) if branch_id else None
-    if offer is None and product.offer_price:
-        offer = Decimal(str(product.offer_price))
+    offer = get_effective_offer_price(product=product, branch_id=branch_id)
     offer_discount = Decimal("0")
     if offer is not None and offer > 0 and sale > offer:
         offer_discount = (sale - offer).quantize(Decimal("0.01"))
@@ -350,7 +348,7 @@ def _products_queryset_to_pos_hits(*, qs, warehouse_id, season_id, max_products:
         variants_payload = []
         for variant in product.variants.filter(is_active=True):
             bal = (
-                StockBalance.objects.using("tenant")
+                StockBalance.objects.using(erp_alias())
                 .filter(warehouse_id=warehouse_id, variant=variant)
                 .first()
             )
@@ -380,7 +378,7 @@ def _products_queryset_to_pos_hits(*, qs, warehouse_id, season_id, max_products:
                 }
             )
         if variants_payload:
-            offer_p = get_branch_offer_price(product=product, branch_id=branch_id) if branch_id else None
+            offer_p = get_effective_offer_price(product=product, branch_id=branch_id)
             results.append(
                 {
                     "id": str(product.id),
@@ -401,7 +399,7 @@ def _products_queryset_to_pos_hits(*, qs, warehouse_id, season_id, max_products:
 def list_catalog_products_for_pos(*, warehouse_id, season_id, limit: int = 200):
     """كل الأصناف النشطة (مع المقاسات/الألوان) — لشاشة البيع بالباركود."""
     qs = (
-        Product.objects.using("tenant")
+        Product.objects.using(erp_alias())
         .filter(is_active=True)
         .select_related("brand", "season")
         .prefetch_related("variants__size", "variants__color", "variants__balances")
@@ -417,7 +415,7 @@ def list_catalog_products_for_pos(*, warehouse_id, season_id, limit: int = 200):
 
 def search_sellable_products(*, warehouse_id, season_id, query: str = "", barcode: str = ""):
     qs = (
-        Product.objects.using("tenant")
+        Product.objects.using(erp_alias())
         .filter(is_active=True)
         .select_related("brand", "season")
         .prefetch_related("variants__size", "variants__color", "variants__balances")
@@ -452,7 +450,7 @@ def search_sellable_products(*, warehouse_id, season_id, query: str = "", barcod
 
 def _other_warehouse_qty(warehouse_id, variant_id) -> Decimal:
     return (
-        StockBalance.objects.using("tenant")
+        StockBalance.objects.using(erp_alias())
         .filter(variant_id=variant_id, quantity__gt=0, warehouse__is_active=True)
         .exclude(warehouse_id=warehouse_id)
         .aggregate(total=Sum("quantity"))["total"]
@@ -462,7 +460,7 @@ def _other_warehouse_qty(warehouse_id, variant_id) -> Decimal:
 
 def _balance_qty(warehouse_id, variant_id) -> Decimal:
     bal = (
-        StockBalance.objects.using("tenant")
+        StockBalance.objects.using(erp_alias())
         .filter(warehouse_id=warehouse_id, variant_id=variant_id)
         .first()
     )
@@ -479,7 +477,7 @@ def _auto_transfer_to_branch_warehouse(*, branch, warehouse, variant_id, require
 
     missing = (required_qty - available).quantize(Decimal("0.001"))
     sources = (
-        StockBalance.objects.using("tenant")
+        StockBalance.objects.using(erp_alias())
         .select_for_update()
         .select_related("warehouse")
         .filter(variant_id=variant_id, quantity__gt=0, warehouse__is_active=True)
@@ -524,7 +522,7 @@ def _composite_max_sets(composite, *, warehouse_id) -> Decimal:
 
 def search_composite_bundles(*, warehouse_id, query: str = "", barcode: str = ""):
     qs = (
-        CompositeProduct.objects.using("tenant")
+        CompositeProduct.objects.using(erp_alias())
         .filter(is_active=True)
         .prefetch_related(
             "lines__variant__product",
@@ -600,7 +598,7 @@ def search_pos_catalog(*, warehouse_id, season_id, query: str = "", barcode: str
 def list_in_stock_products(*, warehouse_id, season_id, limit: int = 36):
     """أصناف لها رصيد في منفذ البيع — للاختيار السريع من شاشة POS."""
     balances = (
-        StockBalance.objects.using("tenant")
+        StockBalance.objects.using(erp_alias())
         .filter(warehouse_id=warehouse_id, quantity__gt=0)
         .select_related(
             "variant__product__brand",
@@ -611,6 +609,7 @@ def list_in_stock_products(*, warehouse_id, season_id, limit: int = 36):
         .order_by("-quantity")[: limit * 4]
     )
     by_product: dict = {}
+    branch_id = _branch_id_from_warehouse(warehouse_id)
     for bal in balances:
         variant = bal.variant
         product = variant.product
@@ -618,18 +617,28 @@ def list_in_stock_products(*, warehouse_id, season_id, limit: int = 36):
             continue
         pid = str(product.id)
         if pid not in by_product:
+            offer_p = get_effective_offer_price(product=product, branch_id=branch_id)
             by_product[pid] = {
                 "id": pid,
                 "code": product.code,
                 "name_ar": product.name_ar,
                 "barcode": product.barcode,
                 "sale_price": str(product.sale_price),
+                "offer_price": str(offer_p) if offer_p is not None else None,
                 "season": str(product.season_id),
                 "season_name": product.season.name_ar,
                 "is_current_season": str(product.season_id) == str(season_id),
                 "variants": [],
             }
         total_available = bal.quantity + _other_warehouse_qty(warehouse_id, variant.id)
+        sale_price, offer_price, offer_discount = _variant_sale_and_offer(
+            product=product, variant=variant, branch_id=branch_id
+        )
+        discount_pct = Decimal("0")
+        if offer_discount > 0 and sale_price > 0:
+            discount_pct = (offer_discount / sale_price * Decimal("100")).quantize(
+                Decimal("0.01")
+            )
         by_product[pid]["variants"].append(
             {
                 "variant_id": str(variant.id),
@@ -638,16 +647,11 @@ def list_in_stock_products(*, warehouse_id, season_id, limit: int = 36):
                 "barcode": variant.barcode or product.barcode,
                 "quantity_available": str(total_available),
                 "branch_quantity_available": str(bal.quantity),
-                "unit_price": str(
-                    variant.sale_price
-                    if variant.sale_price is not None and variant.sale_price > 0
-                    else product.sale_price
-                ),
-                "sale_price": str(
-                    variant.sale_price
-                    if variant.sale_price is not None and variant.sale_price > 0
-                    else product.sale_price
-                ),
+                "unit_price": str(sale_price),
+                "sale_price": str(sale_price),
+                "offer_price": str(offer_price) if offer_price is not None else None,
+                "offer_discount_per_unit": str(offer_discount),
+                "discount_percent": str(discount_pct),
             }
         )
         if len(by_product) >= limit:
@@ -660,11 +664,11 @@ def _resolve_sale_season(lines_data: list[dict]):
     season_ids = set()
     for row in lines_data:
         if row.get("variant"):
-            variant = ProductVariant.objects.using("tenant").select_related("product").get(pk=row["variant"])
+            variant = ProductVariant.objects.using(erp_alias()).select_related("product").get(pk=row["variant"])
             season_ids.add(variant.product.season_id)
         elif row.get("composite"):
             composite = (
-                CompositeProduct.objects.using("tenant")
+                CompositeProduct.objects.using(erp_alias())
                 .prefetch_related("lines__variant__product")
                 .get(pk=row["composite"], is_active=True)
             )
@@ -673,7 +677,7 @@ def _resolve_sale_season(lines_data: list[dict]):
     if len(season_ids) == 1:
         from erp.models import Season
 
-        return Season.objects.using("tenant").get(pk=next(iter(season_ids)))
+        return Season.objects.using(erp_alias()).get(pk=next(iter(season_ids)))
     return season
 
 
@@ -699,7 +703,7 @@ def _deduct_component_stock(*, branch, warehouse, season, composite, sets_qty: D
         _adjust_balance(warehouse.id, variant.id, -needed)
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_sale(*, branch: Branch, user, data: dict) -> Sale:
     from erp.accounting_models import ShiftMovement
     from erp.services.accounting_vouchers import (
@@ -715,11 +719,17 @@ def create_sale(*, branch: Branch, user, data: dict) -> Sale:
     if not lines_data:
         raise ValidationError("أضف صنفًا واحدًا على الأقل للبيع.")
 
-    settings = InventorySettings.objects.using("tenant").get_or_create(pk=1)[0]
+    settings = InventorySettings.objects.using(erp_alias()).get_or_create(pk=1)[0]
     if settings.pos_require_seller_on_scan:
+        # Default missing line seller to the cashier (current user) so API/canvas
+        # sales still post when multi-seller picker is not used.
+        default_seller = str(getattr(user, "pk", "") or "")
         for idx, row in enumerate(lines_data, start=1):
             if not row.get("seller"):
-                raise ValidationError(f"رقم البائع مطلوب للصنف رقم {idx}.")
+                if default_seller:
+                    row["seller"] = default_seller
+                else:
+                    raise ValidationError(f"رقم البائع مطلوب للصنف رقم {idx}.")
 
     warehouse = get_branch_sale_warehouse(branch)
     season = _resolve_sale_season(lines_data)
@@ -777,7 +787,7 @@ def create_sale(*, branch: Branch, user, data: dict) -> Sale:
         composite_id = row.get("composite")
         if composite_id:
             composite = (
-                CompositeProduct.objects.using("tenant")
+                CompositeProduct.objects.using(erp_alias())
                 .prefetch_related("lines__variant__product")
                 .get(pk=composite_id, is_active=True)
             )
@@ -818,7 +828,7 @@ def create_sale(*, branch: Branch, user, data: dict) -> Sale:
             continue
 
         variant = (
-            ProductVariant.objects.using("tenant")
+            ProductVariant.objects.using(erp_alias())
             .select_related("product")
             .get(pk=row["variant"], is_active=True)
         )
@@ -839,7 +849,7 @@ def create_sale(*, branch: Branch, user, data: dict) -> Sale:
         )
         if qty > available:
             elsewhere = (
-                StockBalance.objects.using("tenant")
+                StockBalance.objects.using(erp_alias())
                 .filter(variant_id=variant.id, quantity__gt=0)
                 .exclude(warehouse_id=warehouse.id)
             )
@@ -898,7 +908,7 @@ def create_sale(*, branch: Branch, user, data: dict) -> Sale:
         from erp.receivable_models import InstallmentPlanTemplate
         from erp.services.receivables import _installment_calculation
 
-        plan = InstallmentPlanTemplate.objects.using("tenant").get(
+        plan = InstallmentPlanTemplate.objects.using(erp_alias()).get(
             pk=installment_plan_id, is_active=True
         )
         calc_data: dict = {}
@@ -933,6 +943,7 @@ def create_sale(*, branch: Branch, user, data: dict) -> Sale:
     _store_sale_payments(sale=sale, payments=payments, payment_amounts=payment_amounts)
     post_sale_supplier_entries(sale)
     from erp.services import banking_channels as channels_service
+    from erp.services import financial_posting as fin_post
 
     _post_cash_receipt(
         sale=sale,
@@ -958,6 +969,14 @@ def create_sale(*, branch: Branch, user, data: dict) -> Sale:
         user=user,
         data={**data, "wallet_amount": str(payment_amounts.get(Sale.PaymentMethod.WALLET, Decimal("0")))},
     )
+    # Credit sales increase customer AR balance
+    credit_amt = payment_amounts.get(Sale.PaymentMethod.CREDIT, Decimal("0"))
+    if sale.payment_method == Sale.PaymentMethod.CREDIT and sale.customer_id:
+        credit_amt = sale.total
+    if credit_amt > 0 and sale.customer_id:
+        fin_post.bump_customer_balance(customer_id=sale.customer_id, delta=credit_amt)
+    # Revenue GL journal (idempotent via source_type=pos_sale)
+    fin_post.post_pos_sale_journal(sale=sale, payment_amounts=payment_amounts, user=user)
     installment_receipt = None
     if is_installment:
         from erp.services.receivables import create_pos_installment_from_sale
@@ -981,16 +1000,16 @@ def _credit_installment_exchange_difference(*, customer_id, amount: Decimal, use
 
     if amount <= 0:
         return
-    customer = Customer.objects.using("tenant").get(pk=customer_id)
+    customer = Customer.objects.using(erp_alias()).get(pk=customer_id)
     customer.balance_due = max((customer.balance_due or Decimal("0")) - amount, Decimal("0"))
-    customer.save(using="tenant", update_fields=["balance_due"])
+    customer.save(using=erp_alias(), update_fields=["balance_due"])
     remaining = amount
     lines = (
-        InstallmentLine.objects.using("tenant")
+        InstallmentLine.objects.using(erp_alias())
         .select_related("contract")
         .filter(contract__customer_id=customer_id)
         .exclude(status__in=[InstallmentLine.Status.PAID, InstallmentLine.Status.CANCELLED])
-        .order_by("-due_date", "-sequence")
+        .order_by("due_date", "sequence")
     )
     for ln in lines:
         if remaining <= 0:
@@ -1001,16 +1020,16 @@ def _credit_installment_exchange_difference(*, customer_id, amount: Decimal, use
         ln.amount_due = (ln.amount_due - reducible).quantize(Decimal("0.01"))
         if ln.amount_due <= ln.amount_paid:
             ln.status = InstallmentLine.Status.PAID
-        ln.save(using="tenant", update_fields=["amount_due", "status"])
+        ln.save(using=erp_alias(), update_fields=["amount_due", "status"])
         remaining -= reducible
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_pos_exchange(*, branch: Branch, user, data: dict) -> dict:
     """تبديل بضاعة — مرتجع من فاتورة/فواتير + بيع جديد + تسوية الفرق."""
     from erp.services import sales as sales_service
 
-    settings = InventorySettings.objects.using("tenant").get_or_create(pk=1)[0]
+    settings = InventorySettings.objects.using(erp_alias()).get_or_create(pk=1)[0]
     return_lines = data.get("return_lines") or []
     new_lines = data.get("new_lines") or []
 
@@ -1030,7 +1049,7 @@ def create_pos_exchange(*, branch: Branch, user, data: dict) -> dict:
     return_codes: list[str] = []
 
     for sale_id, rows in by_sale.items():
-        sale_obj = Sale.objects.using("tenant").select_related("customer").get(pk=sale_id)
+        sale_obj = Sale.objects.using(erp_alias()).select_related("customer").get(pk=sale_id)
         if not customer_id and sale_obj.customer_id:
             customer_id = str(sale_obj.customer_id)
         original_payment = sale_obj.payment_method
@@ -1125,7 +1144,7 @@ def list_delivery_orders(
     limit: int = 200,
 ) -> dict:
     qs = (
-        Sale.objects.using("tenant")
+        Sale.objects.using(erp_alias())
         .filter(branch=branch, status=Sale.Status.COMPLETED)
         .filter(
             Q(is_delivery=True)
@@ -1170,10 +1189,10 @@ def list_delivery_orders(
     }
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def update_delivery_order(*, sale_id, user, data: dict) -> Sale:
     sale = (
-        Sale.objects.using("tenant")
+        Sale.objects.using(erp_alias())
         .select_related("branch", "customer", "delivery_agent", "created_by")
         .prefetch_related(
             "lines__variant__product",
@@ -1204,5 +1223,5 @@ def update_delivery_order(*, sale_id, user, data: dict) -> Sale:
         sale.delivery_fee = fee
         update_fields.append("delivery_fee")
     if update_fields:
-        sale.save(using="tenant", update_fields=update_fields)
+        sale.save(using=erp_alias(), update_fields=update_fields)
     return sale

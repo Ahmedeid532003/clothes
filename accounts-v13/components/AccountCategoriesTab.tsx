@@ -1,4 +1,22 @@
-import React, { useState } from 'react';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import React, { useCallback, useEffect, useState } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
+import {
+  banksApi,
+  bankAccountsApi,
+  cardAccountsApi,
+  cardNetworksApi,
+  eWalletsApi,
+  walletProvidersApi,
+} from '@/lib/api/banking';
+import {
+  expenseTypesApi,
+  currenciesApi,
+  establishmentOwnersApi,
+} from '@/lib/api/accounting';
+import { fetchBranches } from '@/lib/api/branches';
+import { fetchEmployees } from '@/lib/api/employees';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 import {
   Plus,
   Edit2,
@@ -27,154 +45,58 @@ import { cn } from '../lib/utils';
 type BoxKey = 'bank' | 'bankAccount' | 'expense' | 'visa' | 'wallet' | 'currency' | 'owner';
 type Status = 'active' | 'inactive';
 
-const BRANCHES = [
-  'الفرع الرئيسي',
-  'فرع سعد زغلول',
-  'فرع الممر',
-  'فرع المسرح',
-  'فرع القاهرة',
-  'فرع الإسكندرية',
-  'فرع الجيزة',
-];
+const INITIAL_EXPENSES = [];
 
-const EMPLOYEES = [
-  'أحمد محمود (كاشير رئيسي)',
-  'محمود حسن (مسؤول الحسابات)',
-  'سارة علي (مشرف المبيعات)',
-  'هاني عادل (مدير فرع)',
-  'ياسين أحمد (أمين مخزن)',
-];
+function toStatus(isActive?: boolean): Status {
+  return isActive === false ? 'inactive' : 'active';
+}
 
-const INITIAL_EXPENSES = [
-  { id: 'EXP1', nameAr: 'مصاريف شحن بضائع', nameEn: 'Goods Shipping Expenses', status: 'active' as Status },
-  { id: 'EXP2', nameAr: 'فاتوره نت', nameEn: 'Internet Bill', status: 'active' as Status },
-  { id: 'EXP3', nameAr: 'فاتوره هاتف', nameEn: 'Phone Bill', status: 'active' as Status },
-  { id: 'EXP4', nameAr: 'فاتوره الكهرباء', nameEn: 'Electricity Bill', status: 'active' as Status },
-  { id: 'EXP5', nameAr: 'ايجار المحل', nameEn: 'Shop Rent', status: 'active' as Status },
-  { id: 'EXP6', nameAr: 'ادوات مكتبيه', nameEn: 'Office Stationery', status: 'active' as Status },
-  { id: 'EXP7', nameAr: 'مصاريف عامه', nameEn: 'General Expenses', status: 'inactive' as Status },
-];
+function toActive(status: Status): boolean {
+  return status === 'active';
+}
 
-const INITIAL_BANKS = [
-  {
-    id: 'BNK1',
-    nameAr: 'البنك الأهلي المصري',
-    nameEn: 'National Bank of Egypt',
-    address: 'القاهرة - وسط البلد - الفرع الرئيسي',
-    notes: 'الحساب الأساسي لعمليات الشركة',
-    status: 'active' as Status,
-  },
-  {
-    id: 'BNK2',
-    nameAr: 'بنك مصر',
-    nameEn: 'Banque Misr',
-    address: 'الجيزة - الدقي - شارع التحرير',
-    notes: 'حساب سداد مستحقات الموردين',
-    status: 'active' as Status,
-  },
-  {
-    id: 'BNK3',
-    nameAr: 'بنك QNB الأهلي',
-    nameEn: 'QNB Alahli',
-    address: 'القاهرة الجديدة - التجمع الخامس',
-    notes: 'حساب التحويلات والدفع الإلكتروني',
-    status: 'active' as Status,
-  },
-  {
-    id: 'BNK4',
-    nameAr: 'بنك CIB التجاري الدولي',
-    nameEn: 'CIB Egypt',
-    address: 'الأسكندرية - فرع سموحة',
-    notes: 'حساب المعاملات التصديرية والخارجية',
-    status: 'inactive' as Status,
-  },
-];
+function readNoteTag(notes: string, key: string): string {
+  if (!notes) return '';
+  for (const line of notes.split('\n')) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith(`${key}:`)) {
+      return trimmed.slice(key.length + 1).trim();
+    }
+  }
+  return '';
+}
 
-const INITIAL_BANK_ACCOUNTS = [
-  { id: 'ACC1', accountNumber: '1029384756101', bankName: 'البنك الأهلي المصري', creationDate: '2024-01-15', status: 'active' as Status },
-  { id: 'ACC2', accountNumber: '5678123499002', bankName: 'بنك مصر', creationDate: '2024-03-20', status: 'active' as Status },
-  { id: 'ACC3', accountNumber: '9988776633003', bankName: 'بنك QNB الأهلي', creationDate: '2024-05-10', status: 'active' as Status },
-  { id: 'ACC4', accountNumber: '4433221100004', bankName: 'بنك CIB التجاري الدولي', creationDate: '2023-11-01', status: 'inactive' as Status },
-];
+function mergeNoteTags(notes: string, tags: Record<string, string | undefined>): string {
+  const stripKeys = new Set(Object.keys(tags));
+  const rest = (notes || '')
+    .split('\n')
+    .filter((line) => {
+      const tag = line.trim().split(':')[0];
+      return !stripKeys.has(tag);
+    })
+    .join('\n')
+    .trim();
+  const tagLines = Object.entries(tags)
+    .filter(([, value]) => value && value.trim())
+    .map(([key, value]) => `${key}:${value!.trim()}`);
+  return [...tagLines, rest].filter(Boolean).join('\n');
+}
 
-const INITIAL_VISA = [
-  {
-    id: 'POS1',
-    nameAr: 'ماكينة البنك الأهلي - كاشير 1',
-    nameEn: 'NBE Machine - Cashier 1',
-    bankAccount: 'البنك الأهلي المصري - 1029384756101',
-    branch: 'الفرع الرئيسي',
-    status: 'active' as Status,
-  },
-  {
-    id: 'POS2',
-    nameAr: 'ماكينة بنك مصر - الإدارة',
-    nameEn: 'Banque Misr Machine - Admin',
-    bankAccount: 'بنك مصر - 5678123499002',
-    branch: 'فرع سعد زغلول',
-    status: 'active' as Status,
-  },
-  {
-    id: 'POS3',
-    nameAr: 'ماكينة QNB - الفرع الرئيسي',
-    nameEn: 'QNB Machine - Main Branch',
-    bankAccount: 'بنك QNB الأهلي - 9988776633003',
-    branch: 'فرع الممر',
-    status: 'active' as Status,
-  },
-];
+function bankAccountLabel(bankName: string, accountNumber: string): string {
+  return `${bankName} - ${accountNumber}`;
+}
 
-const INITIAL_WALLETS = [
-  {
-    id: 'WAL1',
-    nameAr: 'فودافون كاش',
-    nameEn: 'Vodafone Cash',
-    phoneNumber: '01001234567',
-    responsibleEmployee: 'أحمد محمود (كاشير رئيسي)',
-    status: 'active' as Status,
-  },
-  {
-    id: 'WAL2',
-    nameAr: 'انستا باي InstaPay',
-    nameEn: 'InstaPay',
-    phoneNumber: '01123456789',
-    responsibleEmployee: 'محمود حسن (مسؤول الحسابات)',
-    isLinkedToBank: true,
-    linkedBankAccount: 'البنك الأهلي المصري - 1029384756101',
-    status: 'active' as Status,
-  },
-  {
-    id: 'WAL3',
-    nameAr: 'اورنج كاش',
-    nameEn: 'Orange Cash',
-    phoneNumber: '01234567890',
-    responsibleEmployee: 'سارة علي (مشرف المبيعات)',
-    status: 'active' as Status,
-  },
-  {
-    id: 'WAL4',
-    nameAr: 'اتصالات كاش',
-    nameEn: 'Etisalat Cash',
-    phoneNumber: '01112223334',
-    responsibleEmployee: 'أحمد محمود (كاشير رئيسي)',
-    status: 'inactive' as Status,
-  },
-];
+const INITIAL_BANKS = [];
 
-const INITIAL_CURRENCIES = [
-  { id: 'CUR1', nameAr: 'جنيه مصري', nameEn: 'Egyptian Pound', symbol: 'LE / EGP', exchangeRate: 1, isBaseCurrency: true, status: 'active' as Status },
-  { id: 'CUR2', nameAr: 'دولار أمريكي', nameEn: 'US Dollar', symbol: '$ / USD', exchangeRate: 48.65, isBaseCurrency: false, status: 'active' as Status },
-  { id: 'CUR3', nameAr: 'يورو', nameEn: 'Euro', symbol: '€ / EUR', exchangeRate: 52.8, isBaseCurrency: false, status: 'active' as Status },
-  { id: 'CUR4', nameAr: 'ريال سعودي', nameEn: 'Saudi Riyal', symbol: 'SAR', exchangeRate: 12.95, isBaseCurrency: false, status: 'active' as Status },
-  { id: 'CUR5', nameAr: 'درهم إماراتي', nameEn: 'UAE Dirham', symbol: 'AED', exchangeRate: 13.25, isBaseCurrency: false, status: 'active' as Status },
-  { id: 'CUR6', nameAr: 'دينار كويتي', nameEn: 'Kuwaiti Dinar', symbol: 'KWD', exchangeRate: 158.5, isBaseCurrency: false, status: 'active' as Status },
-];
+const INITIAL_BANK_ACCOUNTS = [];
 
-const INITIAL_OWNERS = [
-  { id: 'OWN1', nameAr: 'أ. عبد الرحمن مؤسس المنشأة', nameEn: 'Mr. Abdulrahman - Founder', phone: '', notes: '', status: 'active' as Status },
-  { id: 'OWN2', nameAr: 'شركة جروب مالك فرعي', nameEn: 'Group Co. - Sub Owner', phone: '', notes: '', status: 'active' as Status },
-  { id: 'OWN3', nameAr: 'أ. محمود مالك فرعي', nameEn: 'Mr. Mahmoud - Sub Owner', phone: '', notes: '', status: 'active' as Status },
-];
+const INITIAL_VISA = [];
+
+const INITIAL_WALLETS = [];
+
+const INITIAL_CURRENCIES = [];
+
+const INITIAL_OWNERS = [];
 
 function StatusBadge({ status, isAr }: { status: Status; isAr: boolean }) {
   return (
@@ -236,6 +158,9 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
   const isAr = lang === 'ar';
   const [toast, setToast] = useState<string | null>(null);
   const [maximized, setMaximized] = useState<BoxKey | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [branchOptions, setBranchOptions] = useState<string[]>([]);
+  const [employeeOptions, setEmployeeOptions] = useState<string[]>([]);
 
   const [expenses, setExpenses] = useState(INITIAL_EXPENSES);
   const [banks, setBanks] = useState(INITIAL_BANKS);
@@ -257,6 +182,7 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [nameAr, setNameAr] = useState('');
   const [nameEn, setNameEn] = useState('');
+  const [itemCode, setItemCode] = useState('');
   const [status, setStatus] = useState<Status>('active');
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
@@ -265,9 +191,9 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
   const [creationDate, setCreationDate] = useState('');
   const [accountStatus, setAccountStatus] = useState<Status>('active');
   const [visaBankAccount, setVisaBankAccount] = useState('');
-  const [branch, setBranch] = useState(BRANCHES[0]);
+  const [branch, setBranch] = useState('');
   const [phone, setPhone] = useState('');
-  const [employee, setEmployee] = useState(EMPLOYEES[0]);
+  const [employee, setEmployee] = useState('');
   const [linkedToBank, setLinkedToBank] = useState(false);
   const [linkedBankAccount, setLinkedBankAccount] = useState('');
   const [symbol, setSymbol] = useState('');
@@ -277,6 +203,196 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
   const triggerToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
+  };
+
+  const reloadAll = useCallback(async () => {
+    const [
+      expenseRows,
+      bankRows,
+      bankAccRows,
+      visaRows,
+      walletRows,
+      currencyRows,
+      ownerRows,
+      branchList,
+      employeeList,
+    ] = await Promise.all([
+      expenseTypesApi.list().catch(() => []),
+      banksApi.list().catch(() => []),
+      bankAccountsApi.list().catch(() => []),
+      cardAccountsApi.list().catch(() => []),
+      eWalletsApi.list().catch(() => []),
+      currenciesApi.list().catch(() => []),
+      establishmentOwnersApi.list().catch(() => []),
+      fetchBranches().catch(() => []),
+      fetchEmployees({ compact: true }).catch(() => []),
+    ]);
+
+    const accounts = (Array.isArray(bankAccRows) ? bankAccRows : []).map((a) => ({
+      id: a.id,
+      bankId: a.bank,
+      bankName: a.bank_name,
+      accountNumber: a.account_number,
+      creationDate: (a.created_at || '').slice(0, 10) || new Date().toISOString().slice(0, 10),
+      status: toStatus(a.is_active),
+    }));
+
+    const bankById = new Map(accounts.map((a) => [a.id, a]));
+
+    setBranchOptions(
+      (Array.isArray(branchList) ? branchList : [])
+        .filter((b) => b.is_active !== false)
+        .map((b) => b.name_ar),
+    );
+    setEmployeeOptions(
+      Array.from(
+        new Set(
+          (Array.isArray(employeeList) ? employeeList : [])
+            .filter((e) => e.is_active !== false)
+            .map((e) => String(e.full_name || e.username || e.employee_code || '').trim())
+            .filter(Boolean),
+        ),
+      ),
+    );
+    setExpenses(
+      (Array.isArray(expenseRows) ? expenseRows : []).map((r) => ({
+        id: r.id,
+        code: r.code || r.id,
+        nameAr: r.name_ar,
+        nameEn: r.name_en || r.name_ar,
+        status: toStatus(r.is_active),
+      })),
+    );
+    setBanks(
+      (Array.isArray(bankRows) ? bankRows : []).map((r) => ({
+        id: r.id,
+        nameAr: r.name_ar,
+        nameEn: r.name_en || r.name_ar,
+        address: r.address || '',
+        notes: r.notes || '',
+        status: toStatus(r.is_active),
+      })),
+    );
+    setBankAccounts(accounts);
+    setVisas(
+      (Array.isArray(visaRows) ? visaRows : [])
+        .filter((r) => r?.is_active !== false)
+        .map((r) => {
+        const linked = bankById.get(r.bank_account);
+        const bankAccountDisplay =
+          r.bank_account_label ||
+          (linked
+            ? bankAccountLabel(linked.bankName, linked.accountNumber)
+            : `${r.bank_name || ''} - ${r.bank_account_number || r.bank_account_name || ''}`.trim());
+        return {
+          id: r.id,
+          nameAr: r.name_ar,
+          nameEn: r.name_en || r.name_ar,
+          bankAccount: bankAccountDisplay,
+          bankAccountId: r.bank_account,
+          branch: r.branch_name || readNoteTag(r.notes, 'branch'),
+          responsibleEmployee: r.employee_name || readNoteTag(r.notes, 'employee'),
+          status: toStatus(r.is_active),
+        };
+      }),
+    );
+    setWallets(
+      (Array.isArray(walletRows) ? walletRows : [])
+        .filter((r) => r?.is_active !== false)
+        .map((r) => {
+        const linked = r.bank_account ? bankById.get(r.bank_account) : undefined;
+        return {
+          id: r.id,
+          providerId: r.provider,
+          nameAr: r.name_ar,
+          nameEn: r.name_en || r.name_ar,
+          phoneNumber: r.wallet_number,
+          responsibleEmployee: r.responsible_name || readNoteTag(r.notes, 'employee'),
+          isLinkedToBank: !!r.bank_account,
+          linkedBankAccount: linked
+            ? bankAccountLabel(linked.bankName, linked.accountNumber)
+            : r.bank_account_name || '',
+          linkedBankAccountId: r.bank_account || undefined,
+          status: toStatus(r.is_active),
+        };
+      }),
+    );
+    setCurrencies(
+      (Array.isArray(currencyRows) ? currencyRows : []).map((r) => ({
+        id: r.id,
+        code: r.code,
+        nameAr: r.name_ar,
+        nameEn: r.name_en || r.name_ar,
+        symbol: r.symbol,
+        exchangeRate: parseFloat(r.rate_to_base) || 1,
+        isBaseCurrency: r.is_base,
+        status: toStatus(r.is_active),
+      })),
+    );
+    setOwners(
+      (Array.isArray(ownerRows) ? ownerRows : []).map((r) => ({
+        id: r.id,
+        nameAr: r.name_ar,
+        nameEn: r.name_en || r.name_ar,
+        phone: r.phone || '',
+        notes: r.notes || '',
+        status: toStatus(r.is_active),
+      })),
+    );
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        await reloadAll();
+      } catch (err) {
+        if (!cancelled) console.error(err);
+      }
+    };
+    const stop = whenCanvasAuthReady('mahaly-accounts-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [reloadAll]);
+
+  const resolveBankAccountId = (label: string): string | undefined => {
+    const hit = bankAccounts.find(
+      (a) => bankAccountLabel(a.bankName, a.accountNumber) === label,
+    );
+    return hit?.id;
+  };
+
+  const resolveBankIdByName = (bankNameAr: string): string | undefined => {
+    return banks.find((b) => b.nameAr === bankNameAr)?.id;
+  };
+
+  const ensureCardNetworkId = async (): Promise<string> => {
+    const nets = await cardNetworksApi.list().catch(() => []);
+    if (Array.isArray(nets) && nets[0]?.id) return nets[0].id;
+    const created = await cardNetworksApi.create({
+      name_ar: isAr ? 'شبكة بطاقات' : 'Card network',
+      name_en: 'Card network',
+      is_active: true,
+    });
+    return created.id;
+  };
+
+  const ensureWalletProviderId = async (providerName: string): Promise<string> => {
+    const providers = await walletProvidersApi.list().catch(() => []);
+    const list = Array.isArray(providers) ? providers : [];
+    const exact = list.find((p) => p.name_ar === providerName);
+    if (exact?.id) return exact.id;
+    if (list[0]?.id) return list[0].id;
+    const created = await walletProvidersApi.create({
+      name_ar: providerName || (isAr ? 'محفظة' : 'Wallet'),
+      name_en: providerName || 'Wallet',
+      is_active: true,
+    });
+    return created.id;
   };
 
   const filteredExpenses = expenses.filter((ce) => {
@@ -347,6 +463,7 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
     setEditingId(null);
     setNameAr('');
     setNameEn('');
+    setItemCode('');
     setStatus('active');
     setAddress('');
     setNotes('');
@@ -354,14 +471,20 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
     setSymbol('');
     setExchangeRate(1);
     setIsBaseCurrency(false);
+    if (box === 'expense') {
+      void expenseTypesApi
+        .nextCode({})
+        .then((r) => setItemCode(r?.code || ''))
+        .catch(() => setItemCode(''));
+    }
     if (box === 'visa') {
       setVisaBankAccount(
         bankAccounts.length > 0 ? `${bankAccounts[0].bankName} - ${bankAccounts[0].accountNumber}` : '',
       );
-      setBranch(BRANCHES[0]);
+      setBranch(branchOptions[0] || '');
     } else if (box === 'wallet') {
       setPhone('');
-      setEmployee(EMPLOYEES[0]);
+      setEmployee(employeeOptions[0] || '');
       setLinkedToBank(false);
       setLinkedBankAccount(
         bankAccounts.length > 0 ? `${bankAccounts[0].bankName} - ${bankAccounts[0].accountNumber}` : '',
@@ -382,6 +505,9 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
       setNameEn(item.nameEn || item.nameAr || '');
       setStatus(item.status || 'active');
     }
+    if (box === 'expense') {
+      setItemCode(item.code || '');
+    }
     if (box === 'bank') {
       setAddress(item.address || '');
       setNotes(item.notes || '');
@@ -394,11 +520,11 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
     }
     if (box === 'visa') {
       setVisaBankAccount(item.bankAccount || '');
-      setBranch(item.branch || BRANCHES[0]);
+      setBranch(item.branch || branchOptions[0] || '');
     }
     if (box === 'wallet') {
       setPhone(item.phoneNumber || '');
-      setEmployee(item.responsibleEmployee || EMPLOYEES[0]);
+      setEmployee(item.responsibleEmployee || employeeOptions[0] || '');
       setLinkedToBank(!!item.isLinkedToBank);
       setLinkedBankAccount(
         item.linkedBankAccount ||
@@ -416,7 +542,7 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
     }
   };
 
-  const handleDelete = (box: BoxKey, id: string) => {
+  const handleDelete = async (box: BoxKey, id: string) => {
     if (box === 'currency') {
       const cur = currencies.find((c) => c.id === id);
       if (cur?.isBaseCurrency) {
@@ -424,158 +550,208 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
         return;
       }
     }
-    if (!confirm(isAr ? 'هل أنت متأكد من الحذف؟' : 'Are you sure you want to delete?')) return;
-    if (box === 'expense') setExpenses((p) => p.filter((x) => x.id !== id));
-    if (box === 'visa') setVisas((p) => p.filter((x) => x.id !== id));
-    if (box === 'wallet') setWallets((p) => p.filter((x) => x.id !== id));
-    if (box === 'bank') setBanks((p) => p.filter((x) => x.id !== id));
-    if (box === 'bankAccount') setBankAccounts((p) => p.filter((x) => x.id !== id));
-    if (box === 'currency') setCurrencies((p) => p.filter((x) => x.id !== id));
-    if (box === 'owner') setOwners((p) => p.filter((x) => x.id !== id));
-    triggerToast(isAr ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    if (!(await confirmDelete(isAr ? 'هل أنت متأكد من الحذف؟' : 'Are you sure you want to delete?'))) return;
+    setSaving(true);
+    try {
+      if (box === 'expense') await expenseTypesApi.remove(id);
+      else if (box === 'visa') await cardAccountsApi.remove(id);
+      else if (box === 'wallet') await eWalletsApi.remove(id);
+      else if (box === 'bank') await banksApi.remove(id);
+      else if (box === 'bankAccount') await bankAccountsApi.remove(id);
+      else if (box === 'currency') await currenciesApi.update(id, { is_active: false });
+      else if (box === 'owner') await establishmentOwnersApi.remove(id);
+      await reloadAll();
+      triggerToast(isAr ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      alert(message || (isAr ? 'فشل الحذف' : 'Delete failed'));
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (modal === 'expense') {
-      if (!nameAr.trim()) return;
-      if (editingId) {
-        setExpenses((p) => p.map((x) => (x.id === editingId ? { ...x, nameAr, nameEn: nameEn || nameAr, status } : x)));
-        triggerToast(isAr ? 'تم تعديل نوع المصروف بنجاح' : 'Expense type updated');
-      } else {
-        setExpenses((p) => [...p, { id: `EXP${p.length + 1}`, nameAr, nameEn: nameEn || nameAr, status }]);
-        triggerToast(isAr ? 'تم إضافة نوع المصروف بنجاح' : 'Expense type added');
-      }
-    } else if (modal === 'visa') {
-      if (!nameAr.trim()) return;
-      if (editingId) {
-        setVisas((p) =>
-          p.map((x) =>
-            x.id === editingId
-              ? { ...x, nameAr, nameEn: nameEn || nameAr, bankAccount: visaBankAccount, branch, status }
-              : x,
-          ),
-        );
-        triggerToast(isAr ? 'تم تعديل ماكينة الفيزا بنجاح' : 'Visa machine updated');
-      } else {
-        setVisas((p) => [
-          ...p,
-          {
-            id: `POS${p.length + 1}`,
-            nameAr,
-            nameEn: nameEn || nameAr,
-            bankAccount: visaBankAccount,
-            branch,
-            status,
-          },
-        ]);
-        triggerToast(isAr ? 'تم إضافة ماكينة الفيزا بنجاح' : 'Visa machine added');
-      }
-    } else if (modal === 'wallet') {
-      if (!nameAr.trim()) return;
-      const payload = {
-        nameAr,
-        nameEn: nameEn || nameAr,
-        phoneNumber: phone,
-        responsibleEmployee: employee,
-        isLinkedToBank: linkedToBank,
-        linkedBankAccount: linkedToBank ? linkedBankAccount : undefined,
-        status,
-      };
-      if (editingId) {
-        setWallets((p) => p.map((x) => (x.id === editingId ? { ...x, ...payload } : x)));
-        triggerToast(isAr ? 'تم تعديل المحفظة بنجاح' : 'E-Wallet updated');
-      } else {
-        setWallets((p) => [...p, { id: `WAL${p.length + 1}`, ...payload }]);
-        triggerToast(isAr ? 'تم إضافة المحفظة بنجاح' : 'E-Wallet added');
-      }
-    } else if (modal === 'bank') {
-      if (!nameAr.trim()) return;
-      if (editingId) {
-        setBanks((p) =>
-          p.map((x) => (x.id === editingId ? { ...x, nameAr, nameEn: nameEn || nameAr, address, notes, status } : x)),
-        );
-        triggerToast(isAr ? 'تم تعديل البنك بنجاح' : 'Bank updated');
-      } else {
-        setBanks((p) => [
-          ...p,
-          { id: `BNK${p.length + 1}`, nameAr, nameEn: nameEn || nameAr, address, notes, status },
-        ]);
-        triggerToast(isAr ? 'تم إضافة البنك بنجاح' : 'Bank added');
-      }
-    } else if (modal === 'bankAccount') {
-      if (!accountNumber.trim()) return;
-      if (editingId) {
-        setBankAccounts((p) =>
-          p.map((x) =>
-            x.id === editingId
-              ? { ...x, accountNumber, bankName, creationDate, status: accountStatus }
-              : x,
-          ),
-        );
-        triggerToast(isAr ? 'تم تعديل الحساب البنكي بنجاح' : 'Bank account updated');
-      } else {
-        setBankAccounts((p) => [
-          ...p,
-          { id: `ACC${p.length + 1}`, accountNumber, bankName, creationDate, status: accountStatus },
-        ]);
-        triggerToast(isAr ? 'تم إضافة الحساب البنكي بنجاح' : 'Bank account added');
-      }
-    } else if (modal === 'currency') {
-      if (!nameAr.trim()) return;
-      const rate = parseFloat(String(exchangeRate)) || 1;
-      if (editingId) {
-        setCurrencies((p) =>
-          p.map((x) =>
-            x.id === editingId
-              ? {
-                  ...x,
-                  nameAr,
-                  nameEn: nameEn || nameAr,
-                  symbol: symbol || 'EGP',
-                  exchangeRate: rate,
-                  isBaseCurrency,
-                  status,
-                }
-              : isBaseCurrency
-                ? { ...x, isBaseCurrency: false }
-                : x,
-          ),
-        );
-        triggerToast(isAr ? 'تم تعديل بيانات العملة بنجاح' : 'Currency updated');
-      } else {
-        const row = {
-          id: `CUR${currencies.length + 1}`,
-          nameAr,
-          nameEn: nameEn || nameAr,
-          symbol: symbol || 'EGP',
-          exchangeRate: rate,
-          isBaseCurrency,
-          status,
-        };
-        setCurrencies((p) =>
-          isBaseCurrency ? p.map((x) => ({ ...x, isBaseCurrency: false })).concat([row]) : [...p, row],
-        );
-        triggerToast(isAr ? 'تم إضافة العملة بنجاح' : 'Currency added');
-      }
-    } else if (modal === 'owner') {
-      if (!nameAr.trim()) return;
-      if (editingId) {
-        setOwners((p) =>
-          p.map((x) =>
-            x.id === editingId ? { ...x, nameAr, nameEn: nameEn || nameAr, phone, notes, status } : x,
-          ),
-        );
-        triggerToast(isAr ? 'تم تعديل بيانات المالك بنجاح' : 'Owner updated');
-      } else {
-        setOwners((p) => [
-          ...p,
-          { id: `OWN${p.length + 1}`, nameAr, nameEn: nameEn || nameAr, phone, notes, status },
-        ]);
-        triggerToast(isAr ? 'تم إضافة المالك بنجاح' : 'Owner added');
-      }
+  const ensureCanvasAuth = async (): Promise<boolean> => {
+    try {
+      if (localStorage.getItem('access_token')) return true;
+    } catch {
+      /* ignore */
     }
-    setModal(null);
+    // اطلب من الصفحة الأم إعادة إرسال التوكن للـ iframe
+    try {
+      window.parent?.postMessage({ type: 'accounts-v13-ready' }, window.location.origin);
+    } catch {
+      /* ignore */
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    try {
+      return Boolean(localStorage.getItem('access_token'));
+    } catch {
+      return false;
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving || !modal) return;
+    setSaving(true);
+    try {
+      if (!(await ensureCanvasAuth())) {
+        throw new Error(
+          isAr
+            ? 'انتهت الجلسة أو لم يُحفظ توكن الدخول داخل الشاشة. أعد تسجيل الدخول ثم حاول الحفظ مرة أخرى.'
+            : 'Session expired or auth token missing in canvas. Please sign in again and retry.',
+        );
+      }
+      if (modal === 'expense') {
+        if (!nameAr.trim()) return;
+        const body = {
+          name_ar: nameAr.trim(),
+          name_en: (nameEn || nameAr).trim(),
+          code: itemCode.trim() || undefined,
+          is_active: toActive(status),
+        };
+        if (editingId) {
+          await expenseTypesApi.update(editingId, body);
+          triggerToast(isAr ? 'تم تعديل نوع المصروف بنجاح' : 'Expense type updated');
+        } else {
+          await expenseTypesApi.create(body);
+          triggerToast(isAr ? 'تم إضافة نوع المصروف بنجاح' : 'Expense type added');
+        }
+      } else if (modal === 'visa') {
+        if (!nameAr.trim()) return;
+        const bankAccountId = resolveBankAccountId(visaBankAccount);
+        if (!bankAccountId) {
+          throw new Error(isAr ? 'اختر حساباً بنكياً صالحاً' : 'Select a valid bank account');
+        }
+        const networkId = await ensureCardNetworkId();
+        const body = {
+          name_ar: nameAr.trim(),
+          name_en: (nameEn || nameAr).trim(),
+          card_network: networkId,
+          bank_account: bankAccountId,
+          branch_name: branch,
+          employee_name: employee,
+          notes: mergeNoteTags('', { branch, employee }),
+          is_active: toActive(status),
+        };
+        if (editingId) {
+          await cardAccountsApi.update(editingId, body);
+          triggerToast(isAr ? 'تم تعديل ماكينة الفيزا بنجاح' : 'Visa machine updated');
+        } else {
+          await cardAccountsApi.create({
+            ...body,
+            opening_balance: '0',
+          });
+          triggerToast(isAr ? 'تم إضافة ماكينة الفيزا بنجاح' : 'Visa machine added');
+        }
+      } else if (modal === 'wallet') {
+        if (!nameAr.trim()) return;
+        const providerId = await ensureWalletProviderId(nameAr.trim());
+        const linkedId = linkedToBank ? resolveBankAccountId(linkedBankAccount) : undefined;
+        const body: Record<string, unknown> = {
+          name_ar: nameAr.trim(),
+          name_en: (nameEn || nameAr).trim(),
+          provider: providerId,
+          wallet_number: phone.trim(),
+          responsible_name: linkedToBank ? '' : employee,
+          notes: linkedToBank ? '' : mergeNoteTags('', { employee }),
+          bank_account: linkedToBank ? linkedId || null : null,
+          is_active: toActive(status),
+        };
+        if (editingId) {
+          await eWalletsApi.update(editingId, body);
+          triggerToast(isAr ? 'تم تعديل المحفظة بنجاح' : 'E-Wallet updated');
+        } else {
+          await eWalletsApi.create({
+            ...body,
+            opening_balance: '0',
+          });
+          triggerToast(isAr ? 'تم إضافة المحفظة بنجاح' : 'E-Wallet added');
+        }
+      } else if (modal === 'bank') {
+        if (!nameAr.trim()) return;
+        const body = {
+          name_ar: nameAr.trim(),
+          name_en: (nameEn || nameAr).trim(),
+          address: address.trim(),
+          notes: notes.trim(),
+          is_active: toActive(status),
+        };
+        if (editingId) {
+          await banksApi.update(editingId, body);
+          triggerToast(isAr ? 'تم تعديل البنك بنجاح' : 'Bank updated');
+        } else {
+          await banksApi.create(body);
+          triggerToast(isAr ? 'تم إضافة البنك بنجاح' : 'Bank added');
+        }
+      } else if (modal === 'bankAccount') {
+        if (!accountNumber.trim()) return;
+        const bankId = resolveBankIdByName(bankName);
+        if (!bankId) {
+          throw new Error(isAr ? 'اختر بنكاً صالحاً' : 'Select a valid bank');
+        }
+        const body = {
+          name_ar: accountNumber.trim(),
+          name_en: accountNumber.trim(),
+          bank: bankId,
+          account_number: accountNumber.trim(),
+          is_active: toActive(accountStatus),
+        };
+        if (editingId) {
+          await bankAccountsApi.update(editingId, body);
+          triggerToast(isAr ? 'تم تعديل الحساب البنكي بنجاح' : 'Bank account updated');
+        } else {
+          await bankAccountsApi.create({
+            ...body,
+            opening_balance: '0',
+          });
+          triggerToast(isAr ? 'تم إضافة الحساب البنكي بنجاح' : 'Bank account added');
+        }
+      } else if (modal === 'currency') {
+        if (!nameAr.trim()) return;
+        const rate = parseFloat(String(exchangeRate)) || 1;
+        const code = (symbol || nameAr).trim().slice(0, 3).toUpperCase() || 'CUR';
+        const body = {
+          code,
+          name_ar: nameAr.trim(),
+          name_en: (nameEn || nameAr).trim(),
+          symbol: symbol || code,
+          rate_to_base: String(isBaseCurrency ? 1 : rate),
+          is_base: isBaseCurrency,
+          is_active: toActive(status),
+        };
+        if (editingId) {
+          await currenciesApi.update(editingId, body);
+          triggerToast(isAr ? 'تم تعديل بيانات العملة بنجاح' : 'Currency updated');
+        } else {
+          await currenciesApi.create(body);
+          triggerToast(isAr ? 'تم إضافة العملة بنجاح' : 'Currency added');
+        }
+      } else if (modal === 'owner') {
+        if (!nameAr.trim()) return;
+        const body = {
+          name_ar: nameAr.trim(),
+          name_en: (nameEn || nameAr).trim(),
+          phone: phone.trim(),
+          notes: notes.trim(),
+          is_active: toActive(status),
+        };
+        if (editingId) {
+          await establishmentOwnersApi.update(editingId, body);
+          triggerToast(isAr ? 'تم تعديل بيانات المالك بنجاح' : 'Owner updated');
+        } else {
+          await establishmentOwnersApi.create(body);
+          triggerToast(isAr ? 'تم إضافة المالك بنجاح' : 'Owner added');
+        }
+      }
+      await reloadAll();
+      setModal(null);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      alert(message || (isAr ? 'فشل الحفظ' : 'Save failed'));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const maxBtn = (key: BoxKey) => (
@@ -899,7 +1075,7 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
                           </div>
                           <p className="text-[10px] text-slate-400 font-mono">
                             {isAr ? 'كود: ' : 'Code: '}
-                            {ce.id}
+                            {ce.code || ce.id}
                           </p>
                         </div>
                         <div className="flex items-center gap-1 bg-white border border-gray-300 rounded-[8px] p-0.5">
@@ -1275,6 +1451,23 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
                   <>
                     <div className="space-y-1.5">
                       <label className="text-xs font-bold text-slate-700 block">
+                        {isAr ? 'كود المصروف' : 'Expense Code'}
+                      </label>
+                      <input
+                        type="text"
+                        value={itemCode}
+                        onChange={(e) => setItemCode(e.target.value.toUpperCase())}
+                        placeholder={isAr ? 'يتولد تلقائياً ويمكن تعديله' : 'Auto-generated, editable'}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-gray-300 rounded-[8px] text-xs font-bold font-mono outline-none focus:bg-white focus:border-[#FF6900] focus:ring-2 focus:ring-orange-500/20 transition-all"
+                      />
+                      <p className="text-[10px] text-slate-500 font-bold">
+                        {isAr
+                          ? 'يُقترح تلقائياً عند الإضافة — يمكنك تعديله قبل الحفظ.'
+                          : 'Suggested automatically on add — you can edit before saving.'}
+                      </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-700 block">
                         {isAr ? 'اسم نوع المصروف *' : 'Expense Type Name *'}
                       </label>
                       <input
@@ -1443,11 +1636,15 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
                         onChange={(e) => setBranch(e.target.value)}
                         className="w-full px-3.5 py-2.5 bg-slate-50 border border-gray-300 rounded-[8px] text-xs font-bold outline-none focus:bg-white focus:border-[#FF6900] transition-all cursor-pointer"
                       >
-                        {BRANCHES.map((b) => (
-                          <option key={b} value={b}>
-                            {b}
-                          </option>
-                        ))}
+                        {branchOptions.length === 0 ? (
+                          <option value="">{isAr ? 'لا توجد فروع' : 'No branches'}</option>
+                        ) : (
+                          branchOptions.map((b) => (
+                            <option key={b} value={b}>
+                              {b}
+                            </option>
+                          ))
+                        )}
                       </select>
                     </div>
                     <div className="space-y-1.5">
@@ -1540,11 +1737,15 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
                             : 'bg-slate-50 border-gray-300 focus:bg-white focus:border-[#FF6900] cursor-pointer',
                         )}
                       >
-                        {EMPLOYEES.map((emp) => (
-                          <option key={emp} value={emp}>
-                            {emp}
-                          </option>
-                        ))}
+                        {employeeOptions.length === 0 ? (
+                          <option value="">{isAr ? 'لا يوجد موظفون' : 'No employees'}</option>
+                        ) : (
+                          employeeOptions.map((emp) => (
+                            <option key={emp} value={emp}>
+                              {emp}
+                            </option>
+                          ))
+                        )}
                       </select>
                     </div>
                     <div className="space-y-1">
@@ -1699,9 +1900,10 @@ export function AccountCategoriesTab({ lang }: { lang: 'ar' | 'en' }) {
                 </button>
                 <button
                   type="submit"
-                  className="px-6 h-[32px] bg-[#FF6900] hover:bg-[#e65c00] text-white font-bold rounded-[8px] text-xs shadow-xs transition cursor-pointer flex items-center justify-center active:scale-95"
+                  disabled={saving}
+                  className="px-6 h-[32px] bg-[#FF6900] hover:bg-[#e65c00] text-white font-bold rounded-[8px] text-xs shadow-xs transition cursor-pointer flex items-center justify-center active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  {isAr ? 'حفظ' : 'Save'}
+                  {saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ' : 'Save'}
                 </button>
               </div>
             </form>

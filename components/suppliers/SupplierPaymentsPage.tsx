@@ -13,7 +13,7 @@ import {
   Landmark,
   Plus,
   Printer,
-  SlidersHorizontal,
+  Settings,
   Smartphone,
   Sparkles,
   User,
@@ -259,7 +259,7 @@ export function SupplierPaymentsPage() {
   const [methodFilter, setMethodFilter] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('');
   const [seasonFilter, setSeasonFilter] = useState('');
-  const [sortKey, setSortKey] = useState<SortKey>('date_desc');
+  const [sortKey, setSortKey] = useState<SortKey>('date_asc');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [bankAccounts, setBankAccounts] = useState<BankAccountDto[]>([]);
   const paperSectionRef = useRef<HTMLDivElement>(null);
@@ -380,8 +380,8 @@ export function SupplierPaymentsPage() {
       }
       if (sortKey === 'amount_desc') return Number(b.amount) - Number(a.amount);
       if (sortKey === 'amount_asc') return Number(a.amount) - Number(b.amount);
-      if (sortKey === 'date_asc') return a.payment_date.localeCompare(b.payment_date);
-      return b.payment_date.localeCompare(a.payment_date);
+      if (sortKey === 'date_desc') return b.payment_date.localeCompare(a.payment_date);
+      return a.payment_date.localeCompare(b.payment_date);
     });
 
     return list;
@@ -518,7 +518,7 @@ export function SupplierPaymentsPage() {
 
   const advancedFilterCount = [methodFilter, supplierFilter, seasonFilter].filter(Boolean).length;
   const hasActiveFilters =
-    Boolean(search.trim()) || Boolean(statusFilter) || advancedFilterCount > 0 || sortKey !== 'date_desc';
+    Boolean(search.trim()) || Boolean(statusFilter) || advancedFilterCount > 0 || sortKey !== 'date_asc';
 
   const clearAllFilters = () => {
     setSearch('');
@@ -526,7 +526,7 @@ export function SupplierPaymentsPage() {
     setMethodFilter('');
     setSupplierFilter('');
     setSeasonFilter('');
-    setSortKey('date_desc');
+    setSortKey('date_asc');
   };
 
   const filterSelectClass =
@@ -555,7 +555,7 @@ export function SupplierPaymentsPage() {
         onClear: () => setSeasonFilter(''),
       });
     }
-    if (sortKey !== 'date_desc') {
+    if (sortKey !== 'date_asc') {
       const sortLabels: Record<SortKey, string> = {
         date_desc: t('suppliers.sortDateDesc'),
         date_asc: t('suppliers.sortDateAsc'),
@@ -566,7 +566,7 @@ export function SupplierPaymentsPage() {
       chips.push({
         key: 'sort',
         label: `${t('suppliers.sortBy')}: ${sortLabels[sortKey]}`,
-        onClear: () => setSortKey('date_desc'),
+        onClear: () => setSortKey('date_asc'),
       });
     }
     return chips;
@@ -653,7 +653,7 @@ export function SupplierPaymentsPage() {
             className="h-10 rounded-xl gap-1.5"
             onClick={() => setFiltersOpen((v) => !v)}
           >
-            <SlidersHorizontal className="h-4 w-4" />
+            <Settings className="h-4 w-4" />
             <span className="hidden sm:inline">{t('suppliers.smartFilters')}</span>
             {advancedFilterCount > 0 ? (
               <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-bold">

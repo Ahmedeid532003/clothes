@@ -1,4 +1,4 @@
-/** ERP sales tabs ↔ sales-v13 sub-tabs (AI Studio sales module). */
+/** ERP sales tabs ↔ sales-v13 sub-tabs (Kipu sales module). */
 
 export const SALES_CANVAS_TABS = [
   'sales-orders',

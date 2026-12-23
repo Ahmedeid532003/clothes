@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -19,7 +21,7 @@ from erp.services import catalog as catalog_service
 from erp.services import receivables as receivable_service
 from erp.services.customers import log_customer_activity
 
-_USING = "tenant"
+_USING = erp_alias()
 _Q = Decimal("0.01")
 _ESTABLISHMENT_SLUGS = ("establishment", "shop")
 _METHOD_MAP = {
@@ -51,7 +53,7 @@ def _last_payment_amount(customer_id) -> Decimal:
     row = (
         ReceivablePayment.objects.using(_USING)
         .filter(customer_id=customer_id)
-        .order_by("-payment_date", "-created_at")
+        .order_by("payment_date", "created_at")
         .first()
     )
     return row.amount if row else Decimal("0")
@@ -124,7 +126,7 @@ def _post_cash_receipt(*, amount: Decimal, user, customer_name: str) -> None:
         .first()
     )
     if not treasury:
-        return
+        raise ValidationError("لا توجد خزينة نقدية نشطة — تعذر ترحيل تحصيل العميل.")
     movement = treasury_service.create_treasury_movement(
         data={
             "movement_date": timezone.localdate(),

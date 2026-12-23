@@ -10,7 +10,7 @@ type Props = {
   onNavigate: (tab: string) => void;
 };
 
-const CUSTOMERS_CANVAS_CACHE_BUST = 'customers-payments-reports-r5b-20261204a';
+const CUSTOMERS_CANVAS_CACHE_BUST = 'customers-view-20261223b';
 
 export function CustomersCanvasPage({ activeTab, onNavigate }: Props) {
   return (

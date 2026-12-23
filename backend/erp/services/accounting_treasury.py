@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 import hashlib
 import json
 from decimal import Decimal
@@ -19,7 +21,7 @@ from erp.accounting_models import (
 )
 from erp.services import catalog as catalog_service
 
-_USING = "tenant"
+_USING = erp_alias()
 _INFLOW = (
     TreasuryMovement.MovementType.RECEIPT,
     TreasuryMovement.MovementType.DEPOSIT,
@@ -65,9 +67,7 @@ def treasury_balance(treasury_id) -> Decimal:
 
 
 def list_treasury_balances() -> list[dict]:
-    from erp.services.accounting_vouchers import ensure_default_treasuries
-
-    ensure_default_treasuries()
+    # Do NOT auto-create treasuries/GL on dashboard read — leave empty after wipe.
     rows = []
     for t in Treasury.objects.using(_USING).filter(is_active=True).order_by("code"):
         bal = treasury_balance(t.pk)

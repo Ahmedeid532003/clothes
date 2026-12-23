@@ -1,5 +1,7 @@
 import {
   brandsApi,
+  catalogItemsApi,
+  catalogUnitsApi,
   classificationsApi,
   colorsApi,
   fetchCompositeProducts,
@@ -23,6 +25,8 @@ export function warmInventoryCache() {
     brandsApi.list(),
     classificationsApi.list(),
     sizesApi.list(),
+    catalogItemsApi.list(),
+    catalogUnitsApi.list(),
     colorsApi.list() as Promise<ColorCatalogItem[]>,
   ]);
 

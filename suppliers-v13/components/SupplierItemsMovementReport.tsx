@@ -4,18 +4,21 @@
  * Ported from AI Studio suppliers — pj items movement report (exact parity).
  */
 import React from 'react';
-import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
+import {
+  jsx,
+  jsxs,
+  Fragment } from 'react/jsx-runtime';
 import {
   FileText,
   Plus,
-  Columns3,
+  Settings,
   Download,
   Printer,
   ChevronRight,
   ChevronLeft,
   Save,
   MapPin,
-  MoreHorizontal,
+  MoreVertical,
   Eye,
   Trash2,
   ClipboardList,
@@ -47,7 +50,6 @@ import {
   FileSpreadsheet,
   Copy,
   Package,
-  SlidersHorizontal,
   Minimize2,
   Maximize2,
   Banknote,
@@ -56,7 +58,6 @@ import {
   Building2,
   Users,
   Layers,
-  Settings,
   FileDown,
   Wallet,
   Percent,

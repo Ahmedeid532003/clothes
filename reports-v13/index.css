@@ -35,8 +35,22 @@
     font-family: 'Cairo', sans-serif !important;
     font-size: 11px !important;
     font-weight: 700 !important;
-    color: #0b0b0b !important;
     line-height: 16.5px !important;
+  }
+}
+
+@layer base {
+  table thead,
+  table thead tr {
+    height: auto !important;
+    min-height: 34px !important;
+  }
+  table th {
+    padding-top: 8px !important;
+    padding-bottom: 8px !important;
+    height: auto !important;
+    white-space: nowrap !important;
+    word-break: normal !important;
   }
 }
 

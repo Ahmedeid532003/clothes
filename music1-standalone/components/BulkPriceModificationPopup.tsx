@@ -4,7 +4,10 @@
  * Ported from AI Studio product management — exact parity.
  */
 import React from 'react';
-import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
+import {
+  jsx,
+  jsxs,
+  Fragment } from 'react/jsx-runtime';
 import {
   Plus,
   Search,
@@ -38,7 +41,6 @@ import {
   ArrowLeft,
   ArrowRight,
   EllipsisVertical,
-  SlidersHorizontal,
   GripVertical,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';

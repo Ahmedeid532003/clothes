@@ -98,7 +98,7 @@ export type CustomerDto = {
   email: string;
   address: string;
   workflow_status: string;
-  profile_data: Record<string, string | number | boolean>;
+  profile_data: Record<string, unknown>;
   national_id?: string;
   governorate?: string;
   city?: string;
@@ -125,6 +125,9 @@ export type CustomerDto = {
   assigned_salesperson_name: string | null;
   notes: string;
   is_active: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+  created_by_name?: string | null;
   spouse_name?: string;
   guarantor_summary?: string;
   phone_verified?: boolean;
@@ -192,6 +195,36 @@ export const customerGroupsApi = {
     }),
   remove: (id: string) =>
     apiFetch<void>(`/inventory/customer-groups/${id}/`, { method: 'DELETE' }),
+};
+
+export type CustomerLookupKind = 'city' | 'region' | 'lawyer';
+
+export type CustomerLookupDto = {
+  id: string;
+  kind: CustomerLookupKind | string;
+  code: string;
+  name_ar: string;
+  name_en: string;
+  is_active: boolean;
+};
+
+export const customerLookupsApi = {
+  list: (kind?: CustomerLookupKind) => {
+    const q = kind ? `?kind=${encodeURIComponent(kind)}` : '';
+    return apiFetch<CustomerLookupDto[]>(`/inventory/customer-lookups/${q}`);
+  },
+  create: (payload: Record<string, unknown>) =>
+    apiFetch<CustomerLookupDto>('/inventory/customer-lookups/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  update: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<CustomerLookupDto>(`/inventory/customer-lookups/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  remove: (id: string) =>
+    apiFetch<void>(`/inventory/customer-lookups/${id}/`, { method: 'DELETE' }),
 };
 
 export const customersApi = {

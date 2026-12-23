@@ -1,6 +1,12 @@
+import json
+import logging
+
 from django.db import transaction
 from django.utils import timezone
 from django.utils.text import slugify
+from erp.db import erp_alias
+
+logger = logging.getLogger(__name__)
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -10,8 +16,10 @@ from erp.catalog_models import (
     Brand,
     ProductClassification,
     ProductColor,
+    ProductItem,
     ProductSection,
     ProductSize,
+    ProductUnit,
 )
 from erp.models import Branch, InventorySettings, Season, User, Warehouse
 from erp.permissions import HasPageAction, HasPagePermission, SupplierMasterDataRead
@@ -30,9 +38,11 @@ from erp.serializers_inventory import (
     InventorySettingsSerializer,
     ProductClassificationSerializer,
     ProductColorSerializer,
+    ProductItemSerializer,
     ProductSerializer,
     ProductSectionSerializer,
     ProductSizeSerializer,
+    ProductUnitSerializer,
     ProductVariantWriteSerializer,
     ProductWriteSerializer,
     SeasonSerializer,
@@ -63,13 +73,13 @@ def _catalog_list_create(model, serializer_class, page_key):
         required_action = "view"
 
         def get(self, request):
-            qs = model.objects.using("tenant").filter(is_active=True)
+            qs = model.objects.using(erp_alias()).filter(is_active=True)
             return Response(serializer_class(qs, many=True).data)
 
         def post(self, request):
             self.required_action = "update"
             extra = {}
-            if model is ProductClassification and request.data.get("section"):
+            if model in (ProductClassification, ProductItem) and request.data.get("section"):
                 extra["section_id"] = request.data["section"]
             if model is ProductColor and "hex_code" in request.data:
                 extra["hex_code"] = request.data.get("hex_code", "")
@@ -93,11 +103,11 @@ def _catalog_detail(model, serializer_class, page_key):
 
         def patch(self, request, pk):
             try:
-                item = model.objects.using("tenant").get(pk=pk, is_active=True)
+                item = model.objects.using(erp_alias()).get(pk=pk, is_active=True)
             except model.DoesNotExist:
                 return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
             extra = {}
-            if model is ProductClassification and "section" in request.data:
+            if model in (ProductClassification, ProductItem) and "section" in request.data:
                 extra["section_id"] = request.data["section"]
             if model is ProductColor and "hex_code" in request.data:
                 extra["hex_code"] = request.data.get("hex_code", "")
@@ -111,7 +121,7 @@ def _catalog_detail(model, serializer_class, page_key):
 
         def delete(self, request, pk):
             try:
-                item = model.objects.using("tenant").get(pk=pk, is_active=True)
+                item = model.objects.using(erp_alias()).get(pk=pk, is_active=True)
             except model.DoesNotExist:
                 return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
             catalog_service.soft_delete(item)
@@ -128,8 +138,25 @@ ClassificationListCreateView = _catalog_list_create(ProductClassification, Produ
 ClassificationDetailView = _catalog_detail(ProductClassification, ProductClassificationSerializer, "classifications")
 SizeListCreateView = _catalog_list_create(ProductSize, ProductSizeSerializer, "sizes")
 SizeDetailView = _catalog_detail(ProductSize, ProductSizeSerializer, "sizes")
+ProductItemListCreateView = _catalog_list_create(ProductItem, ProductItemSerializer, "products")
+ProductItemDetailView = _catalog_detail(ProductItem, ProductItemSerializer, "products")
+ProductUnitListCreateView = _catalog_list_create(ProductUnit, ProductUnitSerializer, "products")
+ProductUnitDetailView = _catalog_detail(ProductUnit, ProductUnitSerializer, "products")
 ColorListCreateView = _catalog_list_create(ProductColor, ProductColorSerializer, "colors")
 ColorDetailView = _catalog_detail(ProductColor, ProductColorSerializer, "colors")
+def _supplier_profile_data(raw):
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            return {}
+        if isinstance(parsed, dict):
+            return parsed
+    return {}
+
+
 class SupplierListCreateView(APIView):
     permission_classes = [HasPageAction]
     required_page = "suppliers"
@@ -142,7 +169,7 @@ class SupplierListCreateView(APIView):
 
     @guard_supplier_db
     def get(self, request):
-        qs = Supplier.objects.using("tenant").filter(is_active=True).select_related(
+        qs = Supplier.objects.using(erp_alias()).filter(is_active=True).select_related(
             "supplier_type",
             "supplier_group",
             "supplier_category",
@@ -171,30 +198,44 @@ class SupplierListCreateView(APIView):
             supplier_type_id=request.data.get("supplier_type"),
             supplier_group_id=request.data.get("supplier_group"),
         )
-        item = catalog_service.create_catalog_item(
-            Supplier,
-            name_ar=request.data["name_ar"],
-            name_en=request.data.get("name_en", ""),
-            code=request.data.get("code"),
-            supplier_type_id=st.id,
-            supplier_group_id=sg.id,
-            phone=request.data.get("phone", ""),
-            whatsapp=request.data.get("whatsapp", ""),
-            notes=request.data.get("notes", ""),
-            contact_name=request.data.get("contact_name", ""),
-            contact_title=request.data.get("contact_title", ""),
-            supplier_category_id=request.data.get("supplier_category") or None,
-            supplier_department_id=request.data.get("supplier_department") or None,
-            weekly_inventory_day=request.data.get("weekly_inventory_day", ""),
-            is_also_customer=bool(request.data.get("is_also_customer")),
-        )
-        if request.data.get("is_also_customer"):
-            from erp.services.supplier_customer_link import sync_supplier_customer_role
+        name_ar = str(request.data.get("name_ar") or "").strip()
+        if not name_ar:
+            raise ValidationError("الاسم مطلوب.")
+        weekly_day = str(request.data.get("weekly_inventory_day") or "").strip()
+        if weekly_day and weekly_day not in Supplier.WeeklyInventoryDay.values:
+            weekly_day = ""
+        try:
+            with transaction.atomic(using=erp_alias()):
+                item = catalog_service.create_catalog_item(
+                    Supplier,
+                    name_ar=name_ar,
+                    name_en=request.data.get("name_en", ""),
+                    code=request.data.get("code"),
+                    supplier_type_id=st.id,
+                    supplier_group_id=sg.id,
+                    phone=request.data.get("phone", ""),
+                    whatsapp=request.data.get("whatsapp", ""),
+                    notes=request.data.get("notes", ""),
+                    contact_name=request.data.get("contact_name", ""),
+                    contact_title=request.data.get("contact_title", ""),
+                    supplier_category_id=request.data.get("supplier_category") or None,
+                    supplier_department_id=request.data.get("supplier_department") or None,
+                    weekly_inventory_day=weekly_day,
+                    is_also_customer=bool(request.data.get("is_also_customer")),
+                    profile_data=_supplier_profile_data(request.data.get("profile_data")),
+                )
+                if request.data.get("is_also_customer"):
+                    from erp.services.supplier_customer_link import sync_supplier_customer_role
 
-            sync_supplier_customer_role(
-                supplier=item, is_also_customer=True, user=request.user
-            )
-            item.refresh_from_db(using="tenant")
+                    sync_supplier_customer_role(
+                        supplier=item, is_also_customer=True, user=request.user
+                    )
+                    item.refresh_from_db(using=erp_alias())
+        except ValidationError:
+            raise
+        except Exception:
+            logger.exception("supplier create failed")
+            raise
         return Response(SupplierSerializer(item).data, status=status.HTTP_201_CREATED)
 
 
@@ -205,7 +246,7 @@ class SupplierDetailView(APIView):
 
     def patch(self, request, pk):
         try:
-            item = Supplier.objects.using("tenant").get(pk=pk, is_active=True)
+            item = Supplier.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except Supplier.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         for field in (
@@ -220,6 +261,7 @@ class SupplierDetailView(APIView):
             "supplier_department",
             "weekly_inventory_day",
             "is_also_customer",
+            "profile_data",
         ):
             if field in request.data:
                 value = request.data[field]
@@ -227,16 +269,9 @@ class SupplierDetailView(APIView):
                     value = None
                 if field == "is_also_customer":
                     value = bool(value)
+                if field == "profile_data":
+                    value = _supplier_profile_data(value)
                 setattr(item, field, value)
-        if "is_also_customer" in request.data:
-            from erp.services.supplier_customer_link import sync_supplier_customer_role
-
-            sync_supplier_customer_role(
-                supplier=item,
-                is_also_customer=bool(request.data.get("is_also_customer")),
-                user=request.user,
-            )
-            item.refresh_from_db(using="tenant")
         if any(
             k in request.data
             for k in ("supplier_type", "supplier_group", "entity_kind", "settlement_mode")
@@ -249,12 +284,29 @@ class SupplierDetailView(APIView):
             )
             item.supplier_type_id = st.id
             item.supplier_group_id = sg.id
-        item.save(using="tenant")
+        # Persist the edited fields before the customer-role sync. That sync
+        # refreshes the row from the database and would otherwise discard them.
+        item.save(using=erp_alias())
+        if "is_also_customer" in request.data:
+            from erp.services.supplier_customer_link import sync_supplier_customer_role
+
+            try:
+                sync_supplier_customer_role(
+                    supplier=item,
+                    is_also_customer=bool(request.data.get("is_also_customer")),
+                    user=request.user,
+                )
+            except ValidationError:
+                raise
+            except Exception:
+                logger.exception("supplier customer-role sync failed")
+                raise
+            item.refresh_from_db(using=erp_alias())
         return Response(SupplierSerializer(item).data)
 
     def delete(self, request, pk):
         try:
-            item = Supplier.objects.using("tenant").get(pk=pk, is_active=True)
+            item = Supplier.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except Supplier.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         catalog_service.soft_delete(item)
@@ -267,7 +319,7 @@ class WarehouseListCreateView(APIView):
     required_action = "view"
 
     def get(self, request):
-        qs = Warehouse.objects.using("tenant").filter(is_active=True).select_related("primary_branch")
+        qs = Warehouse.objects.using(erp_alias()).filter(is_active=True).select_related("primary_branch")
         return Response(WarehouseSerializer(qs, many=True).data)
 
     def post(self, request):
@@ -279,13 +331,13 @@ class WarehouseListCreateView(APIView):
         if not branch_id:
             raise ValidationError("الفرع مطلوب.")
         try:
-            branch = Branch.objects.using("tenant").get(pk=branch_id, is_active=True)
+            branch = Branch.objects.using(erp_alias()).get(pk=branch_id, is_active=True)
         except Branch.DoesNotExist:
             raise ValidationError("الفرع غير موجود.")
         code = (request.data.get("code") or slugify(name_ar) or "wh")[:50]
-        if Warehouse.objects.using("tenant").filter(code=code).exists():
+        if Warehouse.objects.using(erp_alias()).filter(code=code).exists():
             code = catalog_service._next_code("WH", Warehouse)
-        wh = Warehouse.objects.using("tenant").create(
+        wh = Warehouse.objects.using(erp_alias()).create(
             code=code,
             name_ar=name_ar,
             name_en=request.data.get("name_en", name_ar),
@@ -302,13 +354,13 @@ class WarehouseDetailView(APIView):
 
     def patch(self, request, pk):
         try:
-            wh = Warehouse.objects.using("tenant").get(pk=pk, is_active=True)
+            wh = Warehouse.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except Warehouse.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         if "code" in request.data:
             code = (request.data.get("code") or "").strip()
             if code and code != wh.code:
-                if Warehouse.objects.using("tenant").filter(code=code).exclude(pk=pk).exists():
+                if Warehouse.objects.using(erp_alias()).filter(code=code).exclude(pk=pk).exists():
                     return Response({"detail": "كود المخزن مستخدم."}, status=status.HTTP_400_BAD_REQUEST)
                 wh.code = code
         from erp.services import branches as branch_service
@@ -321,7 +373,7 @@ class WarehouseDetailView(APIView):
             branch_id = request.data.get("primary_branch_id") or request.data.get("primary_branch")
             if branch_id:
                 try:
-                    wh.primary_branch = Branch.objects.using("tenant").get(pk=branch_id, is_active=True)
+                    wh.primary_branch = Branch.objects.using(erp_alias()).get(pk=branch_id, is_active=True)
                 except Branch.DoesNotExist:
                     raise ValidationError("الفرع غير موجود.")
             else:
@@ -329,14 +381,14 @@ class WarehouseDetailView(APIView):
         for field in ("name_ar", "name_en", "manager_name"):
             if field in request.data:
                 setattr(wh, field, request.data[field])
-        wh.save(using="tenant")
+        wh.save(using=erp_alias())
         return Response(WarehouseSerializer(wh).data)
 
     def delete(self, request, pk):
         from erp.services import branches as branch_service
 
         try:
-            wh = Warehouse.objects.using("tenant").get(pk=pk, is_active=True)
+            wh = Warehouse.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except Warehouse.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         if branch_service.is_sale_outlet_warehouse(wh.id):
@@ -344,7 +396,7 @@ class WarehouseDetailView(APIView):
                 "لا يمكن حذف مخزن منفذ البيع — كل فرع له منفذ واحد يُدار من الفروع."
             )
         wh.is_active = False
-        wh.save(using="tenant", update_fields=["is_active", "updated_at"])
+        wh.save(using=erp_alias(), update_fields=["is_active", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -354,20 +406,20 @@ class SeasonListCreateView(APIView):
     required_action = "view"
 
     def get(self, request):
-        qs = Season.objects.using("tenant").all()
+        qs = Season.objects.using(erp_alias()).all()
         return Response(SeasonSerializer(qs, many=True).data)
 
     def post(self, request):
         self.required_action = "update"
         name_ar = request.data.get("name_ar", "").strip()
         code = (request.data.get("code") or slugify(name_ar) or "season")[:50]
-        if Season.objects.using("tenant").filter(code=code).exists():
+        if Season.objects.using(erp_alias()).filter(code=code).exists():
             code = catalog_service._next_code("SN", Season)
         is_current = bool(request.data.get("is_current"))
         if is_current:
-            Season.objects.using("tenant").filter(is_current=True).update(is_current=False)
+            Season.objects.using(erp_alias()).filter(is_current=True).update(is_current=False)
         barcode_next = int(request.data.get("barcode_next_number") or 100000)
-        season = Season.objects.using("tenant").create(
+        season = Season.objects.using(erp_alias()).create(
             code=code,
             name_ar=name_ar,
             name_en=request.data.get("name_en", name_ar),
@@ -388,11 +440,11 @@ class SeasonDetailView(APIView):
 
     def patch(self, request, pk):
         try:
-            season = Season.objects.using("tenant").get(pk=pk)
+            season = Season.objects.using(erp_alias()).get(pk=pk)
         except Season.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         if request.data.get("is_current"):
-            Season.objects.using("tenant").exclude(pk=pk).update(is_current=False)
+            Season.objects.using(erp_alias()).exclude(pk=pk).update(is_current=False)
             season.is_current = True
         for field in (
             "name_ar",
@@ -405,8 +457,19 @@ class SeasonDetailView(APIView):
         ):
             if field in request.data:
                 setattr(season, field, request.data[field])
-        season.save(using="tenant")
+        season.save(using=erp_alias())
         return Response(SeasonSerializer(season).data)
+
+    def delete(self, request, pk):
+        """Archive season (is_open=False, clear is_current). Keeps FK history intact."""
+        try:
+            season = Season.objects.using(erp_alias()).get(pk=pk)
+        except Season.DoesNotExist:
+            return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+        season.is_open = False
+        season.is_current = False
+        season.save(using=erp_alias(), update_fields=["is_open", "is_current"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class InventorySettingsView(APIView):
@@ -415,15 +478,15 @@ class InventorySettingsView(APIView):
     required_action = "view"
 
     def get(self, request):
-        settings, _ = InventorySettings.objects.using("tenant").get_or_create(pk=1)
+        settings, _ = InventorySettings.objects.using(erp_alias()).get_or_create(pk=1)
         return Response(InventorySettingsSerializer(settings).data)
 
     def patch(self, request):
         self.required_action = "update"
-        settings, _ = InventorySettings.objects.using("tenant").get_or_create(pk=1)
+        settings, _ = InventorySettings.objects.using(erp_alias()).get_or_create(pk=1)
         ser = InventorySettingsSerializer(settings, data=request.data, partial=True)
         ser.is_valid(raise_exception=True)
-        ser.save(using="tenant")
+        ser.save(using=erp_alias())
         return Response(ser.data)
 
 
@@ -438,7 +501,7 @@ class ProductNextBarcodeView(APIView):
         color_id = request.query_params.get("color")
         if season_id:
             try:
-                season = Season.objects.using("tenant").get(pk=season_id)
+                season = Season.objects.using(erp_alias()).get(pk=season_id)
             except Season.DoesNotExist:
                 return Response({"detail": "الموسم غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         else:
@@ -448,12 +511,12 @@ class ProductNextBarcodeView(APIView):
         color = None
         if size_id:
             try:
-                size = ProductSize.objects.using("tenant").get(pk=size_id, is_active=True)
+                size = ProductSize.objects.using(erp_alias()).get(pk=size_id, is_active=True)
             except ProductSize.DoesNotExist:
                 return Response({"detail": "المقاس غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         if color_id:
             try:
-                color = ProductColor.objects.using("tenant").get(pk=color_id, is_active=True)
+                color = ProductColor.objects.using(erp_alias()).get(pk=color_id, is_active=True)
             except ProductColor.DoesNotExist:
                 return Response({"detail": "اللون غير موجود."}, status=status.HTTP_404_NOT_FOUND)
 
@@ -497,20 +560,39 @@ class ProductListCreateView(APIView):
     required_action = "view"
 
     def get(self, request):
+        catalog_service.ensure_product_screenshot_columns()
         qs = (
-            Product.objects.using("tenant")
+            Product.objects.using(erp_alias())
             .filter(is_active=True)
-            .select_related("brand", "section", "classification", "supplier", "season")
-            .prefetch_related("variants__size", "variants__color")
+            .select_related(
+                "brand", "section", "classification", "item", "supplier", "season"
+            )
+            .prefetch_related("variants__size", "variants__color", "variants__balances")
         )
-        return Response(ProductSerializer(qs, many=True).data)
+        return Response(
+            ProductSerializer(qs, many=True, context={"request": request}).data
+        )
 
     def post(self, request):
         self.required_action = "update"
+        catalog_service.ensure_product_screenshot_columns()
         ser = ProductWriteSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         product = catalog_service.create_product(data=ser.validated_data)
-        return Response(ProductSerializer(product).data, status=status.HTTP_201_CREATED)
+        product = (
+            Product.objects.using(erp_alias())
+            .select_related(
+                "brand", "section", "classification", "item", "supplier", "season"
+            )
+            .prefetch_related(
+                "variants__size", "variants__color", "variants__balances"
+            )
+            .get(pk=product.pk)
+        )
+        return Response(
+            ProductSerializer(product, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class ProductDetailView(APIView):
@@ -519,22 +601,26 @@ class ProductDetailView(APIView):
     required_action = "view"
 
     def get(self, request, pk):
+        catalog_service.ensure_product_screenshot_columns()
         try:
             product = (
-                Product.objects.using("tenant")
+                Product.objects.using(erp_alias())
                 .filter(is_active=True)
-                .select_related("brand", "section", "classification", "supplier", "season")
+                .select_related(
+                    "brand", "section", "classification", "item", "supplier", "season"
+                )
                 .prefetch_related("variants__size", "variants__color")
                 .get(pk=pk)
             )
         except Product.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-        return Response(ProductSerializer(product).data)
+        return Response(ProductSerializer(product, context={"request": request}).data)
 
     def patch(self, request, pk):
         self.required_action = "update"
+        catalog_service.ensure_product_screenshot_columns()
         try:
-            product = Product.objects.using("tenant").get(pk=pk, is_active=True)
+            product = Product.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except Product.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         ser = ProductWriteSerializer(data=request.data, partial=True)
@@ -542,13 +628,26 @@ class ProductDetailView(APIView):
         data = ser.validated_data
         if "code" in data and data["code"]:
             code = data["code"].strip()
-            if Product.objects.using("tenant").filter(code=code).exclude(pk=pk).exists():
+            if Product.objects.using(erp_alias()).filter(code=code).exclude(pk=pk).exists():
                 return Response({"detail": "كود الصنف مستخدم."}, status=status.HTTP_400_BAD_REQUEST)
             product.code = code
-        for field in ("barcode", "name_ar", "name_en", "description", "offer_price", "reorder_percent"):
+        for field in (
+            "barcode",
+            "name_ar",
+            "name_en",
+            "description",
+            "offer_price",
+            "reorder_percent",
+            "reorder_qty",
+            "show_in_store",
+            "commission_type",
+            "commission_value",
+        ):
             if field in data:
                 setattr(product, field, data[field])
-        for fk in ("brand", "section", "classification", "supplier", "season"):
+        if "extra_units" in data:
+            product.extra_units = catalog_service.clean_extra_units(data.get("extra_units"))
+        for fk in ("brand", "section", "classification", "item", "supplier", "season"):
             if fk in data:
                 setattr(product, f"{fk}_id", data[fk])
         if "purchase_price" in data:
@@ -561,17 +660,116 @@ class ProductDetailView(APIView):
             product.sale_price = catalog_service.compute_sale_price(
                 product.purchase_price, product.markup_percent
             )
-        product.save(using="tenant")
-        return Response(ProductSerializer(product).data)
+        product.save(using=erp_alias())
+        size_ids = data.get("size_ids") or []
+        color_ids = data.get("color_ids") or []
+        if size_ids and color_ids:
+            catalog_service.sync_product_variants(
+                product, size_ids=size_ids, color_ids=color_ids
+            )
+        product = (
+            Product.objects.using(erp_alias())
+            .select_related(
+                "brand", "section", "classification", "item", "supplier", "season"
+            )
+            .prefetch_related("variants__size", "variants__color")
+            .get(pk=product.pk)
+        )
+        return Response(ProductSerializer(product, context={"request": request}).data)
 
     def delete(self, request, pk):
         try:
-            product = Product.objects.using("tenant").get(pk=pk, is_active=True)
+            product = Product.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except Product.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         product.is_active = False
-        product.save(using="tenant", update_fields=["is_active", "updated_at"])
+        product.save(using=erp_alias(), update_fields=["is_active", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ProductItemMovementView(APIView):
+    """حركة مستندات صنف واحد — وارد وصادر ورصيد."""
+
+    permission_classes = [HasPageAction]
+    required_page = "products"
+    required_action = "view"
+
+    def get(self, request, pk):
+        from erp.services.product_item_card import product_item_movement
+
+        show_all = str(request.query_params.get("all") or "").lower() in ("1", "true", "yes")
+        return Response(
+            product_item_movement(
+                product_id=str(pk),
+                branch_id=request.query_params.get("branch") or None,
+                date_from=request.query_params.get("date_from") or None,
+                date_to=request.query_params.get("date_to") or None,
+                show_all=show_all,
+            )
+        )
+
+
+class ProductItemPromotionsView(APIView):
+    """عروض وأوكازيون مسجّلة على الصنف."""
+
+    permission_classes = [HasPageAction]
+    required_page = "products"
+    required_action = "view"
+
+    def get(self, request, pk):
+        from erp.services.product_item_card import product_item_promotions
+
+        return Response(product_item_promotions(product_id=str(pk)))
+
+
+class ProductImagesUploadView(APIView):
+    """رفع الصورة الأساسية + حتى 3 صور فرعية للمنتج."""
+
+    permission_classes = [HasPageAction]
+    required_page = "products"
+    required_action = "update"
+
+    def post(self, request, pk):
+        try:
+            product = Product.objects.using(erp_alias()).get(pk=pk, is_active=True)
+        except Product.DoesNotExist:
+            return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+
+        main = request.FILES.get("main_image")
+        if main:
+            product.main_image = main
+
+        gallery_files = []
+        for key in ("gallery_0", "gallery_1", "gallery_2"):
+            upload = request.FILES.get(key)
+            if upload:
+                gallery_files.append(upload)
+
+        if gallery_files:
+            from django.core.files.storage import default_storage
+            from django.utils import timezone as dj_tz
+
+            stamp = dj_tz.now().strftime("%Y/%m")
+            paths = list(product.gallery or [])
+            for idx, upload in enumerate(gallery_files):
+                name = f"products/{stamp}/{product.pk}_g{idx}_{upload.name}"
+                saved = default_storage.save(name, upload)
+                if idx < len(paths):
+                    paths[idx] = saved
+                else:
+                    paths.append(saved)
+            product.gallery = paths[:3]
+
+        product.save(using=erp_alias())
+        product = (
+            Product.objects.using(erp_alias())
+            .select_related(
+                "brand", "section", "classification", "item", "supplier", "season"
+            )
+            .prefetch_related("variants__size", "variants__color")
+            .get(pk=product.pk)
+        )
+        return Response(ProductSerializer(product, context={"request": request}).data)
 
 
 class StockBalanceListView(APIView):
@@ -581,13 +779,15 @@ class StockBalanceListView(APIView):
 
     def get(self, request):
         qs = (
-            StockBalance.objects.using("tenant")
+            StockBalance.objects.using(erp_alias())
             .select_related(
                 "warehouse",
+                "warehouse__primary_branch",
                 "variant__product",
                 "variant__size",
                 "variant__color",
             )
+            .prefetch_related("warehouse__branch_links__branch")
             .order_by("warehouse__code", "variant__product__code")
         )
         warehouse_id = request.query_params.get("warehouse")
@@ -603,7 +803,7 @@ class ProductVariantSyncView(APIView):
 
     def post(self, request, pk):
         try:
-            product = Product.objects.using("tenant").get(pk=pk, is_active=True)
+            product = Product.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except Product.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         ser = ProductVariantWriteSerializer(data=request.data)
@@ -614,7 +814,7 @@ class ProductVariantSyncView(APIView):
             color_ids=ser.validated_data["color_ids"],
         )
         product = (
-            Product.objects.using("tenant")
+            Product.objects.using(erp_alias())
             .prefetch_related("variants__size", "variants__color")
             .get(pk=pk)
         )
@@ -628,12 +828,13 @@ class StockTransferListCreateView(APIView):
 
     def get(self, request):
         qs = (
-            StockTransfer.objects.using("tenant")
+            StockTransfer.objects.using(erp_alias())
             .select_related(
                 "from_warehouse",
                 "to_warehouse",
                 "from_branch",
                 "to_branch",
+                "created_by",
             )
             .prefetch_related("lines__variant__product", "lines__variant__size", "lines__variant__color")
             .order_by("-created_at")[:200]
@@ -649,17 +850,17 @@ class StockTransferListCreateView(APIView):
         )
         if request.data.get("approve"):
             stock_service.approve_transfer(transfer.id, request.user)
-            transfer.refresh_from_db(using="tenant")
+            transfer.refresh_from_db(using=erp_alias())
         elif request.data.get("submit"):
             stock_service.submit_transfer(transfer.id)
-            transfer.refresh_from_db(using="tenant")
+            transfer.refresh_from_db(using=erp_alias())
         elif not transfer.requires_approval:
             stock_service.approve_transfer(
                 transfer.id, request.user, skip_permission=True
             )
-            transfer.refresh_from_db(using="tenant")
+            transfer.refresh_from_db(using=erp_alias())
         transfer = (
-            StockTransfer.objects.using("tenant")
+            StockTransfer.objects.using(erp_alias())
             .prefetch_related("lines__variant__product", "lines__variant__size", "lines__variant__color")
             .get(pk=transfer.pk)
         )
@@ -707,7 +908,7 @@ class StockTransferActionView(APIView):
         except Exception as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         transfer = (
-            StockTransfer.objects.using("tenant")
+            StockTransfer.objects.using(erp_alias())
             .prefetch_related("lines__variant__product", "lines__variant__size", "lines__variant__color")
             .get(pk=transfer.pk)
         )
@@ -721,7 +922,7 @@ class StockScrapListCreateView(APIView):
 
     def get(self, request):
         qs = (
-            StockScrap.objects.using("tenant")
+            StockScrap.objects.using(erp_alias())
             .select_related("warehouse")
             .prefetch_related("lines__variant__product", "lines__variant__size", "lines__variant__color")
             .order_by("-created_at")[:200]
@@ -736,7 +937,7 @@ class StockScrapListCreateView(APIView):
         if request.data.get("approve"):
             scrap = stock_service.approve_scrap(scrap.id)
         scrap = (
-            StockScrap.objects.using("tenant")
+            StockScrap.objects.using(erp_alias())
             .prefetch_related("lines__variant__product", "lines__variant__size", "lines__variant__color")
             .get(pk=scrap.pk)
         )
@@ -759,7 +960,7 @@ class StockScrapActionView(APIView):
         except Exception as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         scrap = (
-            StockScrap.objects.using("tenant")
+            StockScrap.objects.using(erp_alias())
             .prefetch_related("lines__variant__product", "lines__variant__size", "lines__variant__color")
             .get(pk=scrap.pk)
         )
@@ -775,7 +976,7 @@ class StockDisbursementOptionsView(APIView):
         from erp.models import Warehouse
 
         warehouses = list(
-            Warehouse.objects.using("tenant")
+            Warehouse.objects.using(erp_alias())
             .filter(is_active=True)
             .order_by("code")
             .values("id", "code", "name_ar")
@@ -797,7 +998,7 @@ class StockDisbursementListCreateView(APIView):
 
     def get(self, request):
         qs = (
-            StockDisbursement.objects.using("tenant")
+            StockDisbursement.objects.using(erp_alias())
             .select_related("warehouse")
             .prefetch_related("lines__variant__product", "lines__variant__size", "lines__variant__color")
             .order_by("-created_at")[:200]
@@ -813,7 +1014,7 @@ class StockDisbursementListCreateView(APIView):
         if request.data.get("approve"):
             voucher = stock_service.approve_disbursement(voucher.id)
         voucher = (
-            StockDisbursement.objects.using("tenant")
+            StockDisbursement.objects.using(erp_alias())
             .prefetch_related("lines__variant__product", "lines__variant__size", "lines__variant__color")
             .select_related("warehouse")
             .get(pk=voucher.pk)
@@ -837,7 +1038,7 @@ class StockDisbursementActionView(APIView):
         except Exception as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         voucher = (
-            StockDisbursement.objects.using("tenant")
+            StockDisbursement.objects.using(erp_alias())
             .prefetch_related("lines__variant__product", "lines__variant__size", "lines__variant__color")
             .select_related("warehouse")
             .get(pk=voucher.pk)
@@ -854,7 +1055,7 @@ class StockAdditionOptionsView(APIView):
         from erp.models import Warehouse
 
         warehouses = list(
-            Warehouse.objects.using("tenant")
+            Warehouse.objects.using(erp_alias())
             .filter(is_active=True)
             .order_by("code")
             .values("id", "code", "name_ar")
@@ -876,7 +1077,7 @@ class StockAdditionListCreateView(APIView):
 
     def get(self, request):
         qs = (
-            StockAddition.objects.using("tenant")
+            StockAddition.objects.using(erp_alias())
             .select_related("warehouse")
             .prefetch_related("lines__variant__product", "lines__variant__size", "lines__variant__color")
             .order_by("-created_at")[:200]
@@ -890,7 +1091,7 @@ class StockAdditionListCreateView(APIView):
         if request.data.get("approve"):
             voucher = stock_service.approve_addition(voucher.id)
         voucher = (
-            StockAddition.objects.using("tenant")
+            StockAddition.objects.using(erp_alias())
             .prefetch_related("lines__variant__product", "lines__variant__size", "lines__variant__color")
             .select_related("warehouse")
             .get(pk=voucher.pk)
@@ -914,7 +1115,7 @@ class StockAdditionActionView(APIView):
         except Exception as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         voucher = (
-            StockAddition.objects.using("tenant")
+            StockAddition.objects.using(erp_alias())
             .prefetch_related("lines__variant__product", "lines__variant__size", "lines__variant__color")
             .select_related("warehouse")
             .get(pk=voucher.pk)

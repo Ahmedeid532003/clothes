@@ -5,8 +5,13 @@
  * Hub cards → params modal → report views (Studio chrome + columns).
  */
 import React from 'react';
-import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
-import { AnimatePresence, motion } from 'motion/react';
+import { ExportShareModal } from '@/lib/studioExportShare';
+import {
+  jsx,
+  jsxs,
+  Fragment } from 'react/jsx-runtime';
+import { AnimatePresence,
+  motion } from 'motion/react';
 import {
   FileBarChart2,
   TrendingUp,
@@ -27,7 +32,7 @@ import {
   LayoutList,
   Search,
   Filter,
-  Settings2,
+  Settings,
   Download,
   LayoutGrid,
   List,
@@ -37,31 +42,24 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 
-const DEFAULT_DEPTS = [
-  { id: 'D1', nameAr: 'الإدارة المالية والخزينة', nameEn: 'Finance & Treasury' },
-  { id: 'D2', nameAr: 'المبيعات والتشغيل', nameEn: 'Sales & Operations' },
-  { id: 'D3', nameAr: 'الموارد البشرية', nameEn: 'Human Resources' },
-];
-const DEFAULT_SECTIONS = [
-  { id: 'S1', deptId: 'D1', nameAr: 'الخزينة الرئيسية', nameEn: 'Main Treasury' },
-  { id: 'S2', deptId: 'D2', nameAr: 'فروع التجزئة والأكشاك', nameEn: 'Retail Branches' },
-  { id: 'S3', deptId: 'D2', nameAr: 'اللوجستيات والمخازن', nameEn: 'Logistics & Warehouses' },
-];
-const DEFAULT_STAFF = [
-  { id: 'EMP-001', name: 'Ahmed Manshawy', nameAr: 'أحمد عبد الرحمن المنشاوي', departmentId: 'D2', role: 'Branch Manager', roleAr: 'مدير فرع', baseSalary: 12000, hireDate: '2023-01-15', status: 'Active', branch: 'فرع الممر', commRate: 2.5 },
-  { id: 'EMP-002', name: 'Sara Nabil', nameAr: 'سارة نبيل', departmentId: 'D2', role: 'Sales Officer', roleAr: 'موظفة مبيعات', baseSalary: 6500, hireDate: '2024-03-01', status: 'Active', branch: 'فرع المسرح الروماني', commRate: 3 },
-  { id: 'EMP-003', name: 'Karim Hassan', nameAr: 'كريم حسن', departmentId: 'D1', role: 'Cashier', roleAr: 'أمين خزنة', baseSalary: 5500, hireDate: '2022-08-20', status: 'Active', branch: 'الفرع الرئيسي', commRate: 0 },
-  { id: 'EMP-004', name: 'Farida Kamel', nameAr: 'فريدة كامل', departmentId: 'D3', role: 'HR Specialist', roleAr: 'أخصائي موارد بشرية', baseSalary: 8000, hireDate: '2021-11-10', status: 'Active', branch: 'الفرع الرئيسي', commRate: 0 },
-  { id: 'EMP-005', name: 'Tarek Alaa', nameAr: 'طارق علاء', departmentId: 'D2', role: 'Sales Lead', roleAr: 'مشرف مبيعات', baseSalary: 9000, hireDate: '2023-06-05', status: 'Active', branch: 'فرع سعد زغلول', commRate: 2 },
-];
+const DEFAULT_DEPTS: Array<{ id: string; nameAr: string; nameEn: string }> = [];
+const DEFAULT_SECTIONS: Array<{ id: string; deptId: string; nameAr: string; nameEn: string }> = [];
+const DEFAULT_STAFF: any[] = [];
 
-const DETAILED_SALES_ROWS = [
-  { id: 'ds1', date: '2026-11-05', branch: 'فرع الممر', invoiceNo: '50012', seller: 'أحمد عبد الرحمن المنشاوي', barcode: '6223001001', modelName: 'Slim Fit Denim Jeans', qty: 2, sellPrice: 850, totalSell: 1700, isReturn: false },
-  { id: 'ds2', date: '2026-11-06', branch: 'فرع المسرح الروماني', invoiceNo: '50018', seller: 'سارة نبيل', barcode: '6223001044', modelName: 'Waterproof Winter Jacket', qty: 1, sellPrice: 2200, totalSell: 2200, isReturn: false },
-  { id: 'ds3', date: '2026-11-08', branch: 'فرع الممر', invoiceNo: '50021', seller: 'أحمد عبد الرحمن المنشاوي', barcode: '6223001001', modelName: 'Slim Fit Denim Jeans', qty: 1, sellPrice: 850, totalSell: 850, isReturn: true },
-  { id: 'ds4', date: '2026-11-12', branch: 'فرع سعد زغلول', invoiceNo: '50033', seller: 'طارق علاء', barcode: '6223001088', modelName: 'Classic Summer T-Shirt', qty: 4, sellPrice: 320, totalSell: 1280, isReturn: false },
-  { id: 'ds5', date: '2026-11-15', branch: 'فرع المسرح الروماني', invoiceNo: '50040', seller: 'سارة نبيل', barcode: '6223001102', modelName: 'Leather Casual Sneakers', qty: 1, sellPrice: 1450, totalSell: 1450, isReturn: false },
-];
+/** No demo sales — report fills only from live data when wired. */
+const DETAILED_SALES_ROWS: Array<{
+  id: string;
+  date: string;
+  branch: string;
+  invoiceNo: string;
+  seller: string;
+  barcode: string;
+  modelName: string;
+  qty: number;
+  sellPrice: number;
+  totalSell: number;
+  isReturn: boolean;
+}> = [];
 
 
 function hm({label:t,icon:a,value:n,options:o,onChange:l,isAr:r,placeholder:i}){const[p,x]=React.useState(false),[j,u]=React.useState(""),y=React.useRef(null);React.useEffect(()=>{function w(k){y.current&&!y.current.contains(k.target)&&x(false)}return document.addEventListener("mousedown",w),()=>document.removeEventListener("mousedown",w)},[]);const g=React.useMemo(()=>{if(!j.trim())return o;const w=j.toLowerCase();return o.filter(k=>k.toLowerCase().includes(w))},[o,j]);return jsxs("div",{className:"flex flex-col gap-1.5 relative w-full",ref:y,children:[jsxs("label",{className:"text-xs font-bold text-slate-700 flex items-center gap-1.5",children:[a&&jsx(a,{size:14,className:"text-[#FF6900]"}),jsx("span",{children:t})]}),jsxs("div",{onClick:()=>{x(!p),u("")},className:cn("w-full h-10 bg-slate-50 border border-gray-300 rounded-[8px] px-3 flex items-center justify-between cursor-pointer hover:border-orange-400 hover:bg-white transition-all shadow-2xs select-none",p&&"border-[#FF6900] ring-2 ring-orange-100 bg-white"),children:[jsx("span",{className:"text-xs font-bold text-slate-800 truncate",children:n||i}),jsx(ChevronDown,{size:16,className:cn("text-slate-400 transition-transform duration-200 shrink-0",p&&"rotate-180 text-[#FF6900]")})]}),jsx(AnimatePresence,{children:p&&jsxs(motion.div,{initial:{opacity:0,y:-4},animate:{opacity:1,y:0},exit:{opacity:0,y:-4},transition:{duration:.15},className:"absolute z-50 top-full mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-xl overflow-hidden",children:[o.length>5&&jsx("div",{className:"p-2 border-b border-gray-100 bg-slate-50/70",children:jsxs("div",{className:"relative",children:[jsx("input",{type:"text",value:j,onChange:w=>u(w.target.value),placeholder:r?"بحث...":"Search...",className:"w-full h-8 pl-8 pr-8 text-xs bg-white border border-gray-300 rounded-[6px] outline-none focus:border-[#FF6900]",autoFocus:true}),jsx(Search,{size:14,className:cn("absolute top-2 text-slate-400 pointer-events-none",r?"right-2.5":"left-2.5")}),j&&jsx("button",{type:"button",onClick:()=>u(""),className:cn("absolute top-2 text-slate-400 hover:text-slate-600 cursor-pointer",r?"left-2.5":"right-2.5"),children:jsx(XIcon,{size:14})})]})}),jsx("div",{className:"max-h-52 overflow-y-auto divide-y divide-slate-50",children:g.length>0?g.map(w=>{const k=w===n;return jsxs("div",{onClick:()=>{l(w),x(false)},className:cn("px-3 py-2 text-xs flex items-center justify-between cursor-pointer transition-colors",k?"bg-orange-50/80 text-[#FF6900] font-bold":"text-slate-700 hover:bg-slate-100 font-medium"),children:[jsx("span",{className:"truncate",children:w}),k&&jsx(Check,{size:14,className:"text-[#FF6900] shrink-0"})]},w)}):jsx("div",{className:"p-3 text-center text-xs text-slate-400",children:r?"لا توجد نتائج مطابقة":"No matching results"})})]})})]})}
@@ -132,8 +130,9 @@ function ParamsBar({ lang, params, reportId }) {
   });
 }
 
-function ReportToolbar({ lang, search, setSearch, viewMode, setViewMode, salesMode, setSalesMode, showSalesMode }) {
+function ReportToolbar({ lang, search, setSearch, viewMode, setViewMode, salesMode, setSalesMode, showSalesMode, rows = [] }) {
   const c = lang === 'ar';
+  const [exportOpen, setExportOpen] = React.useState(false);
   return jsxs('div', {
     className: 'bg-white border border-gray-300 rounded-[8px] p-2.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 mb-3',
     children: [
@@ -164,8 +163,9 @@ function ReportToolbar({ lang, search, setSearch, viewMode, setViewMode, salesMo
       jsxs('div', {
         className: 'flex items-center gap-2',
         children: [
-          jsx('button', { type: 'button', className: 'h-9 w-9 flex items-center justify-center border border-gray-300 rounded-[8px] bg-white hover:border-[#FF6900] cursor-pointer', title: c ? 'تصدير البيانات' : 'Export Data', children: jsx(Download, { size: 14, className: 'text-[#FF6900]' }) }),
-          jsx('button', { type: 'button', className: 'h-9 w-9 flex items-center justify-center border border-gray-300 rounded-[8px] bg-white hover:border-[#FF6900] cursor-pointer', title: c ? 'تخصيص الأعمدة' : 'Customize Columns', children: jsx(Settings2, { size: 14, className: 'text-[#FF6900]' }) }),
+          jsx('button', { type: 'button', onClick: () => setExportOpen(true), className: 'h-9 w-9 flex items-center justify-center border border-gray-300 rounded-[8px] bg-white hover:border-[#FF6900] cursor-pointer', title: c ? 'تصدير البيانات' : 'Export Data', children: jsx(Download, { size: 14, className: 'text-[#FF6900]' }) }),
+          jsx(ExportShareModal, { isOpen: exportOpen, onClose: () => setExportOpen(false), title: c ? 'تقارير الموظفين' : 'Staff reports', data: rows, lang: c ? 'ar' : 'en' }),
+          jsx('button', { type: 'button', className: 'h-9 w-9 flex items-center justify-center border border-gray-300 rounded-[8px] bg-white hover:border-[#FF6900] cursor-pointer', title: c ? 'تخصيص الأعمدة' : 'Customize Columns', children: jsx(Settings, { size: 14, className: 'text-[#FF6900]' }) }),
           showSalesMode ? jsxs('select', {
             value: salesMode,
             onChange: (e) => setSalesMode(e.target.value),
@@ -285,7 +285,7 @@ function DetailedSalesReportView({ lang, params }) {
           ] }),
         ],
       }),
-      jsx(ReportToolbar, { lang, search, setSearch, viewMode, setViewMode, salesMode, setSalesMode, showSalesMode: true }),
+      jsx(ReportToolbar, { lang, search, setSearch, viewMode, setViewMode, salesMode, setSalesMode, showSalesMode: true, rows }),
       jsxs('div', {
         className: 'bg-white border border-gray-300 rounded-[8px] overflow-hidden shadow-xs',
         children: [
@@ -366,10 +366,24 @@ function GenericStaffTableReportInner({ lang, columns, rows, embedded }) {
             ? jsx('tr', { children: jsx('td', { colSpan: columns.length, className: 'py-10 text-center text-slate-400', children: c ? 'لا توجد سجلات مطابقة' : 'No matching records' }) })
             : rows.map((row, idx) => jsx('tr', {
                 className: 'hover:bg-slate-50/70',
-                children: columns.map((col) => jsx('td', {
-                  className: cn('py-2 px-3', col.mono && 'font-mono', col.bold && 'font-black'),
-                  children: typeof row[col.key] === 'number' ? row[col.key].toLocaleString() : (row[col.key] ?? '—'),
-                }, col.key)),
+                children: columns.map((col) => {
+                  const raw = row[col.key];
+                  const text = typeof raw === 'number' ? raw.toLocaleString() : (raw ?? '—');
+                  const key = col.key;
+                  const typeText = String(row.type ?? '');
+                  const statusText = String(raw ?? '');
+                  let tone = '';
+                  if (['allowances', 'bonuses', 'present', 'commission'].includes(key)) tone = 'text-emerald-600 font-black';
+                  else if (['deductions', 'absent'].includes(key)) tone = 'text-rose-600 font-black';
+                  else if (key === 'amount' && /حافز|مكاف|بدل|Bonus|Allowance|Incentive/i.test(typeText)) tone = 'text-emerald-600 font-black';
+                  else if (key === 'amount' && /خصم|استقطاع|Deduct/i.test(typeText)) tone = 'text-rose-600 font-black';
+                  else if (['status', 'device'].includes(key) && /حاضر|Present|Clocked/i.test(statusText)) tone = 'text-emerald-600 font-black';
+                  else if (['status', 'device'].includes(key) && /غائب|Absent/i.test(statusText)) tone = 'text-rose-600 font-black';
+                  return jsx('td', {
+                    className: cn('py-2 px-3', col.mono && 'font-mono', col.bold && 'font-black', tone),
+                    children: text,
+                  }, col.key);
+                }),
               }, row.id || idx)),
         }),
       ],
@@ -392,7 +406,7 @@ function GenericStaffTableReport({ lang, columns, rows }) {
   return jsxs('div', {
     className: 'space-y-3',
     children: [
-      jsx(ReportToolbar, { lang, search, setSearch, viewMode, setViewMode, salesMode: 'detailed', setSalesMode: () => {}, showSalesMode: false }),
+      jsx(ReportToolbar, { lang, search, setSearch, viewMode, setViewMode, salesMode: 'detailed', setSalesMode: () => {}, showSalesMode: false, rows: filtered }),
       jsxs('div', {
         className: 'bg-white border border-gray-300 rounded-[8px] overflow-hidden shadow-xs',
         children: [
@@ -512,10 +526,7 @@ export function StaffReportsTab({
     };
   });
 
-  const bonusRows = [
-    { id: 'BN-101', date: '2026-11-02', type: c ? 'مكافأة' : 'Bonus', empId: 'EMP-001', name: c ? 'أحمد عبد الرحمن المنشاوي' : 'Ahmed Manshawy', amount: 500, branch: c ? 'فرع الممر' : 'Al-Mamar', reason: c ? 'تميز مبيعات نوفمبر' : 'Nov sales excellence' },
-    { id: 'DD-88', date: '2026-11-10', type: c ? 'خصم / جزاء' : 'Deduction', empId: 'EMP-003', name: c ? 'كريم حسن' : 'Karim Hassan', amount: -150, branch: c ? 'الفرع الرئيسي' : 'Main', reason: c ? 'تأخير متكرر' : 'Repeated delay' },
-  ];
+  const bonusRows = [];
 
   const attendanceRows = staff.map((e) => ({
     id: `att-${e.id}-1`,
@@ -531,10 +542,7 @@ export function StaffReportsTab({
     device: 'Fingerprint - OK',
   }));
 
-  const disbursalRows = [
-    { id: 'DV-2201', empId: 'EMP-001', name: c ? 'أحمد عبد الرحمن المنشاوي' : 'Ahmed Manshawy', type: c ? 'راتب شهري' : 'Salary', safe: c ? 'الخزينة الرئيسية' : 'Main Safe', amount: 12000, date: '2026-11-01' },
-    { id: 'DV-2208', empId: 'EMP-002', name: c ? 'سارة نبيل' : 'Sara Nabil', type: c ? 'سلفة نقدية' : 'Advance', safe: c ? 'خزينة فرع المسرح' : 'Theater Safe', amount: 1000, date: '2026-11-08' },
-  ];
+  const disbursalRows = [];
 
   const renderActive = () => {
     if (!activeId || !params) return null;

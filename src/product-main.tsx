@@ -1,5 +1,10 @@
-import { StrictMode } from 'react';
+import '@/src/font-scale-text.css';
+import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ConfirmDialogHost } from '@/components/ui/confirm-dialog';
+import { installSystemFieldRules } from '@/lib/systemFieldRules';
+
+installSystemFieldRules();
 import App from '@/music1-standalone/App';
 import '@/music1-standalone/index.css';
 import {
@@ -15,6 +20,7 @@ import {
   initFontScaleFromStorage,
   listenForFontScaleMessages,
 } from '@/lib/theme/fontScale';
+import { applyAuthPayload } from '@/lib/canvas/iframeAuth';
 
 initAccentFromStorage();
 initFontScaleFromStorage();
@@ -42,8 +48,28 @@ function ErpReturnLink() {
   );
 }
 
+function AuthBridge() {
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'mahaly-auth-sync') {
+        applyAuthPayload(data);
+        window.dispatchEvent(new Event('mahaly-product-auth-ready'));
+      }
+    };
+    window.addEventListener('message', onMessage);
+    window.parent?.postMessage({ type: 'product-v13-ready' }, window.location.origin);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+  return null;
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <ConfirmDialogHost />
+    <AuthBridge />
     <ErpReturnLink />
     <App />
   </StrictMode>,

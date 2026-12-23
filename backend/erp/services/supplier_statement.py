@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from rest_framework.exceptions import ValidationError
@@ -11,7 +13,7 @@ from erp.sale_models import Sale, SaleLine
 from erp.services.inventory_extended import _variant_unit_price
 from erp.supplier_models import Supplier, SupplierAccountEntry, SupplierPayment
 
-_USING = "tenant"
+_USING = erp_alias()
 _MONEY = Decimal("0.01")
 
 _PAPER_METHODS = {

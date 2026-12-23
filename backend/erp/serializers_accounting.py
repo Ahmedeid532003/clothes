@@ -41,3 +41,4 @@ class GeneralExpenseTypeWriteSerializer(serializers.Serializer):
     branch = serializers.UUIDField(allow_null=True, required=False)
     department = serializers.UUIDField(allow_null=True, required=False)
     notes = serializers.CharField(required=False, allow_blank=True)
+    is_active = serializers.BooleanField(required=False)

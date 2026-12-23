@@ -55,10 +55,23 @@ export async function fetchPurchaseOrder(id: string): Promise<PurchaseOrderDto> 
 
 export async function createOrdersFromReorder(
   lines: Array<{ product_id: string; quantity_ordered?: string | null }>,
+  seasonId?: string | null,
 ): Promise<{ orders: PurchaseOrderDto[]; count: number }> {
   return apiFetch('/purchases/orders/from-reorder/', {
     method: 'POST',
-    body: JSON.stringify({ lines }),
+    body: JSON.stringify({
+      lines,
+      ...(seasonId ? { season_id: seasonId } : {}),
+    }),
+  });
+}
+
+export async function createPurchaseOrder(
+  payload: Record<string, unknown>,
+): Promise<PurchaseOrderDto> {
+  return apiFetch<PurchaseOrderDto>('/purchases/orders/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
   });
 }
 
@@ -70,4 +83,8 @@ export async function receivePurchaseOrderLines(
     method: 'POST',
     body: JSON.stringify({ lines }),
   });
+}
+
+export async function deletePurchaseOrder(id: string): Promise<PurchaseOrderDto> {
+  return apiFetch<PurchaseOrderDto>(`/purchases/orders/${id}/`, { method: 'DELETE' });
 }

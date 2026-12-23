@@ -6,7 +6,7 @@ import {
   CircleDollarSign,
   Download,
   LayoutGrid,
-  Settings2,
+  Settings,
   Users,
 } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
@@ -23,6 +23,7 @@ import { AttendanceReportPanel } from '@/components/hr/employee-reports/Attendan
 import { RewardsDeductionsReportPanel } from '@/components/hr/employee-reports/RewardsDeductionsReportPanel';
 import { EmployeeCommissionsReportView } from '@/components/hr/commissions/EmployeeCommissionsReportView';
 import { EmployeeReportsColumnPicker } from '@/components/hr/employee-reports/EmployeeReportsColumnPicker';
+import { ExportShareModal } from '@/lib/studioExportShare';
 import {
   DEFAULT_EMP_REP_COLUMNS,
   EMP_REP_COLUMNS,
@@ -125,6 +126,7 @@ export function EmployeeReportsView() {
   const [columnFilters, setColumnFilters] = useState(emptyEmpRepColumnFilters);
   const [visibleColumns, setVisibleColumns] = useState<EmpRepColumnId[]>(DEFAULT_EMP_REP_COLUMNS);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [pickerDraft, setPickerDraft] = useState<EmpRepColumnId[]>(DEFAULT_EMP_REP_COLUMNS);
   const columnsBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -255,10 +257,17 @@ export function EmployeeReportsView() {
               </label>
               <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
             </div>
-            <button type="button" className="emp-rep-export-btn">
+            <button type="button" className="emp-rep-export-btn" onClick={() => setExportOpen(true)}>
               <Download className="h-4 w-4" />
               {isRtl ? 'تصدير البيانات' : 'Export data'}
             </button>
+            <ExportShareModal
+              isOpen={exportOpen}
+              onClose={() => setExportOpen(false)}
+              title={isRtl ? 'تقارير الموظفين' : 'Employee reports'}
+              data={filtered as any}
+              lang={isRtl ? 'ar' : 'en'}
+            />
             <div className="emp-rep-branch-wrap">
               <Building2 className="emp-rep-branch-icon" />
               <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
@@ -297,7 +306,7 @@ export function EmployeeReportsView() {
                   className={`emp-rep-tool-btn emp-rep-tool-btn-columns ${pickerOpen ? 'is-open' : ''}`}
                   onClick={() => (pickerOpen ? setPickerOpen(false) : openPicker())}
                 >
-                  <Settings2 className="h-4 w-4" />
+                  <Settings className="h-4 w-4" />
                   {isRtl ? 'الأعمدة' : 'Columns'}
                 </button>
                 <EmployeeReportsColumnPicker

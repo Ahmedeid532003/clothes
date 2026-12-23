@@ -7,7 +7,7 @@ import {
   Download,
   LayoutGrid,
   PieChart,
-  Settings2,
+  Settings,
   TrendingUp,
 } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
@@ -23,6 +23,7 @@ import { ErpSearchBar } from '@/components/erp/ErpSearchBar';
 import { ErpTablePagination } from '@/components/erp/ErpTablePagination';
 import { useTablePagination } from '@/components/erp/useTablePagination';
 import { CommissionsColumnPicker } from '@/components/hr/commissions/CommissionsColumnPicker';
+import { ExportShareModal } from '@/lib/studioExportShare';
 import {
   COMM_COLUMNS,
   DEFAULT_COMM_COLUMNS,
@@ -114,6 +115,7 @@ export function EmployeeCommissionsReportView({ embedded = false }: { embedded?:
   const [columnFilters, setColumnFilters] = useState(emptyCommColumnFilters);
   const [visibleColumns, setVisibleColumns] = useState<CommColumnId[]>(DEFAULT_COMM_COLUMNS);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [pickerDraft, setPickerDraft] = useState<CommColumnId[]>(DEFAULT_COMM_COLUMNS);
   const columnsBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -207,10 +209,17 @@ export function EmployeeCommissionsReportView({ embedded = false }: { embedded?:
             </label>
             <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
           </div>
-          <button type="button" className="emp-comm-export-btn">
+          <button type="button" className="emp-comm-export-btn" onClick={() => setExportOpen(true)}>
             <Download className="h-4 w-4" />
             {isRtl ? 'تصدير البيانات' : 'Export data'}
           </button>
+          <ExportShareModal
+            isOpen={exportOpen}
+            onClose={() => setExportOpen(false)}
+            title={isRtl ? 'عمولات الموظفين' : 'Employee commissions'}
+            data={rows as any}
+            lang={isRtl ? 'ar' : 'en'}
+          />
           <div className="emp-comm-branch-wrap">
             <Building2 className="emp-comm-branch-icon" />
             <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
@@ -271,7 +280,7 @@ export function EmployeeCommissionsReportView({ embedded = false }: { embedded?:
                 className={`emp-comm-tool-btn emp-comm-tool-btn-columns ${pickerOpen ? 'is-open' : ''}`}
                 onClick={() => (pickerOpen ? setPickerOpen(false) : openPicker())}
               >
-                <Settings2 className="h-4 w-4" />
+                <Settings className="h-4 w-4" />
                 {isRtl ? 'تخصيص الأعمدة' : 'Customize columns'}
               </button>
               <CommissionsColumnPicker

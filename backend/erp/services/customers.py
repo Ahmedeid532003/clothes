@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from datetime import timedelta
 from decimal import Decimal
 
+from django.db import IntegrityError
 from django.db.models import Count, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -14,12 +17,13 @@ from erp.customer_models import (
     CustomerActivityLog,
     CustomerAttachment,
     CustomerGroup,
+    CustomerLookup,
     CustomerType,
 )
 from erp.services import catalog as catalog_service
 from erp.services.customers_validation import validate_egyptian_national_id
 
-_USING = "tenant"
+_USING = erp_alias()
 _QUANT = Decimal("0.01")
 _GUARANTOR_KEYS = ("name", "phone", "national_id", "job_title", "address")
 
@@ -347,8 +351,10 @@ def _serialize_type(t: CustomerType) -> dict:
 
 
 def _rebuild_group_tree(group: CustomerGroup):
+    parent = None
     if group.parent_id:
-        parent = CustomerGroup.objects.using(_USING).get(pk=group.parent_id)
+        parent = CustomerGroup.objects.using(_USING).filter(pk=group.parent_id).first()
+    if parent:
         group.level = parent.level + 1
         group.tree_path = f"{parent.tree_path}/{group.code}"
         group.path_label = f"{parent.path_label} › {group.name_ar}"
@@ -399,21 +405,31 @@ def seed_customer_defaults() -> dict:
     types_created = 0
     groups_created = 0
     for slug, tpl in TYPE_TEMPLATES.items():
-        _, created = CustomerType.objects.using(_USING).get_or_create(
-            slug=slug,
-            defaults={
-                "code": tpl["code"],
-                "name_ar": tpl["name_ar"],
-                "name_en": tpl["name_en"],
-                "form_schema": tpl["form_schema"],
-                "mandatory_fields": tpl["mandatory_fields"],
-                "field_visibility": DEFAULT_VISIBILITY,
-                "workflow_steps": DEFAULT_WORKFLOW,
-                "is_system": True,
-            },
+        # slug is not unique. get_or_create(slug=...) raises MultipleObjectsReturned
+        # and turns supplier save into HTTP 500 when a second type shares the slug.
+        existing = (
+            CustomerType.objects.using(_USING).filter(code=tpl["code"]).first()
+            or CustomerType.objects.using(_USING).filter(slug=slug, is_system=True).order_by("code").first()
+            or CustomerType.objects.using(_USING).filter(slug=slug).order_by("code").first()
         )
-        if created:
+        if existing:
+            continue
+        try:
+            CustomerType.objects.using(_USING).create(
+                code=tpl["code"],
+                slug=slug,
+                name_ar=tpl["name_ar"],
+                name_en=tpl["name_en"],
+                form_schema=tpl["form_schema"],
+                mandatory_fields=tpl["mandatory_fields"],
+                field_visibility=DEFAULT_VISIBILITY,
+                workflow_steps=DEFAULT_WORKFLOW,
+                is_system=True,
+            )
             types_created += 1
+        except IntegrityError:
+            if not CustomerType.objects.using(_USING).filter(code=tpl["code"]).exists():
+                raise
     sync_system_customer_types()
     for code, name_ar, name_en, parent_code, disc, policy, limit, risk, vol in DEFAULT_GROUPS:
         parent = None
@@ -576,13 +592,18 @@ def _apply_customer_payload(c: Customer, data: dict, profile: dict):
         profile["guarantor_name"] = g1
     elif profile.get("guarantor_name") and not g1:
         profile["guarantor_1_name"] = str(profile["guarantor_name"]).strip()
-    if profile.get("marital_status") != "married":
+    marital = str(profile.get("marital_status") or "").strip().lower()
+    if marital and marital not in {"married", "متزوج", "متزوجة"}:
         profile.pop("spouse_name", None)
     c.profile_data = profile
 
 
 def customer_meta() -> dict:
-    sync_system_customer_types()
+    # After wipe --no-reseed, taxonomy is empty and customer create is blocked.
+    if not CustomerType.objects.using(_USING).filter(is_active=True).exists():
+        seed_customer_defaults()
+    else:
+        sync_system_customer_types()
     types = CustomerType.objects.using(_USING).filter(is_active=True).order_by("code")
     groups = CustomerGroup.objects.using(_USING).filter(is_active=True).order_by("tree_path")
     return {
@@ -614,11 +635,8 @@ def list_customer_types(*, include_inactive=False) -> list[dict]:
 def create_customer_type(data: dict) -> dict:
     code = (data.get("code") or "").strip() or catalog_service._next_code("CT", CustomerType)
     slug = data.get("slug") or CustomerType.Slug.INDIVIDUAL
-    if CustomerType.objects.using(_USING).filter(slug=slug, is_active=True).exclude(
-        code=code
-    ).exists():
-        if data.get("is_system"):
-            pass
+    if CustomerType.objects.using(_USING).filter(slug=slug, is_active=True).exclude(code=code).exists():
+        raise ValidationError("يوجد نوع عميل نشط بنفس التصنيف.")
     t = CustomerType.objects.using(_USING).create(
         code=code,
         slug=slug,
@@ -816,7 +834,7 @@ def _resolve_display_name(customer_type: CustomerType, profile: dict, core: dict
 
 def list_customers(*, group_id=None, type_id=None) -> list[dict]:
     qs = Customer.objects.using(_USING).select_related(
-        "customer_type", "customer_group", "assigned_salesperson"
+        "customer_type", "customer_group", "assigned_salesperson", "created_by"
     )
     if group_id:
         qs = qs.filter(customer_group_id=group_id)
@@ -882,6 +900,11 @@ def _serialize_customer(c: Customer, *, include_activities=False) -> dict:
         ),
         "notes": c.notes,
         "is_active": c.is_active,
+        "created_at": c.created_at.isoformat() if c.created_at else None,
+        "updated_at": c.updated_at.isoformat() if c.updated_at else None,
+        "created_by_name": (
+            (c.created_by.full_name or c.created_by.username) if c.created_by_id else None
+        ),
         "spouse_name": profile_spouse(profile),
         "guarantor_summary": profile_guarantor_summary(profile),
         "phone_verified": bool(profile.get("phone_verified")),
@@ -933,42 +956,53 @@ def create_customer(data: dict, user) -> dict:
         raise ValidationError({"duplicate": dup["warnings"]})
     _validate_profile(ct, profile, core)
     name_ar = _resolve_display_name(ct, profile, core)
-    code = catalog_service._next_code("CUS", Customer)
     wf = (ct.workflow_steps or DEFAULT_WORKFLOW)[0]["key"] if ct.workflow_steps else "draft"
-    c = Customer.objects.using(_USING).create(
-        code=code,
-        customer_type=ct,
-        customer_group=cg,
-        name_ar=name_ar,
-        name_en=data.get("name_en", ""),
-        phone=data.get("phone", ""),
-        whatsapp=data.get("whatsapp", ""),
-        email=data.get("email", ""),
-        address=data.get("address", ""),
-        workflow_status=data.get("workflow_status") or wf,
-        profile_data=profile,
-        credit_limit=Decimal(
-            str(data.get("credit_limit") or profile.get("credit_limit") or cg.default_credit_limit or 0)
-        ),
-        discount_percent=Decimal(
-            str(data.get("discount_percent") or profile.get("discount_percent") or cg.default_discount_percent or 0)
-        ),
-        payment_policy=data.get("payment_policy")
-        or profile.get("payment_days")
-        or cg.default_payment_policy,
-        assigned_salesperson_id=data.get("assigned_salesperson") or cg.salesperson_id,
-        notes=data.get("notes", profile.get("notes", "")),
-        credit_score=int(data.get("credit_score") or 0),
-        barcode=code,
-        created_by=user,
-        last_activity_at=timezone.now(),
-    )
+    c = None
+    last_error = None
+    for _ in range(6):
+        code = catalog_service._next_code("CUS", Customer)
+        try:
+            c = Customer.objects.using(_USING).create(
+                code=code,
+                customer_type=ct,
+                customer_group=cg,
+                name_ar=name_ar,
+                name_en=data.get("name_en", ""),
+                phone=data.get("phone", ""),
+                whatsapp=data.get("whatsapp", ""),
+                email=data.get("email", ""),
+                address=data.get("address", ""),
+                workflow_status=data.get("workflow_status") or wf,
+                profile_data=profile,
+                credit_limit=Decimal(
+                    str(data.get("credit_limit") or profile.get("credit_limit") or cg.default_credit_limit or 0)
+                ),
+                discount_percent=Decimal(
+                    str(data.get("discount_percent") or profile.get("discount_percent") or cg.default_discount_percent or 0)
+                ),
+                payment_policy=data.get("payment_policy")
+                or profile.get("payment_days")
+                or cg.default_payment_policy,
+                assigned_salesperson_id=data.get("assigned_salesperson") or cg.salesperson_id,
+                notes=data.get("notes", profile.get("notes", "")),
+                credit_score=int(data.get("credit_score") or 0),
+                barcode=code,
+                created_by=user,
+                last_activity_at=timezone.now(),
+            )
+            break
+        except IntegrityError as exc:
+            last_error = exc
+            if not Customer.objects.using(_USING).filter(code=code).exists():
+                raise
+    if c is None:
+        raise last_error
     _apply_customer_payload(c, data, profile)
     c.save(using=_USING)
     log_customer_activity(c.pk, "created", f"إنشاء عميل {c.code}", user)
     return _serialize_customer(
         Customer.objects.using(_USING)
-        .select_related("customer_type", "customer_group", "assigned_salesperson")
+        .select_related("customer_type", "customer_group", "assigned_salesperson", "created_by")
         .get(pk=c.pk),
         include_activities=True,
     )
@@ -1033,7 +1067,7 @@ def update_customer(pk, data: dict, user=None) -> dict:
     log_customer_activity(c.pk, "updated", f"تحديث بيانات {c.code}", user)
     return _serialize_customer(
         Customer.objects.using(_USING)
-        .select_related("customer_type", "customer_group", "assigned_salesperson")
+        .select_related("customer_type", "customer_group", "assigned_salesperson", "created_by")
         .get(pk=pk),
         include_activities=True,
     )
@@ -1042,7 +1076,7 @@ def update_customer(pk, data: dict, user=None) -> dict:
 def get_customer_detail(pk) -> dict:
     c = (
         Customer.objects.using(_USING)
-        .select_related("customer_type", "customer_group", "assigned_salesperson")
+        .select_related("customer_type", "customer_group", "assigned_salesperson", "created_by")
         .get(pk=pk, is_active=True)
     )
     return _serialize_customer(c, include_activities=True)
@@ -1111,3 +1145,59 @@ def customer_purchase_items(*, customer_id) -> list[dict]:
             }
         )
     return rows
+
+
+def _serialize_lookup(row: CustomerLookup) -> dict:
+    return {
+        "id": str(row.id),
+        "kind": row.kind,
+        "code": row.code,
+        "name_ar": row.name_ar,
+        "name_en": row.name_en or "",
+        "is_active": row.is_active,
+    }
+
+
+def list_customer_lookups(*, kind: str | None = None) -> list[dict]:
+    qs = CustomerLookup.objects.using(_USING).filter(is_active=True)
+    if kind:
+        qs = qs.filter(kind=kind)
+    return [_serialize_lookup(r) for r in qs.order_by("code")]
+
+
+def create_customer_lookup(data: dict) -> dict:
+    kind = (data.get("kind") or "").strip()
+    if kind not in CustomerLookup.Kind.values:
+        raise ValidationError("نوع التصنيف غير صالح.")
+    name_ar = (data.get("name_ar") or "").strip()
+    if not name_ar:
+        raise ValidationError("الاسم مطلوب.")
+    prefix = {"city": "CIT", "region": "REG", "lawyer": "LAW"}.get(kind, "CLK")
+    code = (data.get("code") or "").strip() or catalog_service._next_code(prefix, CustomerLookup)
+    row = CustomerLookup.objects.using(_USING).create(
+        kind=kind,
+        code=code,
+        name_ar=name_ar,
+        name_en=(data.get("name_en") or name_ar).strip(),
+        is_active=True,
+    )
+    return _serialize_lookup(row)
+
+
+def update_customer_lookup(pk, data: dict) -> dict:
+    row = CustomerLookup.objects.using(_USING).get(pk=pk, is_active=True)
+    if "name_ar" in data:
+        name_ar = (data.get("name_ar") or "").strip()
+        if not name_ar:
+            raise ValidationError("الاسم مطلوب.")
+        row.name_ar = name_ar
+    if "name_en" in data:
+        row.name_en = (data.get("name_en") or "").strip()
+    row.save(using=_USING)
+    return _serialize_lookup(row)
+
+
+def delete_customer_lookup(pk) -> None:
+    row = CustomerLookup.objects.using(_USING).get(pk=pk, is_active=True)
+    row.is_active = False
+    row.save(using=_USING, update_fields=["is_active", "updated_at"])

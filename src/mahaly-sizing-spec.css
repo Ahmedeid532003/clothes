@@ -1,0 +1,497 @@
+/* ==========================================================================
+   Ma7aly / Kipu — Fixed sizing from:
+   D:\مقاسات عامه وتنسيقات ثابته.pdf
+   Source of truth for shell + main CRUD screens + modals.
+   Loaded last so it wins over legacy chrome.
+   ========================================================================== */
+
+:root {
+  /* App shell */
+  --mahaly-app-header-h: 45px;
+  --mahaly-app-header-btn-h: 32px;
+  --mahaly-sidebar-w: 240px;
+
+  /* Main page header card */
+  --mahaly-page-header-h: 76px;
+  --mahaly-page-header-radius: 8px;
+  --mahaly-add-btn-single-h: 36px;
+  --mahaly-add-btn-dual-h: 28px;
+  --mahaly-add-btn-font: 11px;
+  --mahaly-btn-radius: 8px;
+
+  /* Toolbar under page header */
+  --mahaly-card-radius: 8px;
+  --mahaly-tool-btn: 32px;
+  --mahaly-search-h: 32px;
+
+  /* Table */
+  --mahaly-table-row-h: 35px;
+  --mahaly-table-head-h: 32px;
+  --mahaly-actions-col-w: 40px;
+  --mahaly-actions-btn: 28px;
+  --mahaly-select-col-w: 28px;
+
+  /* Forms */
+  --mahaly-input-h: 36px;
+
+  /* Modals / drawers */
+  --mahaly-modal-radius: 8px;
+  --mahaly-modal-header-simple-h: 46px;
+  --mahaly-modal-header-desc-h: 56px;
+  --mahaly-modal-footer-h: 46px;
+  --mahaly-modal-control-h: 36px;
+
+  /* Bridge existing tokens */
+  --sidebar-width: var(--mahaly-sidebar-w);
+  --erp-search-height: var(--mahaly-search-h);
+  --erp-search-radius: var(--mahaly-btn-radius);
+  --ui-radius-card: var(--mahaly-card-radius);
+}
+
+/* --------------------------------------------------------------------------
+   1) App header — 45px / buttons 32px
+   -------------------------------------------------------------------------- */
+.app-shell-header,
+.app-shell-header .app-topbar-primary {
+  min-height: var(--mahaly-app-header-h) !important;
+  height: var(--mahaly-app-header-h) !important;
+}
+
+.app-topbar-primary {
+  padding-block: 0 !important;
+  padding-inline: 0.75rem 1rem !important;
+}
+
+.app-shell-header .app-icon-button,
+.app-shell-header .app-topbar-chip,
+.app-shell-header .app-language-pill,
+.app-shell-header .app-topbar-branch-trigger,
+.app-shell-header .app-fullscreen-trigger,
+.app-shell-header .app-notification-trigger,
+.app-shell-header .app-split-trigger,
+.app-shell-header .app-topbar-icon-btn,
+.app-shell-header .app-topbar-chip--install {
+  height: var(--mahaly-app-header-btn-h) !important;
+  min-height: var(--mahaly-app-header-btn-h) !important;
+  border-radius: var(--mahaly-btn-radius) !important;
+  font-size: var(--mahaly-add-btn-font) !important;
+}
+
+.app-shell-header .app-icon-button,
+.app-shell-header .app-fullscreen-trigger,
+.app-shell-header .app-notification-trigger,
+.app-shell-header .app-split-trigger,
+.app-shell-header .app-topbar-icon-btn {
+  width: var(--mahaly-app-header-btn-h) !important;
+  padding: 0 !important;
+}
+
+/* --------------------------------------------------------------------------
+   2) Sidebar — width 240px
+   -------------------------------------------------------------------------- */
+[data-slot="sidebar"],
+[data-slot="sidebar-container"],
+[data-slot="sidebar-gap"],
+.app-sidebar-aistudio {
+  --sidebar-width: var(--mahaly-sidebar-w) !important;
+}
+
+[data-slot="sidebar-container"],
+[data-sidebar="sidebar"] {
+  width: var(--mahaly-sidebar-w) !important;
+}
+
+[data-state="expanded"] [data-slot="sidebar-container"],
+[data-state="expanded"] [data-slot="sidebar-gap"] {
+  width: var(--mahaly-sidebar-w) !important;
+  min-width: var(--mahaly-sidebar-w) !important;
+}
+
+/* --------------------------------------------------------------------------
+   3) Main page header card — 76px / radius 8px
+   -------------------------------------------------------------------------- */
+.erp-table-header,
+.erp-premium-table-card .erp-table-header,
+.hr-premium-table-header,
+.app-content-card .erp-table-header,
+[data-slot="sidebar-inset"] .erp-table-header {
+  box-sizing: border-box !important;
+  min-height: var(--mahaly-page-header-h) !important;
+  height: var(--mahaly-page-header-h) !important;
+  padding-block: 0 !important;
+  padding-inline: 1rem !important;
+  border-radius: var(--mahaly-page-header-radius) var(--mahaly-page-header-radius) 0 0 !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+/* Single add button in page header — match «إضافة وردية جديدة» (36× orange) */
+.erp-table-header .hr-structure-add-btn,
+.erp-table-header .erp-add-action,
+.erp-table-header .mahaly-action-btn,
+.erp-premium-table-card .erp-table-header .hr-structure-add-btn,
+.erp-table-primary-actions:not(:has(> :nth-child(2))) .hr-structure-add-btn,
+.erp-table-primary-actions:not(:has(> :nth-child(2))) .erp-add-action,
+.app-content-card .erp-table-header .hr-structure-add-btn,
+.app-content-card .erp-table-header .mahaly-action-btn,
+.emp-data-action-buttons .hr-structure-add-btn,
+.emp-data-action-buttons .erp-add-action,
+.work-shift-mgmt-header .hr-structure-add-btn,
+button.hr-structure-add-btn.erp-add-action,
+button.mahaly-action-btn.erp-add-action {
+  height: var(--mahaly-add-btn-single-h) !important;
+  min-height: var(--mahaly-add-btn-single-h) !important;
+  max-height: var(--mahaly-add-btn-single-h) !important;
+  border-radius: var(--mahaly-btn-radius) !important;
+  font-size: var(--mahaly-add-btn-font) !important;
+  padding-inline: 1rem !important;
+  background: var(--mahaly-accent) !important;
+  color: #ffffff !important;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 8%) !important;
+}
+
+/* Two buttons in page header → 28px each */
+.erp-table-primary-actions:has(> :nth-child(2)) .hr-structure-add-btn,
+.erp-table-primary-actions:has(> :nth-child(2)) .erp-add-action,
+.erp-table-header .erp-table-primary-actions:has(> :nth-child(2)) > button,
+.erp-table-header .erp-table-primary-actions:has(> :nth-child(2)) > a {
+  height: var(--mahaly-add-btn-dual-h) !important;
+  min-height: var(--mahaly-add-btn-dual-h) !important;
+  border-radius: var(--mahaly-btn-radius) !important;
+  font-size: var(--mahaly-add-btn-font) !important;
+}
+
+/* --------------------------------------------------------------------------
+   4) Toolbar card under header — radius 8 / tools 32×32 / search 32 / radius 5
+   -------------------------------------------------------------------------- */
+.erp-table-shell,
+.erp-premium-table-card,
+.erp-table-body-card,
+.app-content-card .erp-premium-table-card {
+  border-radius: var(--mahaly-card-radius) !important;
+}
+
+.erp-table-toolbar,
+.erp-premium-table-card .erp-table-tools,
+.erp-table-tools {
+  min-height: calc(var(--mahaly-tool-btn) + 1rem) !important;
+}
+
+.erp-table-tools button:not(.hr-structure-add-btn):not(.erp-add-action),
+.erp-table-tools .unified-toolbar-icon-btn,
+.erp-table-tools [data-toolbar-btn],
+.erp-search-bar-advanced,
+.unified-toolbar-icon-btn,
+button.erp-columns-btn,
+button.erp-export-btn,
+button.erp-advanced-search-btn {
+  width: var(--mahaly-tool-btn) !important;
+  height: var(--mahaly-tool-btn) !important;
+  min-width: var(--mahaly-tool-btn) !important;
+  min-height: var(--mahaly-tool-btn) !important;
+  border-radius: var(--mahaly-btn-radius) !important;
+  padding: 0 !important;
+}
+
+.erp-table-tools .erp-view-toggle,
+.erp-view-toggle,
+.erp-view-toggle button {
+  height: var(--mahaly-tool-btn) !important;
+  min-height: var(--mahaly-tool-btn) !important;
+  border-radius: var(--mahaly-btn-radius) !important;
+}
+
+.erp-table-search,
+.erp-search-bar-field,
+.erp-search-bar input,
+.erp-table-search input,
+.erp-search-input,
+input.erp-search-input {
+  height: var(--mahaly-search-h) !important;
+  min-height: var(--mahaly-search-h) !important;
+  border-radius: var(--mahaly-btn-radius) !important;
+}
+
+.erp-search-bar-field {
+  display: flex !important;
+  align-items: center !important;
+}
+
+/* --------------------------------------------------------------------------
+   5) Table rows / headers / actions column
+   -------------------------------------------------------------------------- */
+[data-slot="sidebar-inset"] table thead tr,
+.erp-table-scroll thead tr,
+.erp-premium-table thead tr,
+.hr-sections-table-card thead tr {
+  height: var(--mahaly-table-head-h) !important;
+}
+
+[data-slot="sidebar-inset"] table thead th,
+.erp-table-scroll thead th,
+.erp-premium-table thead th {
+  height: var(--mahaly-table-head-h) !important;
+  min-height: var(--mahaly-table-head-h) !important;
+  padding-block: 0 !important;
+  line-height: var(--mahaly-table-head-h) !important;
+  white-space: nowrap !important;
+  vertical-align: middle !important;
+}
+
+[data-slot="sidebar-inset"] table tbody tr,
+.erp-table-scroll tbody tr,
+.erp-premium-table tbody tr {
+  height: var(--mahaly-table-row-h) !important;
+}
+
+[data-slot="sidebar-inset"] table tbody td,
+.erp-table-scroll tbody td,
+.erp-premium-table tbody td {
+  height: var(--mahaly-table-row-h) !important;
+  padding-block: 0 !important;
+  vertical-align: middle !important;
+}
+
+/* Actions (⋮) column + button */
+th.erp-actions-col,
+td.erp-actions-col,
+th[data-col="actions"],
+td[data-col="actions"],
+.erp-table-actions-col {
+  width: var(--mahaly-actions-col-w) !important;
+  min-width: var(--mahaly-actions-col-w) !important;
+  max-width: var(--mahaly-actions-col-w) !important;
+  text-align: center !important;
+}
+
+.erp-row-actions-trigger,
+.erp-actions-menu-trigger,
+button.erp-more-btn,
+[data-row-actions-trigger] {
+  width: var(--mahaly-actions-btn) !important;
+  height: var(--mahaly-actions-btn) !important;
+  min-width: var(--mahaly-actions-btn) !important;
+  min-height: var(--mahaly-actions-btn) !important;
+  padding: 0 !important;
+  border-radius: var(--mahaly-btn-radius) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  color: #64748b !important;
+}
+
+.erp-row-actions-trigger:hover,
+.erp-actions-menu-trigger:hover,
+button.erp-more-btn:hover,
+[data-row-actions-trigger]:hover {
+  border-color: var(--shell-orange, var(--mahaly-accent)) !important;
+  color: var(--shell-orange, var(--mahaly-accent)) !important;
+  background: transparent !important;
+}
+
+/* Hidden selection column — 28px */
+th.erp-select-col,
+td.erp-select-col,
+th[data-col="select"],
+td[data-col="select"] {
+  width: var(--mahaly-select-col-w) !important;
+  min-width: var(--mahaly-select-col-w) !important;
+  max-width: var(--mahaly-select-col-w) !important;
+}
+
+/* --------------------------------------------------------------------------
+   6) Global control radius 5px + input height 36px
+   -------------------------------------------------------------------------- */
+[data-slot="sidebar-inset"] :where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea,
+  .erp-input,
+  .erp-select,
+  button:not(.app-icon-button):not(.app-split-trigger):not(.app-notification-trigger):not(.app-fullscreen-trigger):not(.sidebar-analytics-button):not([data-sidebar="menu-button"]):not([data-sidebar="menu-sub-button"])
+) {
+  border-radius: var(--mahaly-btn-radius) !important;
+}
+
+[data-slot="sidebar-inset"] :where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="date"]):not([type="hidden"]),
+  select,
+  .erp-input,
+  .erp-select
+) {
+  height: var(--mahaly-input-h) !important;
+  min-height: var(--mahaly-input-h) !important;
+}
+
+/* Notes / upload / location keep natural height */
+[data-slot="sidebar-inset"] textarea,
+[data-slot="sidebar-inset"] input[type="file"],
+[data-slot="sidebar-inset"] [data-field="notes"],
+[data-slot="sidebar-inset"] [data-field="documents"],
+[data-slot="sidebar-inset"] [data-field="location"] {
+  height: auto !important;
+  min-height: unset !important;
+}
+
+/* --------------------------------------------------------------------------
+   7) Modals / drawers — radius 8 / headers 46|56 / footer 46 / controls 36
+   -------------------------------------------------------------------------- */
+[data-slot="dialog-content"],
+[role="dialog"],
+.erp-modal,
+.erp-drawer,
+.hr-modal-panel,
+.emp-reg-modal,
+[data-mahaly-modal] {
+  border-radius: var(--mahaly-modal-radius) !important;
+}
+
+[data-slot="dialog-header"],
+.erp-modal-header,
+.hr-modal-header,
+[data-mahaly-modal-header]:not([data-has-description="true"]) {
+  box-sizing: border-box !important;
+  min-height: var(--mahaly-modal-header-simple-h) !important;
+  height: var(--mahaly-modal-header-simple-h) !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+[data-slot="dialog-header"]:has(p),
+.erp-modal-header:has(p),
+.hr-modal-header:has(p),
+[data-mahaly-modal-header][data-has-description="true"] {
+  min-height: var(--mahaly-modal-header-desc-h) !important;
+  height: var(--mahaly-modal-header-desc-h) !important;
+}
+
+[data-slot="dialog-footer"],
+.erp-modal-footer,
+.hr-modal-footer,
+[data-mahaly-modal-footer] {
+  box-sizing: border-box !important;
+  min-height: var(--mahaly-modal-footer-h) !important;
+  height: var(--mahaly-modal-footer-h) !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+[data-slot="dialog-content"] :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, button),
+.erp-modal :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, button),
+.hr-modal-panel :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, button) {
+  height: var(--mahaly-modal-control-h) !important;
+  min-height: var(--mahaly-modal-control-h) !important;
+  border-radius: var(--mahaly-btn-radius) !important;
+}
+
+[data-slot="dialog-content"] textarea,
+.erp-modal textarea,
+.hr-modal-panel textarea {
+  height: auto !important;
+  min-height: 72px !important;
+  border-radius: var(--mahaly-btn-radius) !important;
+}
+
+/* Unified cancel / back + save in modals */
+.erp-modal-cancel,
+.erp-modal-back,
+button[data-modal-action="cancel"],
+button[data-modal-action="back"] {
+  height: var(--mahaly-modal-control-h) !important;
+  border-radius: var(--mahaly-btn-radius) !important;
+  border: 1px solid #e2e8f0 !important;
+  background: #ffffff !important;
+  color: #334155 !important;
+  font-size: var(--mahaly-add-btn-font) !important;
+  font-weight: 700 !important;
+}
+
+.erp-modal-save,
+button[data-modal-action="save"],
+.erp-add-save-action {
+  height: var(--mahaly-modal-control-h) !important;
+  border-radius: var(--mahaly-btn-radius) !important;
+  font-size: var(--mahaly-add-btn-font) !important;
+  font-weight: 800 !important;
+}
+
+/* Mobile: keep columns + export + search; hide advanced + view toggle */
+@media (max-width: 767px) {
+  .erp-table-tools .erp-view-toggle,
+  .erp-table-tools .erp-advanced-search-btn,
+  .erp-search-bar-advanced,
+  .erp-table-tools [data-toolbar="view-toggle"],
+  .erp-table-tools [data-toolbar="advanced-search"] {
+    display: none !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Header layout lock — image 2
+   RTL screen: [FS][تثبيت][EN][Bell][Branch] …… [Toggle]
+   LTR screen: [Toggle] …… [Branch][Bell][EN][تثبيت][FS]
+   -------------------------------------------------------------------------- */
+.app-shell-header {
+  width: 100% !important;
+  display: block !important;
+}
+
+.app-shell-header .app-topbar-primary {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 0.45rem !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.app-shell-header .app-topbar-start,
+.app-shell-header .app-topbar-actions {
+  display: flex !important;
+  align-items: center !important;
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+}
+
+.app-shell-header .app-topbar-spacer {
+  flex: 1 1 auto !important;
+  min-width: 0.75rem !important;
+  pointer-events: none !important;
+}
+
+.app-shell-header .app-topbar-actions {
+  gap: 0.45rem !important;
+  direction: ltr !important;
+}
+
+/* Both AR/EN: [Toggle] …… [Branch][Bell][EN][تثبيت][FS] — toggle on the left */
+.app-shell-header .app-topbar-start {
+  order: 1 !important;
+}
+.app-shell-header .app-topbar-spacer {
+  order: 2 !important;
+}
+.app-shell-header .app-topbar-actions {
+  order: 3 !important;
+  flex-direction: row !important;
+}
+/* Hard kill legacy 3-column header grid — DOM order in App.tsx owns layout */
+.app-shell-header,
+.app-shell-header .app-topbar-primary,
+.app-sticky-shell .app-shell-header .app-topbar-primary,
+[data-slot="sidebar-inset"] .app-shell-header .app-topbar-primary {
+  display: flex !important;
+  grid-template-columns: none !important;
+  grid-template-rows: none !important;
+}
+.app-shell-header .app-topbar-primary {
+  flex-direction: row !important;
+  width: 100% !important;
+}
+.app-shell-header .app-topbar-spacer {
+  flex: 1 1 auto !important;
+  display: block !important;
+  min-width: 12px !important;
+}

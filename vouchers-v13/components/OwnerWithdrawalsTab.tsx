@@ -3,6 +3,7 @@
  * Exact port from ma7aly-erp.ai.studio vouchers submenu.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import {
   Wallet,
   Plus,
@@ -24,6 +25,15 @@ import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { SearchableSelect } from './ui/SearchableSelect';
 import { ExportShareModal } from './ExportShareModal';
+import {
+  loadCanvasCashVouchers,
+  loadCashVoucherMeta,
+  persistCanvasCashVoucher,
+  removeCanvasCashVoucher,
+  type CanvasCashVoucherRow,
+} from '@/lib/canvas/cashVoucherPersistence';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
+import { eWalletsApi } from '@/lib/api/banking';
 
 type Lang = 'ar' | 'en';
 
@@ -31,6 +41,7 @@ type WithdrawType = 'vault' | 'bank';
 
 type OwnerWithdrawal = {
   id: string;
+  apiId?: string;
   documentNo: string;
   ownerName: string;
   date: string;
@@ -38,6 +49,8 @@ type OwnerWithdrawal = {
   withdrawnFrom: string;
   withdrawType: WithdrawType;
   bankName?: string;
+  treasuryId?: string;
+  bankAccountId?: string;
   isWalletTransfer?: boolean;
   selectedWallet?: string;
   isInstaTransfer?: boolean;
@@ -53,46 +66,28 @@ type WalletOption = {
   employee: string;
 };
 
-/** Studio sample rows inside `sj` */
-const buildInitialRows = (isAr: boolean): OwnerWithdrawal[] => [
-  {
-    id: 'WD-123456',
-    documentNo: '123456',
-    ownerName: 'أ. عبد الرحمن مؤسس المنشأة',
-    date: '2026-10-15',
-    amount: 5000,
-    withdrawnFrom: isAr ? 'خزنة فرعية هاني' : 'Vault - Hany',
-    withdrawType: 'vault',
-    notes: 'مسحوبات دورية',
-    source: 'vault',
-  },
-  {
-    id: 'WD-123457',
-    documentNo: '123457',
-    ownerName: 'شركة جروب مالك فرعي',
-    date: '2026-10-16',
-    amount: 15000,
-    withdrawnFrom: isAr ? 'حساب البنك (البنك الأهلي)' : 'Bank Account (NBE)',
-    withdrawType: 'bank',
-    bankName: 'البنك الأهلي المصري',
-    notes: 'تحويل بنكي للمالك',
-    source: 'bank',
-  },
-];
-
-/** Studio `tj` / `Li` wallet options */
-const WALLET_OPTIONS: WalletOption[] = [
-  { id: '1', name: 'فودافون كاش 2', number: '01211932200', employee: 'هانى' },
-  { id: '2', name: 'انستا 1', number: '0102003005', employee: 'أحمد' },
-  { id: '3', name: 'اورنج كاش 3', number: '01144556677', employee: 'حسين' },
-  { id: '4', name: 'فودافون كاش 1', number: '01099887766', employee: 'محمود' },
-  { id: '5', name: 'انستا باي - الإدارة', number: '01555667788', employee: 'خالد' },
-];
-
-const INSTA_ACCOUNTS = [
-  { id: 'i1', name: 'ahmed@instapay' },
-  { id: 'i2', name: 'hany@instapay' },
-];
+function ownerWithdrawalFromCanvas(c: CanvasCashVoucherRow): OwnerWithdrawal {
+  const withdrawType = (c.withdrawType || c.source || 'vault') as WithdrawType;
+  return {
+    id: c.id,
+    apiId: c.apiId,
+    documentNo: c.documentNo,
+    ownerName: c.ownerName,
+    date: c.date,
+    amount: c.amount,
+    withdrawnFrom: c.withdrawnFrom || '',
+    withdrawType,
+    bankName: c.bankName,
+    treasuryId: c.treasuryId,
+    bankAccountId: c.bankAccountId,
+    isWalletTransfer: c.isWalletTransfer,
+    selectedWallet: c.selectedWallet,
+    isInstaTransfer: c.isInstaTransfer,
+    selectedInsta: c.selectedInsta,
+    notes: c.notes,
+    source: withdrawType,
+  };
+}
 
 /** Studio `Li` — searchable wallet table dropdown */
 function WalletSelect({
@@ -100,11 +95,13 @@ function WalletSelect({
   onChange,
   isAr,
   placeholder,
+  options,
 }: {
   value: string;
   onChange: (name: string) => void;
   isAr: boolean;
   placeholder?: string;
+  options: WalletOption[];
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -124,7 +121,7 @@ function WalletSelect({
     }
   }, [open]);
 
-  const selected = WALLET_OPTIONS.find(
+  const selected = options.find(
     (w) => w.number === value || w.name === value || w.id === value,
   );
   const label = selected
@@ -182,7 +179,14 @@ function WalletSelect({
                 </tr>
               </thead>
               <tbody>
-                {WALLET_OPTIONS.map((w) => {
+                {options.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="p-3 text-slate-400 font-bold">
+                      {isAr ? 'لا توجد محافظ في النظام' : 'No wallets in system'}
+                    </td>
+                  </tr>
+                ) : null}
+                {options.map((w) => {
                   const active = value === w.number || value === w.name || value === w.id;
                   return (
                     <tr
@@ -286,23 +290,13 @@ function RowActionsMenu({
 export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
   const isAr = lang === 'ar';
 
-  const owners = useMemo(
-    () => [
-      { id: '1', name: isAr ? 'أ. عبد الرحمن مؤسس المنشأة' : 'Mr. Abdelrahman - Founder' },
-      { id: '2', name: isAr ? 'شركة جروب مالك فرعي' : 'Group Co. - Sub-owner' },
-      { id: '3', name: isAr ? 'أ. محمود مالك فرعي' : 'Mr. Mahmoud - Sub-owner' },
-    ],
-    [isAr],
-  );
-
-  const banks = useMemo(
-    () => [
-      { id: 'b1', name: isAr ? 'البنك الأهلي المصري' : 'National Bank of Egypt' },
-      { id: 'b2', name: isAr ? 'بنك مصر' : 'Banque Misr' },
-      { id: 'b3', name: isAr ? 'بنك CIB' : 'CIB Bank' },
-    ],
-    [isAr],
-  );
+  const [owners, setOwners] = useState<{ id: string; name: string }[]>([]);
+  const [banks, setBanks] = useState<{ id: string; name: string }[]>([]);
+  const [treasuries, setTreasuries] = useState<{ id: string; name: string }[]>([]);
+  const [walletOptions, setWalletOptions] = useState<WalletOption[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [treasuryId, setTreasuryId] = useState('');
+  const [bankAccountId, setBankAccountId] = useState('');
 
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -330,7 +324,56 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
   const [selectedInsta, setSelectedInsta] = useState('');
   const [notes, setNotes] = useState('');
 
-  const [rows, setRows] = useState<OwnerWithdrawal[]>(() => buildInitialRows(true));
+  const [rows, setRows] = useState<OwnerWithdrawal[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const [list, meta, wallets] = await Promise.all([
+          loadCanvasCashVouchers('owner_withdrawal'),
+          loadCashVoucherMeta().catch(() => null),
+          eWalletsApi.list().catch(() => [] as any[]),
+        ]);
+        if (cancelled) return;
+        setRows(list.map(ownerWithdrawalFromCanvas));
+        if (meta) {
+          setOwners(
+            (meta.owners || []).map((name, i) => ({ id: `o-${i}`, name })),
+          );
+          const treas = (meta.treasuries || []).map((t) => ({
+            id: t.id,
+            name: t.name_ar || t.code,
+          }));
+          setTreasuries(treas);
+          if (treas[0]?.id) setTreasuryId((prev) => prev || treas[0].id);
+          setBanks(
+            (meta.bank_accounts || []).map((b) => ({
+              id: b.id,
+              name: b.bank_name ? `${b.bank_name} — ${b.name_ar}` : b.name_ar,
+            })),
+          );
+        }
+        setWalletOptions(
+          (Array.isArray(wallets) ? wallets : []).map((w: any) => ({
+            id: String(w.id),
+            name: String(w.name_ar || w.code || w.id),
+            number: String(w.wallet_number || ''),
+            employee: String(w.provider_name || ''),
+          })),
+        );
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const stop = whenCanvasAuthReady('mahaly-vouchers-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, []);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -350,10 +393,11 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
     setOwnerName('');
     setDate(new Date().toISOString().split('T')[0]);
     setWithdrawType('vault');
+    setTreasuryId(treasuries[0]?.id || '');
+    setBankAccountId('');
     setAmount('');
     setIsWalletTransfer(false);
     setSelectedWallet('');
-    setBankName('');
     setIsInstaTransfer(false);
     setSelectedInsta('');
     setNotes('');
@@ -368,10 +412,10 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
           row.documentNo.toLowerCase().includes(search.toLowerCase());
         if (!advOpen) return quick;
         const docOk = row.documentNo.toLowerCase().includes(fDoc.toLowerCase());
-        const ownerOk = row.ownerName.toLowerCase().includes(fOwner.toLowerCase());
+        const ownerOk = !fOwner || row.ownerName === fOwner;
         const dateOk = row.date.includes(fDate);
         const amountOk = row.amount.toString().includes(fAmount);
-        const sourceOk = row.withdrawnFrom.toLowerCase().includes(fSource.toLowerCase());
+        const sourceOk = !fSource || row.withdrawnFrom === fSource;
         return quick && docOk && ownerOk && dateOk && amountOk && sourceOk;
       }),
     [rows, search, advOpen, fDoc, fOwner, fDate, fAmount, fSource],
@@ -384,6 +428,8 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
 
   const openAdd = () => {
     resetForm();
+    if (owners[0]?.name) setOwnerName(owners[0].name);
+    if (treasuries[0]?.id) setTreasuryId(treasuries[0].id);
     setModalOpen(true);
   };
 
@@ -392,6 +438,8 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
     setOwnerName(row.ownerName);
     setDate(row.date || new Date().toISOString().split('T')[0]);
     setWithdrawType(row.withdrawType || row.source || 'vault');
+    setTreasuryId(row.treasuryId || treasuries[0]?.id || '');
+    setBankAccountId(row.bankAccountId || '');
     setAmount(String(row.amount));
     setIsWalletTransfer(!!row.isWalletTransfer);
     setSelectedWallet(row.selectedWallet || '');
@@ -407,43 +455,71 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
     setDetailsOpen(true);
   };
 
-  const onDelete = (row: OwnerWithdrawal) => {
+  const onDelete = async (row: OwnerWithdrawal) => {
     if (
-      !window.confirm(
+      !await confirmDelete(
         isAr ? 'هل أنت متأكد من حذف إذن السحب؟' : 'Are you sure you want to delete this withdrawal?',
       )
     ) {
       return;
     }
-    setRows((prev) => prev.filter((r) => r.id !== row.id));
-    notify(isAr ? 'تم حذف إذن السحب بنجاح' : 'Withdrawal deleted successfully');
+    try {
+      const canvasRow: CanvasCashVoucherRow = {
+        id: row.id,
+        apiId: row.apiId,
+        documentNo: row.documentNo,
+        ownerName: row.ownerName,
+        date: row.date,
+        amount: row.amount,
+        withdrawnFrom: row.withdrawnFrom,
+        withdrawType: row.withdrawType,
+        bankName: row.bankName,
+        isWalletTransfer: row.isWalletTransfer,
+        selectedWallet: row.selectedWallet,
+        isInstaTransfer: row.isInstaTransfer,
+        selectedInsta: row.selectedInsta,
+        notes: row.notes,
+        source: row.source,
+      };
+      await removeCanvasCashVoucher('owner_withdrawal', canvasRow);
+      setRows((prev) => prev.filter((r) => r.id !== row.id));
+      notify(isAr ? 'تم حذف إذن السحب بنجاح' : 'Withdrawal deleted successfully');
+    } catch (err: unknown) {
+      console.error(err);
+      const message = err instanceof Error ? err.message : '';
+      alert(message || (isAr ? 'فشل الحذف' : 'Delete failed'));
+    }
   };
 
-  const onSave = () => {
+  const onSave = async () => {
+    if (saving) return;
     if (!ownerName || !amount) {
       alert(isAr ? 'يرجى إكمال البيانات الأساسية' : 'Please complete basic info');
       return;
     }
-    const withdrawnFrom =
-      withdrawType === 'vault'
-        ? isAr
-          ? 'خزنة فرعية هاني'
-          : 'Vault - Hany'
-        : isAr
-          ? `حساب البنك (${bankName})`
-          : `Bank Account (${bankName})`;
-
-    const payload: OwnerWithdrawal = {
-      id: editingId || `WD-${Date.now()}`,
-      documentNo: editingId
-        ? rows.find((r) => r.id === editingId)?.documentNo || String(123458 + rows.length)
-        : String(123458 + rows.length),
+    if (withdrawType === 'vault' && !treasuryId) {
+      alert(isAr ? 'يرجى اختيار خزينة من النظام' : 'Please select a treasury');
+      return;
+    }
+    if (withdrawType === 'bank' && !bankAccountId) {
+      alert(isAr ? 'يرجى اختيار حساب بنكي من النظام' : 'Please select a bank account');
+      return;
+    }
+    const existing = editingId ? rows.find((r) => r.id === editingId) : undefined;
+    const treasuryLabel = treasuries.find((t) => t.id === treasuryId)?.name || '';
+    const bankLabel = banks.find((b) => b.id === bankAccountId)?.name || bankName;
+    const canvasRow: CanvasCashVoucherRow = {
+      id: existing?.id || `tmp-${Date.now()}`,
+      apiId: existing?.apiId,
+      documentNo: existing?.documentNo || '',
       ownerName,
       date,
       amount: Number(amount),
-      withdrawnFrom,
       withdrawType,
-      bankName,
+      bankName: bankLabel,
+      treasuryId: withdrawType === 'vault' ? treasuryId : undefined,
+      bankAccountId: withdrawType === 'bank' ? bankAccountId : undefined,
+      withdrawnFrom: withdrawType === 'vault' ? treasuryLabel : bankLabel,
       isWalletTransfer,
       selectedWallet,
       isInstaTransfer,
@@ -451,15 +527,27 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
       notes,
       source: withdrawType,
     };
-
-    if (editingId) {
-      setRows((prev) => prev.map((r) => (r.id === editingId ? payload : r)));
-      notify(isAr ? 'تم تحديث إذن السحب بنجاح' : 'Withdrawal updated successfully');
-    } else {
-      setRows((prev) => [payload, ...prev]);
-      notify(isAr ? 'تم حفظ إذن السحب بنجاح' : 'Withdrawal saved successfully');
+    setSaving(true);
+    try {
+      const saved = await persistCanvasCashVoucher('owner_withdrawal', canvasRow, {
+        isNew: !existing?.apiId,
+      });
+      const next = ownerWithdrawalFromCanvas(saved);
+      if (existing) {
+        setRows((prev) => prev.map((r) => (r.id === existing.id ? next : r)));
+        notify(isAr ? 'تم تحديث إذن السحب بنجاح' : 'Withdrawal updated successfully');
+      } else {
+        setRows((prev) => [next, ...prev.filter((r) => r.id !== next.id && r.apiId !== next.apiId)]);
+        notify(isAr ? 'تم حفظ إذن السحب بنجاح' : 'Withdrawal saved successfully');
+      }
+      resetForm();
+    } catch (err: unknown) {
+      console.error(err);
+      const message = err instanceof Error ? err.message : '';
+      alert(message || (isAr ? 'فشل حفظ السحب' : 'Failed to save withdrawal'));
+    } finally {
+      setSaving(false);
     }
-    resetForm();
   };
 
   const exportRows = filtered.map((r) => ({
@@ -636,19 +724,18 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
                     </div>
                   </td>
                   <td className="px-1 py-[1.5px]">
-                    <div className="relative h-[34px]">
-                      <Search
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
-                        size={13}
-                      />
-                      <input
-                        type="text"
-                        value={fOwner}
-                        onChange={(e) => setFOwner(e.target.value)}
-                        placeholder={isAr ? 'بحث...' : 'Search...'}
-                        className="w-full h-full pl-8 pr-2 rtl:pr-8 rtl:pl-2 text-[11px] font-bold bg-transparent border border-transparent rounded-[3px] focus:bg-white focus:border-[#FF6900] outline-none transition-all"
-                      />
-                    </div>
+                    <select
+                      value={fOwner}
+                      onChange={(e) => setFOwner(e.target.value)}
+                      className="w-full h-[34px] text-[11px] font-bold bg-transparent border border-transparent rounded-[3px] focus:bg-white focus:border-[#FF6900] outline-none transition-all cursor-pointer"
+                    >
+                      <option value="">{isAr ? 'كل الملاك' : 'All owners'}</option>
+                      {owners.map((o) => (
+                        <option key={o.id} value={o.name}>
+                          {o.name}
+                        </option>
+                      ))}
+                    </select>
                   </td>
                   <td className="px-1 py-[1.5px]">
                     <input
@@ -674,19 +761,23 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
                     </div>
                   </td>
                   <td className="px-1 py-[1.5px]">
-                    <div className="relative h-[34px]">
-                      <Search
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
-                        size={13}
-                      />
-                      <input
-                        type="text"
-                        value={fSource}
-                        onChange={(e) => setFSource(e.target.value)}
-                        placeholder={isAr ? 'بحث...' : 'Search...'}
-                        className="w-full h-full pl-8 pr-2 rtl:pr-8 rtl:pl-2 text-[11px] font-bold bg-transparent border border-transparent rounded-[3px] focus:bg-white focus:border-[#FF6900] outline-none transition-all"
-                      />
-                    </div>
+                    <select
+                      value={fSource}
+                      onChange={(e) => setFSource(e.target.value)}
+                      className="w-full h-[34px] text-[11px] font-bold bg-transparent border border-transparent rounded-[3px] focus:bg-white focus:border-[#FF6900] outline-none transition-all cursor-pointer"
+                    >
+                      <option value="">{isAr ? 'كل المصادر' : 'All sources'}</option>
+                      {treasuries.map((t) => (
+                        <option key={`t-${t.id}`} value={t.name}>
+                          {t.name}
+                        </option>
+                      ))}
+                      {banks.map((b) => (
+                        <option key={`b-${b.id}`} value={b.name}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
                   </td>
                   <td className="px-1 py-[1.5px]" />
                   <td className="px-1 py-[1.5px]" />
@@ -853,23 +944,57 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
                       {isAr ? 'السحب من :' : 'Withdraw From:'}
                     </label>
                     <select
-                      value={withdrawType}
+                      value={
+                        withdrawType === 'vault'
+                          ? `vault:${treasuryId || ''}`
+                          : `bank:${bankAccountId || ''}`
+                      }
                       onChange={(e) => {
-                        const next = e.target.value as WithdrawType;
-                        setWithdrawType(next);
-                        if (next === 'vault') {
+                        const raw = e.target.value;
+                        if (raw.startsWith('vault:')) {
+                          setWithdrawType('vault');
+                          setTreasuryId(raw.slice(6));
+                          setBankAccountId('');
                           setBankName('');
                           setIsInstaTransfer(false);
                           setSelectedInsta('');
-                        } else {
+                        } else if (raw.startsWith('bank:')) {
+                          const id = raw.slice(5);
+                          setWithdrawType('bank');
+                          setBankAccountId(id);
+                          setBankName(banks.find((b) => b.id === id)?.name || '');
                           setIsWalletTransfer(false);
                           setSelectedWallet('');
                         }
                       }}
                       className="w-full h-10 border border-gray-300 rounded-[5px] px-3 text-xs font-bold focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-2xs cursor-pointer"
                     >
-                      <option value="vault">{isAr ? 'خزينه فرعيه هانى' : 'Sub-Vault Hany'}</option>
-                      <option value="bank">{isAr ? 'حساب البنك' : 'Bank Account'}</option>
+                      <optgroup label={isAr ? 'خزائن النظام' : 'System treasuries'}>
+                        {treasuries.length === 0 ? (
+                          <option value="vault:" disabled>
+                            {isAr ? 'لا توجد خزائن' : 'No treasuries'}
+                          </option>
+                        ) : (
+                          treasuries.map((t) => (
+                            <option key={t.id} value={`vault:${t.id}`}>
+                              {t.name}
+                            </option>
+                          ))
+                        )}
+                      </optgroup>
+                      <optgroup label={isAr ? 'حسابات بنكية' : 'Bank accounts'}>
+                        {banks.length === 0 ? (
+                          <option value="bank:" disabled>
+                            {isAr ? 'لا توجد حسابات' : 'No bank accounts'}
+                          </option>
+                        ) : (
+                          banks.map((b) => (
+                            <option key={b.id} value={`bank:${b.id}`}>
+                              {b.name}
+                            </option>
+                          ))
+                        )}
+                      </optgroup>
                     </select>
                   </div>
 
@@ -912,20 +1037,11 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
                     />
                   </div>
 
-                  {withdrawType === 'bank' && (
-                    <div className="space-y-1">
-                      <SearchableSelect
-                        label={isAr ? 'اختر حساب بنكى' : 'Select Bank Account'}
-                        placeholder={isAr ? 'اختر البنك...' : 'Select Bank...'}
-                        options={banks.map((b) => b.name)}
-                        value={bankName}
-                        onChange={setBankName}
-                        isAr={isAr}
-                        triggerClassName="rounded-[5px] h-10 shadow-2xs"
-                        containerClassName="space-y-1"
-                      />
+                  {withdrawType === 'bank' && banks.length > 0 && !bankAccountId ? (
+                    <div className="space-y-1 text-[11px] font-bold text-rose-500">
+                      {isAr ? 'اختر حساباً بنكياً من القائمة أعلاه' : 'Select a bank account above'}
                     </div>
-                  )}
+                  ) : null}
 
                   {withdrawType === 'bank' && isInstaTransfer && (
                     <div className="space-y-1">
@@ -940,9 +1056,10 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
                         <option value="">
                           {isAr ? 'اختر حساب انستا...' : 'Select Insta Account...'}
                         </option>
-                        {INSTA_ACCOUNTS.map((a) => (
+                        {walletOptions.map((a) => (
                           <option key={a.id} value={a.name}>
                             {a.name}
+                            {a.number ? ` (${a.number})` : ''}
                           </option>
                         ))}
                       </select>
@@ -958,6 +1075,7 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
                         value={selectedWallet}
                         onChange={setSelectedWallet}
                         isAr={isAr}
+                        options={walletOptions}
                         placeholder={isAr ? 'اختر المحفظة' : 'Select Wallet'}
                       />
                     </div>
@@ -987,11 +1105,15 @@ export function OwnerWithdrawalsTab({ lang }: { lang: Lang }) {
                 </button>
                 <button
                   type="button"
-                  onClick={onSave}
-                  className="px-6 h-[32px] rounded-[8px] text-white bg-[#FF6900] font-black hover:bg-orange-600 transition-all shadow-xs active:scale-95 flex items-center gap-2 text-xs cursor-pointer"
+                  disabled={saving}
+                  onClick={() => void onSave()}
+                  className={cn(
+                    'px-6 h-[32px] rounded-[8px] text-white bg-[#FF6900] font-black hover:bg-orange-600 transition-all shadow-xs active:scale-95 flex items-center gap-2 text-xs',
+                    saving ? 'opacity-60 cursor-not-allowed pointer-events-none' : 'cursor-pointer',
+                  )}
                 >
                   <Save className="w-3.5 h-3.5" />
-                  {isAr ? 'حفظ' : 'Save'}
+                  {saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ' : 'Save'}
                 </button>
               </div>
             </motion.div>

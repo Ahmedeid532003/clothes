@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from calendar import monthrange
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -14,6 +16,7 @@ from erp.dates import parse_optional_date, parse_required_date
 from erp.hr_payroll_models import (
     AllowanceItem,
     AttendanceImportBatch,
+    AttendancePermitType,
     AttendanceRecord,
     BonusItem,
     DeductionItem,
@@ -24,6 +27,7 @@ from erp.hr_payroll_models import (
     EmployeeCommissionRecord,
     EmployeeDeduction,
     EmployeeLeave,
+    IdentityDocumentType,
     LeaveType,
     OfficialHoliday,
     PayrollPayment,
@@ -35,7 +39,7 @@ from erp.hr_structure_models import EmployeeProfile, EmployeeSalaryIncrease, Wor
 from erp.models import Branch, User
 from erp.services.hr_employee_data import _dec, _pay_totals
 
-_USING = "tenant"
+_USING = erp_alias()
 _QUANT = Decimal("0.01")
 _WEEKDAY_MAP = {
     0: "monday",
@@ -65,6 +69,24 @@ def _next_code(prefix: str, model, field: str = "code") -> str:
     return f"{prefix}-{n:02d}"
 
 
+def _next_doc_code(prefix: str, model) -> str:
+    """Human document codes like DSB-0001 / ADV-0001."""
+    existing = (
+        model.objects.using(_USING)
+        .filter(code__startswith=f"{prefix}-")
+        .order_by("-code")
+        .values_list("code", flat=True)
+        .first()
+    )
+    n = 1
+    if existing:
+        try:
+            n = int(str(existing).rsplit("-", 1)[-1]) + 1
+        except ValueError:
+            n = model.objects.using(_USING).count() + 1
+    return f"{prefix}-{n:04d}"
+
+
 def _catalog_row(obj) -> dict:
     row = {
         "id": str(obj.pk),
@@ -74,7 +96,60 @@ def _catalog_row(obj) -> dict:
     }
     if hasattr(obj, "default_amount"):
         row["default_amount"] = str(obj.default_amount)
+    if hasattr(obj, "pay_mode"):
+        row["pay_mode"] = getattr(obj, "pay_mode", None) or "full"
+    if hasattr(obj, "custom_pay_label"):
+        row["custom_pay_label"] = getattr(obj, "custom_pay_label", "") or ""
     return row
+
+
+@transaction.atomic(using=erp_alias())
+def create_attendance_permit_type(
+    *,
+    name: str,
+    code: str | None = None,
+    pay_mode: str = "full",
+    custom_pay_label: str = "",
+) -> dict:
+    name = (name or "").strip()
+    if not name:
+        raise ValidationError("الاسم مطلوب.")
+    mode = (pay_mode or "full").strip().lower()
+    if mode not in {"full", "unpaid", "custom"}:
+        mode = "full"
+    final = (code or _next_code("PRM", AttendancePermitType)).strip().upper()
+    if AttendancePermitType.objects.using(_USING).filter(code=final).exists():
+        raise ValidationError(f"الكود '{final}' مستخدم.")
+    obj = AttendancePermitType.objects.using(_USING).create(
+        code=final,
+        name=name,
+        pay_mode=mode,
+        custom_pay_label=(custom_pay_label or "").strip(),
+    )
+    return _catalog_row(obj)
+
+
+@transaction.atomic(using=erp_alias())
+def update_attendance_permit_type(
+    pk,
+    *,
+    name: str,
+    pay_mode: str | None = None,
+    custom_pay_label: str | None = None,
+) -> dict:
+    obj = AttendancePermitType.objects.using(_USING).get(pk=pk, is_active=True)
+    obj.name = (name or "").strip()
+    if not obj.name:
+        raise ValidationError("الاسم مطلوب.")
+    if pay_mode is not None:
+        mode = (pay_mode or "full").strip().lower()
+        if mode not in {"full", "unpaid", "custom"}:
+            mode = "full"
+        obj.pay_mode = mode
+    if custom_pay_label is not None:
+        obj.custom_pay_label = (custom_pay_label or "").strip()
+    obj.save(using=_USING)
+    return _catalog_row(obj)
 
 
 # --- Catalog CRUD (generic) ---
@@ -84,7 +159,7 @@ def list_catalog(model) -> list[dict]:
     return [_catalog_row(x) for x in model.objects.using(_USING).filter(is_active=True)]
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_catalog(
     model,
     *,
@@ -106,7 +181,7 @@ def create_catalog(
     return _catalog_row(obj)
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def update_catalog(model, pk, *, name: str, default_amount=None) -> dict:
     obj = model.objects.using(_USING).get(pk=pk, is_active=True)
     obj.name = name.strip()
@@ -120,7 +195,7 @@ def update_catalog(model, pk, *, name: str, default_amount=None) -> dict:
     return _catalog_row(obj)
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def deactivate_catalog(model, pk) -> None:
     obj = model.objects.using(_USING).get(pk=pk)
     obj.is_active = False
@@ -144,7 +219,7 @@ def list_official_holidays() -> list[dict]:
     ]
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_official_holiday(*, name: str, holiday_date: str | None = None, is_recurring: bool = False, notes: str = "") -> dict:
     parsed = date.fromisoformat(holiday_date) if holiday_date else None
     h = OfficialHoliday.objects.using(_USING).create(
@@ -163,7 +238,7 @@ def create_official_holiday(*, name: str, holiday_date: str | None = None, is_re
     }
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def update_official_holiday(pk, data: dict) -> dict:
     h = OfficialHoliday.objects.using(_USING).get(pk=pk, is_active=True)
     if "name" in data:
@@ -186,7 +261,7 @@ def update_official_holiday(pk, data: dict) -> dict:
     }
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def deactivate_official_holiday(pk) -> None:
     OfficialHoliday.objects.using(_USING).filter(pk=pk).update(is_active=False)
 
@@ -315,7 +390,7 @@ def list_bonuses(*, year: int | None = None, month: int | None = None) -> list[d
     ]
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_bonus(data: dict) -> dict:
     emp = User.objects.using(_USING).get(pk=data["employee_id"], is_active=True)
     item = None
@@ -341,6 +416,15 @@ def create_bonus(data: dict) -> dict:
     }
 
 
+@transaction.atomic(using=erp_alias())
+def delete_bonus(pk) -> None:
+    try:
+        row = EmployeeBonus.objects.using(_USING).get(pk=pk)
+    except EmployeeBonus.DoesNotExist as exc:
+        raise ValidationError("المكافأة غير موجودة.") from exc
+    row.delete(using=_USING)
+
+
 def list_deductions(*, year: int | None = None, month: int | None = None) -> list[dict]:
     qs = EmployeeDeduction.objects.using(_USING).select_related("employee", "deduction_item")
     if year and month:
@@ -360,7 +444,7 @@ def list_deductions(*, year: int | None = None, month: int | None = None) -> lis
     ]
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_deduction(data: dict) -> dict:
     emp = User.objects.using(_USING).get(pk=data["employee_id"], is_active=True)
     item = None
@@ -386,6 +470,15 @@ def create_deduction(data: dict) -> dict:
     }
 
 
+@transaction.atomic(using=erp_alias())
+def delete_deduction(pk) -> None:
+    try:
+        row = EmployeeDeduction.objects.using(_USING).get(pk=pk)
+    except EmployeeDeduction.DoesNotExist as exc:
+        raise ValidationError("الخصم غير موجود.") from exc
+    row.delete(using=_USING)
+
+
 def list_allowance_assignments() -> list[dict]:
     return [
         {
@@ -403,7 +496,7 @@ def list_allowance_assignments() -> list[dict]:
     ]
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def upsert_allowance_assignment(data: dict) -> dict:
     emp = User.objects.using(_USING).get(pk=data["employee_id"], is_active=True)
     item = AllowanceItem.objects.using(_USING).get(pk=data["allowance_item_id"], is_active=True)
@@ -423,7 +516,7 @@ def upsert_allowance_assignment(data: dict) -> dict:
     }
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def deactivate_allowance_assignment(pk) -> None:
     EmployeeAllowanceAssignment.objects.using(_USING).filter(pk=pk).update(is_active=False)
 
@@ -447,7 +540,7 @@ def list_leaves() -> list[dict]:
     ]
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_leave(data: dict) -> dict:
     emp = User.objects.using(_USING).get(pk=data["employee_id"], is_active=True)
     lt = LeaveType.objects.using(_USING).get(pk=data["leave_type_id"], is_active=True)
@@ -590,7 +683,7 @@ def list_attendance(*, from_date: str | None = None, to_date: str | None = None,
     return [_serialize_attendance(r) for r in qs.order_by("-work_date")[:1000]]
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def upsert_attendance(data: dict) -> dict:
     emp = User.objects.using(_USING).get(pk=data["employee_id"], is_active=True)
     work_date = parse_required_date(data.get("work_date"))
@@ -628,14 +721,14 @@ def upsert_attendance(data: dict) -> dict:
     return _serialize_attendance(rec)
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def delete_attendance(record_id) -> None:
     deleted, _ = AttendanceRecord.objects.using(_USING).filter(pk=record_id).delete()
     if not deleted:
         raise ValidationError("السجل غير موجود.")
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def import_attendance_rows(actor, rows: list[dict], *, file_name: str = "") -> dict:
     batch = AttendanceImportBatch.objects.using(_USING).create(
         file_name=file_name or "import",
@@ -701,7 +794,7 @@ def list_commission_records(*, year: int | None = None, month: int | None = None
     ]
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_commission_record(data: dict) -> dict:
     emp = User.objects.using(_USING).get(pk=data["employee_id"], is_active=True)
     c = EmployeeCommissionRecord.objects.using(_USING).create(
@@ -980,7 +1073,7 @@ def list_payroll_statements(*, q: str = "") -> list[dict]:
     return [_serialize_payroll_statement(st) for st in qs[:500]]
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_payroll_statement(actor, data: dict) -> dict:
     from erp.models import Branch
 
@@ -1018,7 +1111,7 @@ def get_payroll_statement(pk) -> dict:
     return out
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def delete_payroll_statement(pk) -> None:
     PayrollStatement.objects.using(_USING).filter(pk=pk).delete()
 
@@ -1030,9 +1123,28 @@ def list_payroll_payments(*, year: int | None = None, month: int | None = None) 
     return [_serialize_payment(p) for p in qs.select_related("employee", "payment_type", "branch", "created_by").order_by("-payment_date")[:500]]
 
 
+@transaction.atomic(using=erp_alias())
+def delete_payroll_payment(pk) -> None:
+    deleted, _ = PayrollPayment.objects.using(_USING).filter(pk=pk).delete()
+    if not deleted:
+        raise ValidationError("إذن الصرف غير موجود.")
+
+
+@transaction.atomic(using=erp_alias())
+def deactivate_advance(pk) -> None:
+    adv = EmployeeAdvance.objects.using(_USING).filter(pk=pk, is_active=True).first()
+    if not adv:
+        raise ValidationError("السلفة غير موجودة.")
+    if _dec(adv.settled_amount) > 0:
+        raise ValidationError("لا يمكن حذف سلفة تمت تسوية جزء منها.")
+    adv.is_active = False
+    adv.save(using=_USING, update_fields=["is_active"])
+
+
 def _serialize_payment(p: PayrollPayment) -> dict:
     return {
         "id": str(p.pk),
+        "code": getattr(p, "code", None) or str(p.pk)[:8].upper(),
         **_emp_brief(p.employee),
         "payment_type_id": str(p.payment_type_id),
         "payment_type_name": p.payment_type.name,
@@ -1049,10 +1161,42 @@ def _serialize_payment(p: PayrollPayment) -> dict:
     }
 
 
-@transaction.atomic(using="tenant")
+def _resolve_payment_type(data: dict) -> PayrollPaymentType:
+    ensure_payment_types_seeded()
+    pt_id = data.get("payment_type_id") or data.get("payment_type")
+    if pt_id:
+        return PayrollPaymentType.objects.using(_USING).get(pk=pt_id, is_active=True)
+    code = str(data.get("payment_type_code") or "").strip().upper()
+    if code:
+        pt = PayrollPaymentType.objects.using(_USING).filter(code=code, is_active=True).first()
+        if pt:
+            return pt
+    kind = str(data.get("kind") or data.get("type") or "").strip().lower()
+    code_by_kind = {
+        "salary": "PT-01",
+        "مرتب": "PT-01",
+        "advance": "PT-02",
+        "سلفة": "PT-02",
+        "grant": "PT-03",
+        "منحة": "PT-03",
+        "advance_carried": "PT-04",
+        "سلفة مرحلة": "PT-04",
+    }
+    mapped = code_by_kind.get(kind)
+    if mapped:
+        pt = PayrollPaymentType.objects.using(_USING).filter(code=mapped, is_active=True).first()
+        if pt:
+            return pt
+    pt = PayrollPaymentType.objects.using(_USING).filter(is_active=True).order_by("code").first()
+    if not pt:
+        raise ValidationError("عرّف أنواع الصرف من الموارد البشرية أولاً.")
+    return pt
+
+
+@transaction.atomic(using=erp_alias())
 def create_payroll_payment(actor, data: dict) -> dict:
     emp = User.objects.using(_USING).get(pk=data["employee_id"], is_active=True)
-    pt = PayrollPaymentType.objects.using(_USING).get(pk=data["payment_type_id"], is_active=True)
+    pt = _resolve_payment_type(data)
     amount = _dec(data.get("amount", 0))
     if amount <= 0:
         raise ValidationError("المبلغ يجب أن يكون أكبر من صفر.")
@@ -1067,6 +1211,7 @@ def create_payroll_payment(actor, data: dict) -> dict:
         advance.save(using=_USING, update_fields=["settled_amount"])
     branch = emp.default_branch
     p = PayrollPayment.objects.using(_USING).create(
+        code=_next_doc_code("DSB", PayrollPayment),
         employee=emp,
         payment_type=pt,
         amount=amount,
@@ -1079,10 +1224,14 @@ def create_payroll_payment(actor, data: dict) -> dict:
         branch=branch,
         created_by=actor,
     )
+    from erp.services import financial_posting as fin_post
+
+    # Cash out + expense/advance JE (idempotent via source_type=payroll_payment)
+    fin_post.post_payroll_payment_financials(payment=p, user=actor)
     return _serialize_payment(p)
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_advance(actor, data: dict) -> dict:
     emp = User.objects.using(_USING).get(pk=data["employee_id"], is_active=True)
     amount = _dec(data.get("amount", 0))
@@ -1098,6 +1247,7 @@ def create_advance(actor, data: dict) -> dict:
     monthly = (amount / Decimal(months)).quantize(_QUANT) if is_scheduled and months else None
     branch = emp.default_branch
     a = EmployeeAdvance.objects.using(_USING).create(
+        code=_next_doc_code("ADV", EmployeeAdvance),
         employee=emp,
         amount=amount,
         advance_date=advance_date,
@@ -1125,6 +1275,7 @@ def _serialize_advance(a: EmployeeAdvance) -> dict:
     ]
     return {
         "id": str(a.pk),
+        "code": getattr(a, "code", None) or str(a.pk)[:8].upper(),
         **_emp_brief(a.employee),
         "amount": str(_dec(a.amount)),
         "settled_amount": str(_dec(a.settled_amount)),
@@ -1206,6 +1357,31 @@ def seed_hr_payroll_catalogs() -> dict:
     return created
 
 
+def ensure_payment_types_seeded() -> None:
+    """Payment types are required to post salary/advance vouchers — seed if missing."""
+    defaults = (
+        ("PT-01", "مرتب"),
+        ("PT-02", "سلفة"),
+        ("PT-03", "منحة"),
+        ("PT-04", "سلفة مرحلة"),
+    )
+    for code, name in defaults:
+        obj, created = PayrollPaymentType.objects.using(_USING).get_or_create(
+            code=code, defaults={"name": name, "is_active": True}
+        )
+        if not created and not obj.is_active:
+            obj.is_active = True
+            if not (obj.name or "").strip():
+                obj.name = name
+            obj.save(using=_USING, update_fields=["is_active", "name"])
+
+
 def ensure_payroll_seeded():
-    if BonusItem.objects.using(_USING).filter(is_active=True).count() == 0:
+    if (
+        BonusItem.objects.using(_USING).filter(is_active=True).count() == 0
+        or PayrollPaymentType.objects.using(_USING).filter(is_active=True).count() == 0
+        or LeaveType.objects.using(_USING).filter(is_active=True).count() == 0
+    ):
         seed_hr_payroll_catalogs()
+    else:
+        ensure_payment_types_seeded()

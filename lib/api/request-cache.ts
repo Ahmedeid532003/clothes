@@ -15,9 +15,12 @@ const PERSIST_FRAGMENTS = [
   '/inventory/brands/',
   '/inventory/classifications/',
   '/inventory/sizes/',
+  '/inventory/items/',
+  '/inventory/units/',
   '/inventory/colors/',
   '/inventory/supplier-types/',
   '/inventory/supplier-groups/',
+  '/inventory/suppliers/',
   '/inventory/products/',
   '/inventory/composite-products/',
   '/inventory/stock-balances/',
@@ -122,10 +125,17 @@ export function peekCached<T>(key: string): T | null {
 
 function storeHit<T>(key: string, data: T, ttlMs: number) {
   const existing = store.get(key);
-  const merged =
-    Array.isArray(existing?.data) && Array.isArray(data)
-      ? mergeListById(data as Array<{ id: string }>, existing.data as Array<{ id: string }>)
-      : data;
+  let merged: T = data;
+  if (Array.isArray(existing?.data) && Array.isArray(data)) {
+    // Empty fetch must not wipe a populated cache (heal/wipe races).
+    // A non-empty server list is the source of truth — do not keep extra
+    // cached rows or the same size/item appears twice.
+    if (data.length === 0 && (existing.data as unknown[]).length > 0) {
+      merged = existing.data as T;
+    } else {
+      merged = data;
+    }
+  }
   store.set(key, { data: merged, expiresAt: Date.now() + ttlMs });
   if (shouldPersist(key)) writeSessionBlob();
   return merged as T;
@@ -146,6 +156,10 @@ function revalidate<T>(key: string, fetcher: () => Promise<T>, ttlMs: number) {
   inflight.set(key, promise);
 }
 
+function isEmptyListCache(data: unknown): boolean {
+  return Array.isArray(data) && data.length === 0;
+}
+
 export async function cachedGet<T>(
   key: string,
   fetcher: () => Promise<T>,
@@ -153,11 +167,13 @@ export async function cachedGet<T>(
 ): Promise<T> {
   const now = Date.now();
   const hit = store.get(key);
-  if (hit && hit.expiresAt > now) {
+  // Empty list hits are never trusted — they hide real DB rows after wipe/heal
+  // or when create seeded a one-item cache before the first full fetch.
+  if (hit && hit.expiresAt > now && !isEmptyListCache(hit.data)) {
     return hit.data as T;
   }
 
-  if (hit) {
+  if (hit && !isEmptyListCache(hit.data)) {
     void revalidate(key, fetcher, ttlMs);
     return hit.data as T;
   }
@@ -212,20 +228,27 @@ export function removeCachedListItem<T extends { id: string }>(
 export function appendCachedListItem<T>(pathFragment: string, row: T) {
   const scope = cacheScope();
   let patched = false;
+  const rowId = (row as { id?: string })?.id;
   for (const [key, entry] of store) {
     if (!key.includes(pathFragment) || !key.includes(scope)) continue;
     if (!Array.isArray(entry.data)) continue;
+    const list = [...(entry.data as T[])];
+    const idx = rowId
+      ? list.findIndex((item) => (item as { id?: string }).id === rowId)
+      : -1;
+    if (idx >= 0) list[idx] = row;
+    else list.push(row);
     store.set(key, {
-      data: [...(entry.data as T[]), row],
+      data: list,
       expiresAt: entry.expiresAt,
     });
     patched = true;
   }
   if (!patched) {
-    store.set(cacheKey(pathFragment), {
-      data: [row],
-      expiresAt: Date.now() + 300_000,
-    });
+    // Do not seed a one-row list cache. That hid sibling DB rows until TTL
+    // expired because cachedGet treated the singleton as a full list hit.
+    writeSessionBlob();
+    return;
   }
   writeSessionBlob();
 }

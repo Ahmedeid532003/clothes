@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from django.db import transaction
@@ -13,7 +15,7 @@ from erp.accounting_models import GlAccount, JournalEntry, JournalLine
 from erp.services import catalog as catalog_service
 from erp.services.accounting_treasury import _audit
 
-_USING = "tenant"
+_USING = erp_alias()
 _QUANT = Decimal("0.01")
 
 

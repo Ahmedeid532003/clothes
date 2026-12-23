@@ -2,6 +2,8 @@
 from django.conf import settings
 from django.http import JsonResponse
 
+from core.middleware.cors_util import apply_cors_headers
+
 DEPLOY_HEADER = "HTTP_X_MAHALY_DEPLOY_KEY"
 DEPLOY_COOKIE = "mahaly_deploy_key"
 
@@ -44,7 +46,10 @@ class DeployGateMiddleware:
         if provided == self.access_code:
             return self.get_response(request)
 
-        return JsonResponse(
-            {"detail": "مطلوب كلمة دخول النظام (بوابة VPS)."},
-            status=401,
+        return apply_cors_headers(
+            request,
+            JsonResponse(
+                {"detail": "مطلوب كلمة دخول النظام (بوابة VPS)."},
+                status=401,
+            ),
         )

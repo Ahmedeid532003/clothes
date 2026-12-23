@@ -24,52 +24,33 @@ import { AnimatePresence, motion } from 'motion/react';
 import { cn } from '../lib/utils';
 import { ExportDataButton } from './ui/ExportDataButton';
 import { AccountMovementModal, type Movement } from './AccountMovementModal';
+import {
+  loadCanvasEWallets,
+  persistCanvasEWallet,
+  removeCanvasEWallet,
+  type CanvasEWallet,
+} from '@/lib/canvas/eWalletPersistence';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
+import { bankAccountsApi } from '@/lib/api/banking';
+import { fetchEmployees } from '@/lib/api/employees';
 
 type Lang = 'ar' | 'en';
 
 type EWallet = {
   id: string;
+  apiId?: string;
+  providerId?: string;
   methodName: 'wallet' | 'insta';
   phoneNumber: string;
   employeeName: string;
   bankAccount?: string;
+  bankAccountId?: string;
   isLinkedToBank?: boolean;
   isEmployeeActive?: boolean;
   balance: number;
 };
 
-const BANKS = [
-  { id: 'b1', nameAr: 'البنك الأهلي المصري', nameEn: 'National Bank of Egypt' },
-  { id: 'b2', nameAr: 'بنك مصر', nameEn: 'Banque Misr' },
-  { id: 'b3', nameAr: 'بنك CIB', nameEn: 'CIB Bank' },
-  { id: 'b4', nameAr: 'بنك QNB', nameEn: 'QNB Alahli' },
-];
-
-const EMPLOYEES = [
-  { id: 'e1', name: 'أحمد محمود' },
-  { id: 'e2', name: 'سارة خالد' },
-  { id: 'e3', name: 'محمد عادل' },
-  { id: 'e4', name: 'منى عبد الرحمن' },
-  { id: 'e5', name: 'كريم حسن' },
-];
-
-const INITIAL: EWallet[] = [
-  { id: '1', methodName: 'wallet', phoneNumber: '01011112222', employeeName: 'أحمد محمود', balance: 1400 },
-  { id: '2', methodName: 'insta', phoneNumber: '01122223333', employeeName: 'سارة خالد', balance: 2850.5 },
-  { id: '3', methodName: 'wallet', phoneNumber: '01233334444', employeeName: 'محمد عادل', balance: 0 },
-  { id: '4', methodName: 'insta', phoneNumber: '01044445555', employeeName: 'منى عبد الرحمن', balance: 520 },
-  { id: '5', methodName: 'wallet', phoneNumber: '01555556666', employeeName: 'كريم حسن', balance: 1200 },
-  { id: '6', methodName: 'insta', phoneNumber: '01166667777', employeeName: 'نورهان سعيد', balance: 3400 },
-  { id: '7', methodName: 'wallet', phoneNumber: '01277778888', employeeName: 'محمود سعد', balance: 950 },
-  { id: '8', methodName: 'insta', phoneNumber: '01088889999', employeeName: 'هالة سمير', balance: 410 },
-  { id: '9', methodName: 'wallet', phoneNumber: '01599990000', employeeName: 'طارق عزيز', balance: 1800 },
-  { id: '10', methodName: 'insta', phoneNumber: '01100001111', employeeName: 'فاطمة الزهراء', balance: 0 },
-  { id: '11', methodName: 'wallet', phoneNumber: '01211112222', employeeName: 'عمر الفاروق', balance: 760 },
-  { id: '12', methodName: 'insta', phoneNumber: '01022223333', employeeName: 'ياسر جلال', balance: 1250 },
-  { id: '13', methodName: 'wallet', phoneNumber: '01533334444', employeeName: 'ندى كمال', balance: 300 },
-  { id: '14', methodName: 'insta', phoneNumber: '01144445555', employeeName: 'علي منصور', balance: 2100 },
-  { id: '15', methodName: 'wallet', phoneNumber: '01255556666', employeeName: 'مريم صفوت', balance: 0 },
-];
+const INITIAL: EWallet[] = [];
 
 function money(n: number, isAr: boolean) {
   return `${(n ?? 0).toLocaleString(undefined, {
@@ -84,56 +65,48 @@ function methodLabel(m: string, isAr: boolean) {
   return m;
 }
 
+function methodFromProviderName(name: string): 'wallet' | 'insta' {
+  const n = String(name || '').trim().toLowerCase();
+  if (n === 'insta' || n === 'instapay' || n.includes('insta')) return 'insta';
+  return 'wallet';
+}
+
+function eWalletFromCanvas(c: CanvasEWallet): EWallet {
+  const methodName = methodFromProviderName(c.providerName);
+  const bankAccountId = c.bankAccountId || undefined;
+  const isLinkedToBank = methodName === 'insta' && !!bankAccountId;
+  return {
+    id: c.id,
+    apiId: c.apiId,
+    providerId: c.providerId,
+    methodName,
+    phoneNumber: c.walletNumber,
+    employeeName: isLinkedToBank ? '' : c.employeeName || '',
+    bankAccount: c.bankAccountLabel || '',
+    bankAccountId,
+    isLinkedToBank,
+    isEmployeeActive: !isLinkedToBank,
+    balance: c.balance,
+  };
+}
+
+function eWalletToCanvas(row: EWallet): CanvasEWallet {
+  const linked = row.methodName === 'insta' && row.isLinkedToBank && row.bankAccountId;
+  return {
+    id: row.id,
+    apiId: row.apiId,
+    providerName: row.methodName,
+    walletNumber: row.phoneNumber,
+    employeeName: linked ? '' : row.employeeName,
+    balance: row.balance,
+    providerId: row.providerId,
+    bankAccountId: linked ? row.bankAccountId : null,
+    bankAccountLabel: linked ? row.bankAccount : '',
+  };
+}
+
 function buildMovements(wallet: EWallet, isAr: boolean): Movement[] {
-  const label = methodLabel(wallet.methodName, isAr);
-  return [
-    {
-      id: 'ew1',
-      date: '2026-10-01',
-      docNo: 'WAL-2026-011',
-      docType: isAr ? 'تحصيل عبر محفظة' : 'Wallet Collection',
-      statement: isAr
-        ? `تحصيل دفعة عميل عبر ${label} (${wallet.phoneNumber})`
-        : `Customer collection via ${label} (${wallet.phoneNumber})`,
-      party: isAr ? 'عميل كاشير' : 'POS Customer',
-      type: 'in',
-      amount: 1200,
-      branch: 'cairo',
-    },
-    {
-      id: 'ew2',
-      date: '2026-10-03',
-      docNo: 'WAL-2026-044',
-      docType: isAr ? 'تحويل محفظة' : 'Wallet Transfer',
-      statement: isAr ? 'تحويل رصيد إلى خزينة الفرع' : 'Transfer balance to branch treasury',
-      party: isAr ? 'خزينة الفرع الرئيسي' : 'Main Branch Treasury',
-      type: 'out',
-      amount: 500,
-      branch: 'cairo',
-    },
-    {
-      id: 'ew3',
-      date: '2026-10-05',
-      docNo: 'WAL-2026-078',
-      docType: isAr ? 'تحصيل عبر محفظة' : 'Wallet Collection',
-      statement: isAr ? 'تحصيل قسط عميل' : 'Customer installment collection',
-      party: isAr ? 'عميل تقسيط' : 'Installment Customer',
-      type: 'in',
-      amount: 850,
-      branch: 'giza',
-    },
-    {
-      id: 'ew4',
-      date: '2026-10-07',
-      docNo: 'WAL-2026-102',
-      docType: isAr ? 'رسوم خدمة محفظة' : 'Wallet Service Fee',
-      statement: isAr ? 'خصم رسوم تشغيل المحفظة' : 'Wallet operating fee deduction',
-      party: isAr ? 'مزود الخدمة' : 'Service Provider',
-      type: 'out',
-      amount: 25,
-      branch: 'alex',
-    },
-  ];
+  return [];
 }
 
 function SearchableSelect({
@@ -202,28 +175,39 @@ function SearchableSelect({
               />
             </div>
             <div className="p-1 max-h-[220px] overflow-y-auto">
-              {filtered.length === 0 ? (
+              {filtered.length === 0 && !q.trim() ? (
                 <div className="p-4 text-center text-slate-400 text-xs font-bold italic">
-                  {isAr ? 'لا توجد نتائج' : 'No results found'}
+                  {isAr ? 'لا يوجد موظفون — اكتب الاسم يدوياً' : 'No employees — type a name'}
                 </div>
-              ) : (
-                filtered.map((opt) => (
-                  <div
-                    key={opt}
-                    onClick={() => {
-                      onChange(opt);
-                      setOpen(false);
-                      setQ('');
-                    }}
-                    className={cn(
-                      'px-3 py-2 text-xs font-bold cursor-pointer rounded-lg transition-colors',
-                      value === opt ? 'bg-orange-500 text-white' : 'text-slate-700 hover:bg-orange-50',
-                    )}
-                  >
-                    {opt}
-                  </div>
-                ))
-              )}
+              ) : null}
+              {q.trim() && !filtered.some((o) => o === q.trim()) ? (
+                <div
+                  onClick={() => {
+                    onChange(q.trim());
+                    setOpen(false);
+                    setQ('');
+                  }}
+                  className="px-3 py-2 text-xs font-bold cursor-pointer rounded-lg text-[#FF6900] hover:bg-orange-50"
+                >
+                  {isAr ? `استخدام «${q.trim()}»` : `Use “${q.trim()}”`}
+                </div>
+              ) : null}
+              {filtered.map((opt) => (
+                <div
+                  key={opt}
+                  onClick={() => {
+                    onChange(opt);
+                    setOpen(false);
+                    setQ('');
+                  }}
+                  className={cn(
+                    'px-3 py-2 text-xs font-bold cursor-pointer rounded-lg transition-colors',
+                    value === opt ? 'bg-orange-500 text-white' : 'text-slate-700 hover:bg-orange-50',
+                  )}
+                >
+                  {opt}
+                </div>
+              ))}
             </div>
           </motion.div>
         )}
@@ -321,6 +305,7 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
   const [zeroFor, setZeroFor] = useState<EWallet | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [headerFilter, setHeaderFilter] = useState(false);
   const [columnsOpen, setColumnsOpen] = useState(false);
@@ -330,9 +315,14 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
   const [employeeName, setEmployeeName] = useState('');
   const [isLinkedToBank, setIsLinkedToBank] = useState(false);
   const [bankAccount, setBankAccount] = useState('');
+  const [bankAccountId, setBankAccountId] = useState('');
+  const [bankOptions, setBankOptions] = useState<{ id: string; label: string }[]>([]);
+  const [employeeOptions, setEmployeeOptions] = useState<string[]>([]);
   const [filterMethod, setFilterMethod] = useState('ALL');
   const [filterPhone, setFilterPhone] = useState('');
   const [filterEmployee, setFilterEmployee] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [columns, setColumns] = useState({
     methodName: true,
     phoneNumber: true,
@@ -352,6 +342,43 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
     return () => window.removeEventListener('click', close);
   }, [menuId]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const [list, accounts, employees] = await Promise.all([
+          loadCanvasEWallets(),
+          bankAccountsApi.list().catch(() => []),
+          fetchEmployees({ compact: true }).catch(() => []),
+        ]);
+        if (cancelled) return;
+        setRows(list.map(eWalletFromCanvas));
+        setBankOptions(
+          (Array.isArray(accounts) ? accounts : [])
+            .filter((a) => a.is_active !== false)
+            .map((a) => ({
+              id: a.id,
+              label: `${a.bank_name || ''} - ${a.account_number || a.name_ar || ''}`.replace(/^\s*-\s*/, '').trim(),
+            })),
+        );
+        const names = (Array.isArray(employees) ? employees : [])
+          .filter((e) => e.is_active !== false)
+          .map((e) => String(e.full_name || e.username || e.employee_code || '').trim())
+          .filter(Boolean);
+        setEmployeeOptions(Array.from(new Set(names)));
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const stop = whenCanvasAuthReady('mahaly-accounts-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, []);
+
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
     return rows.filter((row) => {
@@ -369,6 +396,17 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
     });
   }, [rows, search, filterMethod, filterPhone, filterEmployee, isAr]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize) || 1);
+  const safePage = Math.min(page, totalPages);
+  const paged = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, safePage, pageSize]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, filterMethod, filterPhone, filterEmployee, pageSize]);
+
   const resetForm = () => {
     setEditingId(null);
     setMethodName('wallet');
@@ -376,6 +414,7 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
     setEmployeeName('');
     setIsLinkedToBank(false);
     setBankAccount('');
+    setBankAccountId('');
   };
 
   const openAdd = () => {
@@ -388,17 +427,19 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
     setMethodName(row.methodName);
     setPhoneNumber(row.phoneNumber);
     setEmployeeName(row.employeeName || '');
-    setIsLinkedToBank(!!row.isLinkedToBank || !!row.bankAccount);
+    setIsLinkedToBank(!!row.isLinkedToBank || !!row.bankAccountId);
     setBankAccount(row.bankAccount || '');
+    setBankAccountId(row.bankAccountId || '');
     setModalOpen(true);
   };
 
-  const onSave = () => {
+  const onSave = async () => {
+    if (saving) return;
     if (!phoneNumber.trim()) {
       window.alert(isAr ? 'يرجى إدخال رقم الهاتف.' : 'Please enter a phone number.');
       return;
     }
-    if (methodName === 'insta' && isLinkedToBank && !bankAccount) {
+    if (methodName === 'insta' && isLinkedToBank && !bankAccountId) {
       window.alert(isAr ? 'يرجى اختيار الحساب البنكي.' : 'Please select a bank account.');
       return;
     }
@@ -406,31 +447,57 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
       window.alert(isAr ? 'يرجى اختيار الموظف المسؤول.' : 'Please select a responsible employee.');
       return;
     }
-    const payload: EWallet = {
-      id: editingId || Date.now().toString(),
+    const existing = editingId ? rows.find((r) => r.id === editingId) : undefined;
+    const draft: EWallet = {
+      id: editingId || `tmp-${Date.now()}`,
+      apiId: existing?.apiId,
+      providerId: existing?.providerId,
       methodName,
       phoneNumber,
       employeeName: methodName === 'insta' && isLinkedToBank ? '' : employeeName,
       bankAccount: methodName === 'insta' && isLinkedToBank ? bankAccount : '',
+      bankAccountId: methodName === 'insta' && isLinkedToBank ? bankAccountId : undefined,
       isLinkedToBank: methodName === 'insta' && isLinkedToBank,
       isEmployeeActive: !(methodName === 'insta' && isLinkedToBank),
-      balance: editingId ? rows.find((r) => r.id === editingId)?.balance || 0 : 0,
+      balance: existing?.balance ?? 0,
     };
-    if (editingId) {
-      setRows((prev) => prev.map((r) => (r.id === editingId ? payload : r)));
-      notify(isAr ? 'تم التعديل بنجاح' : 'Updated successfully');
-    } else {
-      setRows((prev) => [payload, ...prev]);
-      notify(isAr ? 'تمت الإضافة بنجاح' : 'Added successfully');
+    setSaving(true);
+    try {
+      const saved = await persistCanvasEWallet(eWalletToCanvas(draft), { isNew: !existing?.apiId });
+      const next = eWalletFromCanvas(saved);
+      if (editingId) {
+        setRows((prev) => prev.map((r) => (r.id === editingId ? next : r)));
+        notify(isAr ? 'تم التعديل بنجاح' : 'Updated successfully');
+      } else {
+        setRows((prev) => [next, ...prev]);
+        notify(isAr ? 'تمت الإضافة بنجاح' : 'Added successfully');
+      }
+      setModalOpen(false);
+      resetForm();
+    } catch (err: unknown) {
+      console.error(err);
+      const message = err instanceof Error ? err.message : '';
+      alert(message || (isAr ? 'فشل حفظ المحفظة' : 'Failed to save e-wallet'));
+    } finally {
+      setSaving(false);
     }
-    setModalOpen(false);
-    resetForm();
   };
 
-  const onDelete = (id: string) => {
-    if (!window.confirm(isAr ? 'هل أنت متأكد من الحذف؟' : 'Are you sure you want to delete?')) return;
-    setRows((prev) => prev.filter((r) => r.id !== id));
-    notify(isAr ? 'تم الحذف بنجاح' : 'Deleted successfully');
+  const onDelete = async (id: string) => {
+    const { confirmDelete } = await import('@/components/ui/confirm-dialog');
+    const ok = await confirmDelete(isAr ? 'هل أنت متأكد من الحذف؟' : 'Are you sure you want to delete?', { isAr });
+    if (!ok) return;
+    const row = rows.find((r) => r.id === id);
+    if (!row) return;
+    try {
+      await removeCanvasEWallet(eWalletToCanvas(row));
+      setRows((prev) => prev.filter((r) => r.id !== id));
+      notify(isAr ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (err: unknown) {
+      console.error(err);
+      const message = err instanceof Error ? err.message : '';
+      alert(message || (isAr ? 'فشل الحذف' : 'Delete failed'));
+    }
   };
 
   const onZero = (id: string) => {
@@ -656,7 +723,7 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
                   )}
                   {columns.employeeName && (
                     <th className="px-4 py-3 font-bold border-e border-orange-400/50 whitespace-nowrap">
-                      {isAr ? 'اسم الموظف' : 'Employee Name'}
+                      {isAr ? 'الموظف المسؤول' : 'Responsible Employee'}
                     </th>
                   )}
                   {columns.bankAccount && (
@@ -714,14 +781,14 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
                 )}
               </thead>
               <tbody className="divide-y divide-gray-200 bg-white font-bold text-slate-700">
-                {filtered.length === 0 ? (
+                {paged.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="p-10 text-center text-slate-400">
                       {isAr ? 'لا توجد محافظ مسجلة' : 'No e-wallets found'}
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((row) => (
+                  paged.map((row) => (
                     <tr key={row.id} className="h-[40px] hover:bg-slate-50 transition-colors border-b border-gray-200">
                       <td className="px-1 py-1 text-center relative border-e border-gray-200">
                         <div className="flex items-center justify-center">
@@ -777,7 +844,7 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
           </div>
         ) : (
           <div className="p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {filtered.map((row) => (
+            {paged.map((row) => (
               <div key={row.id} className="bg-white border border-gray-300 rounded-[12px] p-4 shadow-2xs relative space-y-3">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                   <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-orange-50 text-[#FF6900] border border-orange-200">
@@ -798,7 +865,7 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
                     <span className="font-bold text-slate-800">{methodLabel(row.methodName, isAr)}</span>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-slate-400">{isAr ? 'اسم الموظف' : 'Employee'}:</span>
+                    <span className="text-slate-400">{isAr ? 'الموظف المسؤول' : 'Employee'}:</span>
                     <span className="font-bold text-slate-800">{row.employeeName || '-'}</span>
                   </div>
                   <div className="flex justify-between gap-2 pt-2 border-t border-slate-100">
@@ -810,6 +877,49 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
             ))}
           </div>
         )}
+
+        <div className="px-3 py-2.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-600">
+          <div className="flex items-center gap-2">
+            <span>{isAr ? 'عرض' : 'Show'}</span>
+            <select
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value) || 10)}
+              className="h-8 px-2 border border-slate-300 rounded-md bg-white"
+            >
+              {[5, 10, 15, 20, 50, 100].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="h-8 px-2 rounded-md border border-slate-300 bg-white disabled:opacity-40"
+            >
+              {isAr ? 'السابق' : 'Prev'}
+            </button>
+            <span className="px-2">
+              {safePage} / {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="h-8 px-2 rounded-md border border-slate-300 bg-white disabled:opacity-40"
+            >
+              {isAr ? 'التالي' : 'Next'}
+            </button>
+          </div>
+          <span>
+            {isAr
+              ? `عرض ${paged.length} من أصل ${filtered.length}`
+              : `Showing ${paged.length} of ${filtered.length}`}
+          </span>
+        </div>
       </div>
 
       <AnimatePresence>
@@ -866,6 +976,7 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
                       } else {
                         setIsLinkedToBank(false);
                         setBankAccount('');
+                        setBankAccountId('');
                       }
                     }}
                     className="w-full h-[38px] border border-gray-300 rounded-[8px] px-3 text-sm focus:border-[#FF6900] outline-none bg-white font-bold"
@@ -905,9 +1016,13 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
                     <SearchableSelect
                       label={isAr ? 'الحساب البنكى المرتبط' : 'Linked Bank Account'}
                       placeholder={isAr ? 'اختر حساب بنكى...' : 'Select Bank Account...'}
-                      options={BANKS.map((b) => (isAr ? b.nameAr : b.nameEn))}
+                      options={bankOptions.map((b) => b.label)}
                       value={bankAccount}
-                      onChange={setBankAccount}
+                      onChange={(label) => {
+                        setBankAccount(label);
+                        const hit = bankOptions.find((b) => b.label === label);
+                        setBankAccountId(hit?.id || '');
+                      }}
                       isAr={isAr}
                       disabled={!isLinkedToBank}
                       triggerClassName={cn(
@@ -928,13 +1043,14 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
                   </label>
                   <SearchableSelect
                     placeholder={isAr ? 'اختر الموظف المسؤول...' : 'Select Responsible Employee...'}
-                    options={EMPLOYEES.map((e) => e.name)}
+                    options={employeeOptions}
                     value={employeeName}
                     onChange={(v) => {
                       setEmployeeName(v);
                       if (v) {
                         setIsLinkedToBank(false);
                         setBankAccount('');
+                        setBankAccountId('');
                       }
                     }}
                     isAr={isAr}
@@ -956,11 +1072,15 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
                 </button>
                 <button
                   type="button"
-                  onClick={onSave}
-                  className="px-6 h-[36px] rounded-[8px] text-white bg-[#FF6900] font-bold hover:bg-[#e65c00] transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer text-xs"
+                  disabled={saving}
+                  onClick={() => void onSave()}
+                  className={cn(
+                    'px-6 h-[36px] rounded-[8px] text-white bg-[#FF6900] font-bold hover:bg-[#e65c00] transition-colors flex items-center justify-center gap-2 shadow-sm text-xs',
+                    saving ? 'opacity-60 cursor-not-allowed pointer-events-none' : 'cursor-pointer',
+                  )}
                 >
                   <Save className="w-4 h-4" />
-                  {isAr ? 'حفظ' : 'Save'}
+                  {saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ' : 'Save'}
                 </button>
               </div>
             </motion.div>
@@ -1058,7 +1178,7 @@ export function EWalletsTab({ lang }: { lang: Lang }) {
                 [
                   ['methodName', isAr ? 'وسيله الدفع' : 'Payment Method'],
                   ['phoneNumber', isAr ? 'رقم الهاتف' : 'Phone Number'],
-                  ['employeeName', isAr ? 'اسم الموظف' : 'Employee Name'],
+                  ['employeeName', isAr ? 'الموظف المسؤول' : 'Responsible Employee'],
                   ['bankAccount', isAr ? 'الحساب البنكى' : 'Bank Account'],
                   ['currentBalance', isAr ? 'الرصيد الحالي' : 'Current Balance'],
                 ] as const

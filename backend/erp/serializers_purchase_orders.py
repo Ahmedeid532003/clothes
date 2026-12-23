@@ -10,6 +10,7 @@ class ReorderOrderLineInputSerializer(serializers.Serializer):
 
 class CreateOrdersFromReorderSerializer(serializers.Serializer):
     lines = ReorderOrderLineInputSerializer(many=True, min_length=1)
+    season_id = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
 
 class ReceiveOrderLineSerializer(serializers.Serializer):

@@ -30,6 +30,12 @@ import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { ExportShareModal } from './ExportShareModal';
 import { CustomerStatementReport } from './CustomerStatementReport';
+import {
+  customerCollectionApi,
+  type CollectionCustomer,
+} from '@/lib/api/cashVouchers';
+import { cardAccountsApi, eWalletsApi } from '@/lib/api/banking';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 
 type Lang = 'ar' | 'en';
 
@@ -72,103 +78,38 @@ type PayRow = {
 type WalletOption = { id: string; name: string; number: string; employee: string };
 type MachineOption = { id: string; name: string; branch: string; accountNumber: string };
 
-/** Studio `pe` — list sample inside `Oh` */
-const INITIAL_ROWS: PaymentCustomer[] = [
-  {
-    id: '1',
-    code: 'CUST-001',
-    nameAr: 'هاني محمد',
-    nameEn: 'Hany Mohamed',
-    previousBalance: 4000,
-    installmentValue: 500,
-    currentBalance: 3500,
-  },
-  {
-    id: '2',
-    code: 'CUST-002',
-    nameAr: 'أحمد محمود',
-    nameEn: 'Ahmed Mahmoud',
-    previousBalance: 2000,
-    installmentValue: 1000,
-    currentBalance: 1000,
-  },
-];
+/** Studio `pe` — list starts empty; hydrated from Turso collection API */
+const INITIAL_ROWS: PaymentCustomer[] = [];
 
-/** Studio `cj` — establishment picker directory */
-const PICKER_CUSTOMERS: PickerCustomer[] = [
-  {
-    id: '1',
-    code: 'CUST-001',
-    nameAr: 'هاني حلمي',
-    nameEn: 'Hany Helmy',
-    phone: '01011111111',
-    idNumber: '29000000000001',
-    group: 'عميل مميز',
-    currentBalance: 3500,
-    notes: 'ملاحظات هامة جدا',
-  },
-  {
-    id: '2',
-    code: 'CUST-002',
-    nameAr: 'أحمد علي',
-    nameEn: 'Ahmed Ali',
-    phone: '01022222222',
-    idNumber: '29000000000002',
-    group: 'عميل عادي',
-    currentBalance: 1200,
-    notes: 'دفع منتظم',
-  },
-  {
-    id: '3',
-    code: 'CUST-003',
-    nameAr: 'محمد محمود',
-    nameEn: 'Mohamed Mahmoud',
-    phone: '01033333333',
-    idNumber: '29000000000003',
-    group: 'عميل مميز',
-    currentBalance: 500,
-    notes: '',
-  },
-  {
-    id: '4',
-    code: 'CUST-004',
-    nameAr: 'سيد عبد الرحمن',
-    nameEn: 'Sayed Abdelrahman',
-    phone: '01044444444',
-    idNumber: '29000000000004',
-    group: 'ديون معدومة',
-    currentBalance: 4500,
-    notes: 'يرجى مراجعة الحسابات',
-  },
-  {
-    id: '5',
-    code: 'CUST-005',
-    nameAr: 'محمود إبراهيم',
-    nameEn: 'Mahmoud Ibrahim',
-    phone: '01055555555',
-    idNumber: '29000000000005',
-    group: 'عميل عادي',
-    currentBalance: 0,
-    notes: 'حساب مصفر',
-  },
-];
+function collectionToPaymentRow(c: CollectionCustomer): PaymentCustomer {
+  return {
+    id: c.id,
+    code: c.code,
+    nameAr: c.name_ar || c.code,
+    nameEn: c.name_en || c.name_ar || c.code,
+    previousBalance: Number(c.previous_balance) || 0,
+    installmentValue: Number(c.installment_value) || 0,
+    currentBalance: Number(c.current_balance) || 0,
+  };
+}
 
-/** Studio `tj` — wallet options for `Li` */
-const WALLET_OPTIONS: WalletOption[] = [
-  { id: '1', name: 'فودافون كاش 2', number: '01211932200', employee: 'هانى' },
-  { id: '2', name: 'انستا 1', number: '0102003005', employee: 'أحمد' },
-  { id: '3', name: 'اورنج كاش 3', number: '01144556677', employee: 'حسين' },
-  { id: '4', name: 'فودافون كاش 1', number: '01099887766', employee: 'محمود' },
-  { id: '5', name: 'انستا باي - الإدارة', number: '01555667788', employee: 'خالد' },
-];
+function collectionToPicker(c: CollectionCustomer): PickerCustomer {
+  return {
+    id: c.id,
+    code: c.code,
+    nameAr: c.name_ar || c.code,
+    nameEn: c.name_en || c.name_ar || c.code,
+    phone: c.phone || '',
+    idNumber: c.national_id || '',
+    group: c.group_name || '',
+    currentBalance: Number(c.current_balance) || 0,
+    notes: c.notes || '',
+  };
+}
 
-/** Studio `ij` — visa machine options */
-const MACHINE_OPTIONS: MachineOption[] = [
-  { id: '1', name: 'فورى 1', branch: 'سعد زغلول', accountNumber: 'بنك اهلى122212' },
-  { id: '2', name: 'امان', branch: 'الممر', accountNumber: '25255بنك cib' },
-  { id: '3', name: 'جيديا 2', branch: 'المسرح', accountNumber: 'بنك مصر 8899' },
-  { id: '4', name: 'فورى 2', branch: 'الفرع الرئيسي', accountNumber: 'بنك اهلى 55443' },
-];
+/** Fallback empty — hydrated from banking wallets / card accounts */
+const WALLET_OPTIONS: WalletOption[] = [];
+const MACHINE_OPTIONS: MachineOption[] = [];
 
 const COL_LABELS: Record<string, { ar: string; en: string }> = {
   code: { ar: 'كود المنشأه', en: 'Establishment Code' },
@@ -195,10 +136,12 @@ function MachineSelect({
   value,
   onChange,
   isAr,
+  options = MACHINE_OPTIONS,
 }: {
   value: string;
   onChange: (name: string) => void;
   isAr: boolean;
+  options?: MachineOption[];
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -211,7 +154,7 @@ function MachineSelect({
     return () => document.removeEventListener('mousedown', onDown);
   }, []);
 
-  const selected = MACHINE_OPTIONS.find((m) => m.name === value || m.id === value);
+  const selected = options.find((m) => m.name === value || m.id === value);
   const label = selected
     ? `${selected.name} (${selected.branch})`
     : value || (isAr ? 'اختر الماكينه ..' : 'Select Machine..');
@@ -250,23 +193,31 @@ function MachineSelect({
                 </tr>
               </thead>
               <tbody>
-                {MACHINE_OPTIONS.map((m) => (
-                  <tr
-                    key={m.id}
-                    onClick={() => {
-                      onChange(m.name);
-                      setOpen(false);
-                    }}
-                    className={cn(
-                      'border-b border-gray-100 hover:bg-orange-50 cursor-pointer transition-colors',
-                      value === m.name ? 'bg-orange-100 text-[#FF6900]' : 'text-gray-700',
-                    )}
-                  >
-                    <td className="p-1 border-l border-gray-100 font-bold">{m.name}</td>
-                    <td className="p-1 border-l border-gray-100 font-bold text-gray-700">{m.branch}</td>
-                    <td className="p-1 font-mono text-gray-800 text-[9px]">{m.accountNumber}</td>
+                {options.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="p-2 text-slate-400">
+                      {isAr ? 'لا توجد ماكينات' : 'No machines'}
+                    </td>
                   </tr>
-                ))}
+                ) : (
+                  options.map((m) => (
+                    <tr
+                      key={m.id}
+                      onClick={() => {
+                        onChange(m.name);
+                        setOpen(false);
+                      }}
+                      className={cn(
+                        'border-b border-gray-100 hover:bg-orange-50 cursor-pointer transition-colors',
+                        value === m.name ? 'bg-orange-100 text-[#FF6900]' : 'text-gray-700',
+                      )}
+                    >
+                      <td className="p-1 border-l border-gray-100 font-bold">{m.name}</td>
+                      <td className="p-1 border-l border-gray-100 font-bold text-gray-700">{m.branch}</td>
+                      <td className="p-1 font-mono text-gray-800 text-[9px]">{m.accountNumber}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </motion.div>
@@ -282,11 +233,13 @@ function WalletSelect({
   onChange,
   isAr,
   className,
+  options = WALLET_OPTIONS,
 }: {
   value: string;
   onChange: (name: string) => void;
   isAr: boolean;
   className?: string;
+  options?: WalletOption[];
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -299,7 +252,7 @@ function WalletSelect({
     return () => document.removeEventListener('mousedown', onDown);
   }, []);
 
-  const selected = WALLET_OPTIONS.find(
+  const selected = options.find(
     (w) => w.number === value || w.name === value || w.id === value,
   );
   const label = selected
@@ -352,30 +305,38 @@ function WalletSelect({
                 </tr>
               </thead>
               <tbody>
-                {WALLET_OPTIONS.map((w) => {
-                  const active = value === w.number || value === w.name || value === w.id;
-                  return (
-                    <tr
-                      key={w.id}
-                      onClick={() => {
-                        onChange(w.name);
-                        setOpen(false);
-                      }}
-                      className={cn(
-                        'border-b border-gray-100 hover:bg-orange-50 cursor-pointer transition-colors text-xs',
-                        active
-                          ? 'bg-orange-100/70 text-[#FF6900] font-black'
-                          : 'text-slate-700 font-bold',
-                      )}
-                    >
-                      <td className="p-2 border-e border-gray-100">{w.name}</td>
-                      <td className="p-2 border-e border-gray-100 font-mono text-slate-800" dir="ltr">
-                        {w.number}
-                      </td>
-                      <td className="p-2 text-slate-600">{w.employee}</td>
-                    </tr>
-                  );
-                })}
+                {options.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="p-3 text-slate-400">
+                      {isAr ? 'لا توجد محافظ' : 'No wallets'}
+                    </td>
+                  </tr>
+                ) : (
+                  options.map((w) => {
+                    const active = value === w.number || value === w.name || value === w.id;
+                    return (
+                      <tr
+                        key={w.id}
+                        onClick={() => {
+                          onChange(w.name);
+                          setOpen(false);
+                        }}
+                        className={cn(
+                          'border-b border-gray-100 hover:bg-orange-50 cursor-pointer transition-colors text-xs',
+                          active
+                            ? 'bg-orange-100/70 text-[#FF6900] font-black'
+                            : 'text-slate-700 font-bold',
+                        )}
+                      >
+                        <td className="p-2 border-e border-gray-100">{w.name}</td>
+                        <td className="p-2 border-e border-gray-100 font-mono text-slate-800" dir="ltr">
+                          {w.number}
+                        </td>
+                        <td className="p-2 text-slate-600">{w.employee}</td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </motion.div>
@@ -571,10 +532,26 @@ function RowActionsMenu({
   );
 }
 
-export function CustomerPaymentsTab({ lang }: { lang: Lang }) {
+export function CustomerPaymentsTab({
+  lang,
+  actionCustomer,
+  setActionCustomer,
+  modalOnly = false,
+  onCloseModal,
+}: {
+  lang: Lang;
+  customers?: unknown[];
+  actionCustomer?: { id?: string; code?: string; nameAr?: string; nameEn?: string; balance?: number } | null;
+  setActionCustomer?: (c: unknown) => void;
+  modalOnly?: boolean;
+  onCloseModal?: () => void;
+}) {
   const isAr = lang === 'ar';
 
   const [rows, setRows] = useState<PaymentCustomer[]>(INITIAL_ROWS);
+  const [pickerCustomers, setPickerCustomers] = useState<PickerCustomer[]>([]);
+  const [walletOptions, setWalletOptions] = useState<WalletOption[]>(WALLET_OPTIONS);
+  const [machineOptions, setMachineOptions] = useState<MachineOption[]>(MACHINE_OPTIONS);
   const [search, setSearch] = useState('');
   const [advOpen, setAdvOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
@@ -608,6 +585,7 @@ export function CustomerPaymentsTab({ lang }: { lang: Lang }) {
   const [discount, setDiscount] = useState('');
   const [payRows, setPayRows] = useState<PayRow[]>([newPayRow('cash')]);
   const [statementCustomer, setStatementCustomer] = useState<PaymentCustomer | null>(null);
+  const actionHandledRef = useRef<string | null>(null);
 
   const openStatement = (row: PaymentCustomer) => {
     // Studio `Oh` fires toast only; close gap with fullscreen statement report (sibling wm pattern).
@@ -634,6 +612,86 @@ export function CustomerPaymentsTab({ lang }: { lang: Lang }) {
     document.addEventListener('click', close);
     return () => document.removeEventListener('click', close);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const [list, wallets, cards] = await Promise.all([
+          customerCollectionApi.list('establishment'),
+          eWalletsApi.list().catch(() => []),
+          cardAccountsApi.list().catch(() => []),
+        ]);
+        if (cancelled) return;
+        const arr = Array.isArray(list) ? list : [];
+        setRows(arr.map(collectionToPaymentRow));
+        setPickerCustomers(arr.map(collectionToPicker));
+        setWalletOptions(
+          (Array.isArray(wallets) ? wallets : [])
+            .filter((w) => w.is_active !== false)
+            .map((w) => ({
+              id: w.id,
+              name: w.name_ar || w.name_en || w.code,
+              number: w.wallet_number || '',
+              employee: w.provider_name || '',
+            })),
+        );
+        setMachineOptions(
+          (Array.isArray(cards) ? cards : [])
+            .filter((m) => m.is_active !== false)
+            .map((m) => ({
+              id: m.id,
+              name: m.name_ar || m.name_en || m.code,
+              branch: m.card_network_name || m.bank_name || '',
+              accountNumber: m.bank_account_name || m.code || '',
+            })),
+        );
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const stopVouchers = whenCanvasAuthReady('mahaly-vouchers-auth-ready', () => {
+      void run();
+    });
+    const stopCustomers = whenCanvasAuthReady('mahaly-customers-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stopVouchers();
+      stopCustomers();
+    };
+  }, []);
+
+
+  useEffect(() => {
+    if (!actionCustomer?.id) {
+      actionHandledRef.current = null;
+      return;
+    }
+    if (actionHandledRef.current === actionCustomer.id) return;
+    const hit =
+      rows.find(
+        (r) =>
+          r.id === actionCustomer.id ||
+          r.code === actionCustomer.code ||
+          r.code === actionCustomer.id ||
+          r.id === actionCustomer.code,
+      ) ||
+      ({
+        id: String(actionCustomer.id),
+        code: actionCustomer.code || String(actionCustomer.id),
+        nameAr: actionCustomer.nameAr || '',
+        nameEn: actionCustomer.nameEn || actionCustomer.nameAr || '',
+        previousBalance: Number(actionCustomer.balance) || 0,
+        installmentValue: 0,
+        currentBalance: Number(actionCustomer.balance) || 0,
+      } satisfies PaymentCustomer);
+    actionHandledRef.current = actionCustomer.id;
+    openCollect(hit);
+    setActionCustomer?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actionCustomer, rows]);
 
   const resetAdv = () => {
     setFCode('');
@@ -731,7 +789,7 @@ export function CustomerPaymentsTab({ lang }: { lang: Lang }) {
   const pickResults = useMemo(() => {
     if (!pickQuery) return [];
     const q = pickQuery.toLowerCase();
-    return PICKER_CUSTOMERS.filter(
+    return pickerCustomers.filter(
       (c) =>
         (c.nameAr && c.nameAr.includes(q)) ||
         (c.nameEn && c.nameEn.toLowerCase().includes(q)) ||
@@ -739,11 +797,11 @@ export function CustomerPaymentsTab({ lang }: { lang: Lang }) {
         (c.idNumber && c.idNumber.includes(q)) ||
         (c.phone && c.phone.includes(q)),
     );
-  }, [pickQuery]);
+  }, [pickQuery, pickerCustomers]);
 
   const openCollect = (row?: PaymentCustomer) => {
     if (row) {
-      const fromPicker = PICKER_CUSTOMERS.find((c) => c.code === row.code);
+      const fromPicker = pickerCustomers.find((c) => c.code === row.code || c.id === row.id);
       setSelected(
         fromPicker ??
           ({
@@ -771,6 +829,7 @@ export function CustomerPaymentsTab({ lang }: { lang: Lang }) {
   const closeModal = () => {
     setModalOpen(false);
     setSelected(null);
+    onCloseModal?.();
   };
 
   const addMethod = () => {
@@ -782,7 +841,7 @@ export function CustomerPaymentsTab({ lang }: { lang: Lang }) {
     setPayRows((prev) => [...prev, newPayRow(next)]);
   };
 
-  const onCollectSubmit = () => {
+  const onCollectSubmit = async () => {
     if (!selected) {
       notify(isAr ? 'يرجى اختيار منشأة أولاً' : 'Please select an establishment first');
       return;
@@ -791,22 +850,85 @@ export function CustomerPaymentsTab({ lang }: { lang: Lang }) {
       notify(isAr ? 'يرجى إدخال قيمة التحصيل' : 'Please enter collection amount');
       return;
     }
-    const nextBal = Math.max(0, currentBal - paidTotal);
-    setSelected({ ...selected, currentBalance: nextBal });
-    setRows((prev) =>
-      prev.map((r) =>
-        r.code === selected.code
-          ? { ...r, currentBalance: nextBal, previousBalance: currentBal }
-          : r,
-      ),
-    );
-    notify(
-      isAr
-        ? `تم تحصيل دفعة بقيمة ${paidTotal.toFixed(2)} بنجاح`
-        : `Payment of ${paidTotal.toFixed(2)} collected successfully`,
-    );
-    setPayRows([newPayRow('cash')]);
-    closeModal();
+    try {
+      const payments = payRows
+        .filter((r) => Number(r.amount) > 0)
+        .map((r) => ({
+          method: r.method,
+          amount: String(Number(r.amount) || 0),
+          operation_number: r.operationNumber || undefined,
+          notes: r.notes || undefined,
+        }));
+      const result = await customerCollectionApi.collect('establishment', {
+        customer: selected.id,
+        payments,
+      });
+      const updated = result.customer
+        ? collectionToPaymentRow(result.customer)
+        : {
+            ...collectionToPaymentRow({
+              id: selected.id,
+              code: selected.code,
+              name_ar: selected.nameAr,
+              name_en: selected.nameEn,
+              phone: selected.phone,
+              whatsapp: '',
+              national_id: selected.idNumber,
+              group_name: selected.group,
+              type_name: '',
+              notes: selected.notes,
+              previous_balance: String(currentBal),
+              installment_value: '0',
+              current_balance: String(Math.max(0, currentBal - paidTotal)),
+            }),
+          };
+      setRows((prev) => {
+        const idx = prev.findIndex((r) => r.id === updated.id || r.code === updated.code);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = { ...next[idx], ...updated, previousBalance: currentBal };
+          return next;
+        }
+        return [updated, ...prev];
+      });
+      setPickerCustomers((prev) => {
+        const mapped = collectionToPicker({
+          id: updated.id,
+          code: updated.code,
+          name_ar: updated.nameAr,
+          name_en: updated.nameEn,
+          phone: selected.phone,
+          whatsapp: '',
+          national_id: selected.idNumber,
+          group_name: selected.group,
+          type_name: '',
+          notes: selected.notes,
+          previous_balance: String(updated.previousBalance),
+          installment_value: String(updated.installmentValue),
+          current_balance: String(updated.currentBalance),
+        });
+        const idx = prev.findIndex((c) => c.id === mapped.id || c.code === mapped.code);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = mapped;
+          return next;
+        }
+        return [mapped, ...prev];
+      });
+      notify(
+        isAr
+          ? `تم تحصيل دفعة بقيمة ${Number(result.collected || paidTotal).toFixed(2)} بنجاح`
+          : `Payment of ${Number(result.collected || paidTotal).toFixed(2)} collected successfully`,
+      );
+      setPayRows([newPayRow('cash')]);
+      closeModal();
+    } catch (err: any) {
+      console.error(err);
+      alert(
+        (err && (err.message || err.body?.detail)) ||
+          (isAr ? 'فشل تحصيل الدفعة' : 'Failed to collect payment'),
+      );
+    }
   };
 
   const nameOf = (r: PaymentCustomer) => (isAr ? r.nameAr : r.nameEn);
@@ -943,6 +1065,8 @@ export function CustomerPaymentsTab({ lang }: { lang: Lang }) {
 
   return (
     <div className={cn('space-y-6', isAr ? 'rtl font-[Cairo]' : 'ltr')} dir={isAr ? 'rtl' : 'ltr'}>
+      {!modalOnly && (
+      <>
       <AnimatePresence>
         {toast && (
           <motion.div
@@ -1494,6 +1618,8 @@ export function CustomerPaymentsTab({ lang }: { lang: Lang }) {
           ))
         )}
       </div>
+      </>
+      )}
 
       {/* Collect Payment modal — Studio Oh exact */}
       <AnimatePresence>
@@ -1671,7 +1797,8 @@ export function CustomerPaymentsTab({ lang }: { lang: Lang }) {
                                           setPayRows(next);
                                         }}
                                         isAr={isAr}
-                                      />
+                                      options={machineOptions}
+                                    />
                                     </div>
                                     <div className="flex flex-col gap-0.5">
                                       <input
@@ -1719,6 +1846,7 @@ export function CustomerPaymentsTab({ lang }: { lang: Lang }) {
                                         }}
                                         isAr={isAr}
                                         className="h-[28px] text-[9.5px]"
+                                        options={walletOptions}
                                       />
                                     </div>
                                     <div className="flex flex-col gap-0.5">

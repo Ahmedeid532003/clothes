@@ -121,6 +121,6 @@ export function buildCustomerDocOptions(
     const pa = priority[a.kind];
     const pb = priority[b.kind];
     if (pa !== pb) return pa - pb;
-    return b.createdAt.localeCompare(a.createdAt);
+    return a.createdAt.localeCompare(b.createdAt);
   });
 }

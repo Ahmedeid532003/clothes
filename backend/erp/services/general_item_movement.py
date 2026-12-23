@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal
@@ -16,7 +18,7 @@ from erp.product_models import Product, ProductVariant, StockBalance
 from erp.purchase_models import PurchaseInvoice, PurchaseInvoiceLine
 from erp.sale_models import Sale, SaleLine
 
-_USING = "tenant"
+_USING = erp_alias()
 _QTY = Decimal("0.001")
 _MONEY = Decimal("0.01")
 

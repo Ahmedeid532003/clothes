@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from erp.db import erp_alias
 
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from django.db import transaction
@@ -45,12 +45,32 @@ def _account_balance(account_id) -> Decimal:
     return total.quantize(Decimal("0.01"))
 
 
+def ensure_bank_category_columns() -> None:
+    """Turso/SQLite: ensure Bank address/notes exist without failing older DBs."""
+    from django.db import connections
+
+    conn = connections[_USING]
+    with conn.cursor() as cursor:
+        cursor.execute("PRAGMA table_info(erp_bank)")
+        cols = {row[1] for row in cursor.fetchall()}
+        if "address" not in cols:
+            cursor.execute(
+                "ALTER TABLE erp_bank ADD COLUMN address varchar(400) NOT NULL DEFAULT ''"
+            )
+        if "notes" not in cols:
+            cursor.execute(
+                "ALTER TABLE erp_bank ADD COLUMN notes text NOT NULL DEFAULT ''"
+            )
+
+
 def _serialize_bank(b: Bank) -> dict:
     return {
         "id": str(b.pk),
         "code": b.code,
         "name_ar": b.name_ar,
         "name_en": b.name_en,
+        "address": getattr(b, "address", "") or "",
+        "notes": getattr(b, "notes", "") or "",
         "is_active": b.is_active,
         "created_at": b.created_at.isoformat() if b.created_at else None,
     }
@@ -105,6 +125,29 @@ def _normalize_cheque_status(status: str) -> str:
     return status
 
 
+def _as_date(value) -> date | None:
+    """Accept date | datetime | ISO str — Turso/in-memory may leave str after assign."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value).strip()[:10]
+    try:
+        return date.fromisoformat(text)
+    except ValueError as exc:
+        raise ValidationError(f"تاريخ غير صالح: {value}") from exc
+
+
+def _iso(value) -> str | None:
+    if value in (None, ""):
+        return None
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return str(value)
+
+
 def _serialize_cheque(c: Cheque) -> dict:
     status = _normalize_cheque_status(c.status)
     created_by = c.created_by
@@ -118,8 +161,8 @@ def _serialize_cheque(c: Cheque) -> dict:
         "bank_account_name": c.bank_account.name_ar if c.bank_account else "",
         "bank_name": c.bank_account.bank.name_ar if c.bank_account else "",
         "amount": str(c.amount),
-        "due_date": c.due_date.isoformat(),
-        "delivery_date": c.delivery_date.isoformat() if c.delivery_date else None,
+        "due_date": _iso(c.due_date) or "",
+        "delivery_date": _iso(c.delivery_date),
         "status": status,
         "party_name": c.party_name,
         "notes": c.notes,
@@ -128,12 +171,12 @@ def _serialize_cheque(c: Cheque) -> dict:
         "pay_bank_account": str(c.pay_bank_account_id) if c.pay_bank_account_id else None,
         "pay_bank_account_name": c.pay_bank_account.name_ar if c.pay_bank_account else "",
         "pay_amount": str(c.pay_amount) if c.pay_amount is not None else None,
-        "pay_date": c.pay_date.isoformat() if c.pay_date else None,
+        "pay_date": _iso(c.pay_date),
         "pay_notes": c.pay_notes or "",
-        "paid_at": c.paid_at.isoformat() if c.paid_at else None,
+        "paid_at": _iso(c.paid_at),
         "created_by_id": str(created_by.pk) if created_by else None,
         "created_by_name": (created_by.full_name or created_by.username) if created_by else None,
-        "created_at": c.created_at.isoformat() if c.created_at else None,
+        "created_at": _iso(c.created_at),
         "supplier_payment_id": (
             str(c.supplier_payment_id) if getattr(c, "supplier_payment_id", None) else None
         ),
@@ -152,28 +195,50 @@ def _serialize_cheque(c: Cheque) -> dict:
 # ——— Banks ———
 
 
-def list_banks() -> list[dict]:
-    qs = Bank.objects.using(_USING).filter(is_active=True).order_by("code")
+def list_banks(*, include_inactive: bool = True) -> list[dict]:
+    ensure_bank_category_columns()
+    qs = Bank.objects.using(_USING).all().order_by("code")
+    if not include_inactive:
+        qs = qs.filter(is_active=True)
     return [_serialize_bank(b) for b in qs]
+
+
+def _as_bool(val, default=True) -> bool:
+    if val is None:
+        return default
+    if isinstance(val, str):
+        return val.lower() not in ("0", "false", "no")
+    return bool(val)
 
 
 @transaction.atomic(using=_USING)
 def create_bank(*, data: dict) -> Bank:
+    ensure_bank_category_columns()
     code = (data.get("code") or "").strip() or catalog_service._next_code("BNK", Bank)
     return Bank.objects.using(_USING).create(
         code=code,
         name_ar=data["name_ar"],
         name_en=data.get("name_en", ""),
+        address=(data.get("address") or "").strip(),
+        notes=(data.get("notes") or "").strip(),
+        is_active=_as_bool(data.get("is_active"), True),
     )
 
 
 @transaction.atomic(using=_USING)
 def update_bank(pk, *, data: dict) -> Bank:
-    item = Bank.objects.using(_USING).get(pk=pk, is_active=True)
+    ensure_bank_category_columns()
+    item = Bank.objects.using(_USING).get(pk=pk)
     if "name_ar" in data:
         item.name_ar = data["name_ar"]
     if "name_en" in data:
         item.name_en = data.get("name_en", "")
+    if "address" in data:
+        item.address = (data.get("address") or "").strip()
+    if "notes" in data:
+        item.notes = (data.get("notes") or "").strip()
+    if "is_active" in data:
+        item.is_active = _as_bool(data.get("is_active"), item.is_active)
     item.save(using=_USING)
     return item
 
@@ -190,13 +255,14 @@ def delete_bank(pk) -> None:
 # ——— Bank accounts ———
 
 
-def list_bank_accounts(*, bank_id=None) -> list[dict]:
+def list_bank_accounts(*, bank_id=None, include_inactive: bool = True) -> list[dict]:
     qs = (
         BankAccount.objects.using(_USING)
-        .filter(is_active=True)
         .select_related("bank")
         .order_by("code")
     )
+    if not include_inactive:
+        qs = qs.filter(is_active=True)
     if bank_id:
         qs = qs.filter(bank_id=bank_id)
     return [_serialize_account(a) for a in qs]
@@ -214,12 +280,13 @@ def create_bank_account(*, data: dict) -> BankAccount:
         opening_balance=Decimal(str(data.get("opening_balance") or 0)),
         gl_account_id=data.get("gl_account"),
         notes=(data.get("notes") or "").strip(),
+        is_active=_as_bool(data.get("is_active"), True),
     )
 
 
 @transaction.atomic(using=_USING)
 def update_bank_account(pk, *, data: dict) -> BankAccount:
-    item = BankAccount.objects.using(_USING).get(pk=pk, is_active=True)
+    item = BankAccount.objects.using(_USING).get(pk=pk)
     for field in ("name_ar", "name_en", "account_number", "notes"):
         if field in data:
             setattr(item, field, data[field])
@@ -233,6 +300,8 @@ def update_bank_account(pk, *, data: dict) -> BankAccount:
         item.opening_balance = Decimal(str(data["opening_balance"]))
     if "gl_account" in data:
         item.gl_account_id = data.get("gl_account")
+    if "is_active" in data:
+        item.is_active = _as_bool(data.get("is_active"), item.is_active)
     item.save(using=_USING)
     return item
 
@@ -355,7 +424,7 @@ def list_cheques(*, status=None, direction=None, paper_type=None, source=None) -
         qs = qs.filter(direction=direction)
     if paper_type:
         qs = qs.filter(paper_type=paper_type)
-    qs = qs.order_by("due_date", "-created_at")[:500]
+    qs = qs.order_by("due_date", "created_at")[:500]
     return [_serialize_cheque(c) for c in qs]
 
 
@@ -475,7 +544,7 @@ def deliver_cheque(pk, *, delivery_date=None) -> Cheque:
     if cheque.status != Cheque.Status.PENDING:
         raise ValidationError("يمكن تسليم الأوراق قيد الانتظار فقط.")
     cheque.status = Cheque.Status.DELIVERED
-    cheque.delivery_date = delivery_date or timezone.localdate()
+    cheque.delivery_date = _as_date(delivery_date) or timezone.localdate()
     cheque.save(using=_USING, update_fields=["status", "delivery_date", "updated_at"])
     return cheque
 
@@ -495,7 +564,7 @@ def pay_cheque(pk, user, data: dict | None = None) -> Cheque:
     pay_amount = Decimal(str(data.get("amount", cheque.amount)))
     if pay_amount <= 0:
         raise ValidationError("مبلغ الصرف يجب أن يكون أكبر من صفر.")
-    pay_date = data.get("pay_date") or timezone.localdate()
+    pay_date = _as_date(data.get("pay_date")) or timezone.localdate()
     pay_notes = (data.get("pay_notes") or data.get("notes") or "").strip()
     pay_bank_id = data.get("pay_bank_account") or data.get("bank_account")
 
@@ -520,6 +589,29 @@ def pay_cheque(pk, user, data: dict | None = None) -> Cheque:
         BankAccountMovement.objects.using(_USING).filter(pk=movement.pk).update(cheque=cheque)
         cheque.pay_bank_account_id = account_id
     else:
+        # صرف من خزينة المنشأة (نقداً) بدل البنك — مسار شاشة «صرف شيكات»
+        from erp.services import financial_posting as fin_post
+
+        branch_id = getattr(user, "default_branch_id", None)
+        note = pay_notes or f"صرف شيك من الخزينة — {cheque.cheque_number} — {cheque.party_name}"
+        if cheque.direction == Cheque.Direction.PAYABLE:
+            fin_post.post_treasury_payment(
+                amount=pay_amount,
+                payment_method="cash",
+                user=user,
+                notes=note,
+                branch_id=branch_id,
+                movement_date=pay_date,
+            )
+        else:
+            fin_post.post_treasury_receipt(
+                amount=pay_amount,
+                payment_method="cash",
+                user=user,
+                notes=note,
+                branch_id=branch_id,
+                movement_date=pay_date,
+            )
         cheque.pay_bank_account_id = None
 
     cheque.status = Cheque.Status.PAID

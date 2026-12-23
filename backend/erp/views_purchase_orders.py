@@ -36,6 +36,12 @@ class PurchaseOrderListView(APIView):
         rows = po_service.list_orders(status=status_filter, supplier_id=supplier_id)
         return Response(rows)
 
+    @guard_purchase_db
+    def post(self, request):
+        self.required_action = "create"
+        order = po_service.create_manual_order(data=request.data, user=request.user)
+        return Response(order, status=status.HTTP_201_CREATED)
+
 
 class PurchaseOrderDetailView(APIView):
     permission_classes = [HasPurchaseModulePage]
@@ -52,6 +58,12 @@ class PurchaseOrderDetailView(APIView):
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         return Response(po_service.serialize_order(order))
 
+    @guard_purchase_db
+    def delete(self, request, pk):
+        self.required_action = "delete"
+        order = po_service.cancel_purchase_order(str(pk))
+        return Response(order)
+
 
 class CreateOrdersFromReorderView(APIView):
     permission_classes = [HasPurchaseModulePage]
@@ -65,6 +77,7 @@ class CreateOrdersFromReorderView(APIView):
         orders = po_service.create_orders_from_reorder(
             lines_data=ser.validated_data["lines"],
             user=request.user,
+            season_id=ser.validated_data.get("season_id") or None,
         )
         return Response({"orders": orders, "count": len(orders)}, status=status.HTTP_201_CREATED)
 

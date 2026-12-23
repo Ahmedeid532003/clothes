@@ -1,81 +1,1424 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-// @ts-nocheck
 /**
- * Ported from AI Studio suppliers — mj supplier reports (exact parity).
+ * تقارير الموردين — واجهة Kipu مربوطة بالـ API / الداتابيز.
  */
-import React from 'react';
-import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  FileText,
-  Plus,
-  Columns3,
-  Download,
-  Printer,
-  ChevronRight,
-  ChevronLeft,
-  Save,
-  MapPin,
-  MoreHorizontal,
-  Eye,
-  Trash2,
-  ClipboardList,
-  Tags,
-  CreditCard,
-  TrendingUp,
-  FileBarChart2,
-  Calendar,
-  Bell,
-  RotateCcw,
-  Truck,
-  MessageCircle,
-  Phone,
-  Globe,
-  LayoutGrid,
-  Table2,
-  Filter,
-  ChevronUp,
-  ChevronDown,
-  ArrowUpDown,
-  Pencil,
-  CheckCircle2,
-  Search,
-  X as XIcon,
-  Check,
-  User,
-  Landmark,
-  Share2,
-  FileSpreadsheet,
-  Copy,
-  Package,
-  SlidersHorizontal,
-  Minimize2,
-  Maximize2,
   Banknote,
-  AlertTriangle,
   Boxes,
   Building2,
-  Users,
-  Layers,
+  ChevronLeft,
+  ClipboardList,
   Settings,
-  FileDown,
-  Wallet,
+  Download,
+  FileBarChart2,
+  FileText,
+  Filter,
+  LayoutGrid,
+  Loader2,
   Percent,
-  Ban,
-  Send,
-  MessageSquare,
-  ShieldCheck,
-  Info,
-  ShoppingCart,
+  Search,
+  Table2,
+  Tags,
+  TrendingUp,
+  Truck,
+  X as XIcon,
+  Phone,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { cn } from '../lib/utils';
-import { ColumnCustomizerModal, ExportDataButton, ExportShareModal, ReportFilterMultiSelect } from './suppliersStudioShared';
-function SupplierItemsMovementParamsPopup({lang:t,products:a,onClose:n,onSubmit:o}){const l=t==="ar",[r,i]=React.useState([]),[p,x]=React.useState([]),j=new Date().toISOString().split("T")[0],[u,y]=React.useState(j),[g,w]=React.useState(j),[k,M]=React.useState(true),[F,c]=React.useState(false),[T,se]=React.useState(false),B=D=>Array.from(new Set((a||[]).map(fe=>fe[D]).filter(Boolean))),W=B("supplier"),f=B("season"),Z=()=>{o({suppliers:r,seasons:p,fromDate:k?null:u,toDate:k?null:g,ignoreDateRange:k,showCountsOnly:F,hideBranchBalances:T})};return jsx("div",{className:"fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4",children:jsxs(motion.div,{initial:{opacity:0,scale:.95,y:20},animate:{opacity:1,scale:1,y:0},className:"bg-white rounded-[8px] shadow-2xl w-[697px] max-w-[95vw] max-h-[90vh] overflow-visible flex flex-col border border-gray-200",children:[jsxs("div",{className:"bg-[#FF6900] rounded-t-[8px] h-[56px] px-4 flex items-center justify-between shrink-0",children:[jsxs("div",{className:"flex items-center gap-2.5",children:[jsx("div",{className:"w-8 h-8 bg-white/20 rounded-[8px] flex items-center justify-center shrink-0",children:jsx(Boxes,{size:18,className:"text-white"})}),jsxs("div",{children:[jsx("h2",{className:"text-[14px] sm:text-[15px] font-black text-white leading-tight",children:l?"ادخل معاملات التقرير":"Enter Report Parameters"}),jsx("p",{className:"text-[11px] font-bold text-white/90 leading-tight",children:l?"تقرير مبيعات وحركه اصناف مورد":"Supplier Sales & Items Movement Report"})]})]}),jsx("button",{onClick:n,className:"p-1.5 hover:bg-black/10 rounded-lg transition cursor-pointer text-white",children:jsx(XIcon,{size:18})})]}),jsxs("div",{className:"p-6 overflow-visible flex-1",children:[jsxs("div",{className:"mb-4 flex flex-col gap-[10px]",children:[jsxs("label",{className:"flex items-center gap-2 cursor-pointer select-none group h-[32px] px-3 bg-orange-50 border border-orange-100 rounded-[8px]",children:[jsxs("div",{className:"relative flex items-center justify-center",children:[jsx("input",{type:"checkbox",checked:F,onChange:D=>c(D.target.checked),className:"peer appearance-none w-4 h-4 border-2 border-orange-200 rounded-[4px] checked:bg-orange-500 checked:border-orange-500 transition-all cursor-pointer"}),jsx(Check,{size:10,className:"absolute text-white scale-0 peer-checked:scale-100 transition-transform pointer-events-none",strokeWidth:4})]}),jsx("span",{className:"text-[11px] font-bold text-[#0a1945] group-hover:text-orange-600 transition-colors",children:l?"عرض التقرير بالاعداد فقط بدون قيم":"Show report with quantities only without values"})]}),jsxs("label",{className:"flex items-center gap-2 cursor-pointer select-none group h-[32px] px-3 bg-orange-50 border border-orange-100 rounded-[8px]",children:[jsxs("div",{className:"relative flex items-center justify-center",children:[jsx("input",{type:"checkbox",checked:T,onChange:D=>se(D.target.checked),className:"peer appearance-none w-4 h-4 border-2 border-orange-200 rounded-[4px] checked:bg-orange-500 checked:border-orange-500 transition-all cursor-pointer"}),jsx(Check,{size:10,className:"absolute text-white scale-0 peer-checked:scale-100 transition-transform pointer-events-none",strokeWidth:4})]}),jsx("span",{className:"text-[11px] font-bold text-[#0a1945] group-hover:text-orange-600 transition-colors",children:l?"عرض التقرير باجمالى الرصيد (بدون ارصدة الفروع)":"Show report with total balance (without branch balances)"})]})]}),jsx("div",{className:"mb-[12px] h-[76px] pb-2 px-5 bg-slate-50 border border-gray-300 rounded-xl",children:jsxs("div",{className:"flex flex-col md:flex-row items-end gap-6 h-full",children:[jsx("div",{className:"flex flex-col justify-end pb-1 px-4 border-r border-gray-200 rtl:border-r-0 rtl:border-l h-[35px] mb-[6px] mr-[-12px]",children:jsxs("label",{className:"flex items-center gap-1.5 cursor-pointer select-none group mr-[-15px]",children:[jsxs("div",{className:"relative flex items-center justify-center",children:[jsx("input",{type:"checkbox",checked:k,onChange:D=>M(D.target.checked),className:"peer appearance-none w-4 h-4 border-2 border-orange-300 rounded-[4px] checked:bg-orange-500 checked:border-orange-500 transition-all cursor-pointer"}),jsx(Check,{size:10,className:"absolute text-white scale-0 peer-checked:scale-100 transition-transform pointer-events-none",strokeWidth:4})]}),jsxs("div",{className:"flex flex-col",children:[jsx("span",{className:"text-[10px] font-bold text-slate-700 leading-tight",children:l?"كل التواريخ":"All Dates"}),jsx("span",{className:"text-[8px] text-slate-500 leading-tight",children:l?"(تجاهل نطاق التاريخ)":"(Ignore date range)"})]})]})}),jsxs("div",{className:"flex-1 grid grid-cols-1 md:grid-cols-2 gap-4",children:[jsxs("div",{className:"flex flex-col",children:[jsx("label",{className:"text-xs font-bold text-slate-700 mb-1.5 px-1 mr-[-26px] w-[303px]",children:l?"من تاريخ":"From Date"}),jsx("input",{type:"date",value:u,disabled:k,onChange:D=>y(D.target.value),className:"w-full h-[38px] bg-white border border-gray-300 rounded-lg text-sm px-3 transition-all outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed mt-[-2px] mr-[-26px]"})]}),jsxs("div",{className:"flex flex-col mr-[-13px]",children:[jsx("label",{className:"text-xs font-bold text-slate-700 mb-1.5 px-1",children:l?"الى تاريخ":"To Date"}),jsx("input",{type:"date",value:g,disabled:k,onChange:D=>w(D.target.value),className:"w-full h-[38px] bg-white border border-gray-300 rounded-lg text-sm px-3 transition-all outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed"})]})]})]})}),jsxs("div",{className:"grid grid-cols-1 md:grid-cols-2 gap-4",children:[jsx("div",{className:"flex flex-col gap-4",children:jsx(ReportFilterMultiSelect,{label:l?"اختر المورد":"Select Supplier",options:W,selected:r,onChange:i,isAr:l})}),jsx("div",{className:"flex flex-col gap-4",children:jsx(ReportFilterMultiSelect,{label:l?"اختر الموسم":"Select Season",options:f,selected:p,onChange:x,isAr:l})})]}),jsx("p",{className:"text-xs text-slate-500 mt-8 text-center",children:l?"سيتم جلب جميع الأصناف التي تتطابق مع الفلاتر المحددة. إذا لم تقم بتحديد خيارات في فلتر معين، سيتم تجاهله.":"All items matching the selected filters will be fetched. If no options are selected in a filter, it will be ignored."})]}),jsxs("div",{className:"h-[46px] rounded-b-[8px] px-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0",children:[jsxs("button",{onClick:n,className:"flex items-center justify-center gap-1.5 px-5 h-[32px] border border-red-100 text-red-500 bg-red-50/50 hover:bg-red-50 rounded-[8px] text-[12px] font-bold transition cursor-pointer shadow-2xs active:scale-95",children:[jsx("span",{children:l?"الغاء ورجوع":"Cancel & Return"}),l?jsx(ChevronLeft,{size:14,className:"opacity-70"}):jsx(ChevronRight,{size:14,className:"opacity-70"})]}),jsx("button",{onClick:Z,className:"h-[32px] bg-[#FF6900] hover:bg-[#e05d00] text-white font-black px-8 rounded-[8px] text-[12px] shadow-sm transition-all active:scale-95 cursor-pointer flex items-center justify-center",children:l?"عرض التقرير":"Show Report"})]})]})})};
+import { ApiRequestError } from '@/lib/api/errors';
+import { ExportShareModal } from '@/lib/studioExportShare';
+import {
+  fetchSeasons,
+  fetchSuppliers,
+  type SeasonDto,
+  type SupplierAccountStatement,
+  type SupplierDto,
+  type SupplierStatementRow,
+} from '@/lib/api/inventory';
+import {
+  supplierReportsApi,
+  type SupplierBalanceRow,
+  type SupplierDiscountReportRow,
+  type SupplierPaymentReportRow,
+} from '@/lib/api/supplierReports';
+import type { GeneralItemMovementReport } from '@/lib/api/generalItemMovement';
+import type { PurchaseMovementRow } from '@/lib/api/purchaseReports';
 
-function SupplierItemsMovementReport({lang:t,params:a}){const n=(a==null?void 0:a.showCountsOnly)||false,o=(a==null?void 0:a.hideBranchBalances)||false,[l,r]=React.useState("table"),[i,p]=React.useState(""),[x,j]=React.useState(1),[u,y]=React.useState(10),g=[{id:1,barcode:"12345677",nameAr:"650بلوزه حريمى",nameEn:"650 Women Blouse",purchases:{qty:50,value:5e4},purchaseReturns:{qty:10,value:1e4},netSales:{qty:30,value:3e4},branchBalances:{roman:0,passage:5,saad:5},totalBalance:{qty:10,value:1e4}},{id:2,barcode:"12345677",nameAr:"650بلوزه حريمى",nameEn:"650 Women Blouse",purchases:{qty:50,value:5e4},purchaseReturns:{qty:10,value:1e4},netSales:{qty:30,value:3e4},branchBalances:{roman:0,passage:5,saad:5},totalBalance:{qty:10,value:1e4}},{id:3,barcode:"12345677",nameAr:"650بلوزه حريمى",nameEn:"650 Women Blouse",purchases:{qty:50,value:5e4},purchaseReturns:{qty:10,value:1e4},netSales:{qty:30,value:3e4},branchBalances:{roman:0,passage:5,saad:5},totalBalance:{qty:10,value:1e4}}],w=Math.ceil(g.length/u)||1,k=g.slice((x-1)*u,x*u);return jsxs("div",{className:"flex flex-col gap-[20px] -mx-[8px]",children:[jsxs("div",{className:"grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4",children:[jsxs("div",{className:"bg-white border border-gray-300 hover:border-orange-300 rounded-[12px] h-[84px] p-3 text-left rtl:text-right flex items-center gap-3 transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 cursor-pointer",children:[jsx("div",{className:"w-10 h-10 bg-orange-50 text-orange-500 rounded-xl flex items-center justify-center shrink-0",children:jsx(ClipboardList,{size:20})}),jsxs("div",{className:"flex-1 min-w-0 flex flex-col justify-center mt-1",children:[jsx("h4",{className:"text-[11px] font-semibold text-[#141313] mb-1.5 truncate",children:t==="ar"?"المشتريات":"Purchases"}),jsxs("div",{className:"flex items-center gap-3",children:[jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[13px] font-black text-slate-800",children:"142"}),jsx("span",{className:"text-[10px] font-bold text-slate-400 mt-1",children:t==="ar"?"عدد":"Count"})]}),!n&&jsxs(Fragment,{children:[jsx("div",{className:"w-[1px] h-6 bg-slate-200"}),jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[13px] font-black text-slate-800",children:"14,250"}),jsx("span",{className:"text-[10px] font-bold text-slate-400 mt-1",children:t==="ar"?"قيمه":"Value"})]})]})]})]})]}),jsxs("div",{className:"bg-white border border-gray-300 hover:border-orange-300 rounded-[12px] h-[84px] p-3 text-left rtl:text-right flex items-center gap-3 transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 cursor-pointer",children:[jsx("div",{className:"w-10 h-10 bg-orange-50 text-orange-500 rounded-xl flex items-center justify-center shrink-0",children:jsx(Banknote,{size:20})}),jsxs("div",{className:"flex-1 min-w-0 flex flex-col justify-center mt-1",children:[jsx("h4",{className:"text-[11px] font-semibold text-[#141313] mb-1.5 truncate",children:t==="ar"?"مردود مشتريات":"Purchase Returns"}),jsxs("div",{className:"flex items-center gap-3",children:[jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[13px] font-black text-slate-800",children:"12"}),jsx("span",{className:"text-[10px] font-bold text-slate-400 mt-1",children:t==="ar"?"عدد":"Count"})]}),!n&&jsxs(Fragment,{children:[jsx("div",{className:"w-[1px] h-6 bg-slate-200"}),jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[13px] font-black text-slate-800",children:"1,250"}),jsx("span",{className:"text-[10px] font-bold text-slate-400 mt-1",children:t==="ar"?"قيمه":"Value"})]})]})]})]})]}),jsxs("div",{className:"bg-white border border-gray-300 hover:border-orange-300 rounded-[12px] h-[84px] p-3 text-left rtl:text-right flex items-center gap-3 transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 cursor-pointer",children:[jsx("div",{className:"w-10 h-10 bg-orange-50 text-orange-500 rounded-xl flex items-center justify-center shrink-0",children:jsx(TrendingUp,{size:20})}),jsxs("div",{className:"flex-1 min-w-0 flex flex-col justify-center mt-1",children:[jsx("h4",{className:"text-[11px] font-semibold text-[#141313] mb-1.5 truncate",children:t==="ar"?"صافى مبيعات":"Net Sales"}),jsxs("div",{className:"flex items-center gap-3",children:[jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[13px] font-black text-slate-800",children:"540"}),jsx("span",{className:"text-[10px] font-bold text-slate-400 mt-1",children:t==="ar"?"عدد":"Count"})]}),!n&&jsxs(Fragment,{children:[jsx("div",{className:"w-[1px] h-6 bg-slate-200"}),jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[13px] font-black text-slate-800",children:"54,000"}),jsx("span",{className:"text-[10px] font-bold text-slate-400 mt-1",children:t==="ar"?"قيمه":"Value"})]})]})]})]})]}),jsxs("div",{className:"bg-white border border-gray-300 hover:border-orange-300 rounded-[12px] h-[84px] p-3 text-left rtl:text-right flex items-center gap-3 transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 cursor-pointer",children:[jsx("div",{className:"w-10 h-10 bg-orange-50 text-orange-500 rounded-xl flex items-center justify-center shrink-0",children:jsx(Tags,{size:20})}),jsxs("div",{className:"flex-1 min-w-0 flex flex-col justify-center mt-1",children:[jsx("h4",{className:"text-[11px] font-semibold text-[#141313] mb-1.5 truncate",children:t==="ar"?"رصيد حالى":"Current Balance"}),jsxs("div",{className:"flex items-center gap-3",children:[jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[13px] font-black text-slate-800",children:"1,200"}),jsx("span",{className:"text-[10px] font-bold text-slate-400 mt-1",children:t==="ar"?"عدد":"Count"})]}),!n&&jsxs(Fragment,{children:[jsx("div",{className:"w-[1px] h-6 bg-slate-200"}),jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[13px] font-black text-slate-800",children:"120,000"}),jsx("span",{className:"text-[10px] font-bold text-slate-400 mt-1",children:t==="ar"?"قيمه":"Value"})]})]})]})]})]})]}),jsxs("div",{className:"bg-white border border-gray-300 rounded-[10px] overflow-visible shadow-sm relative pt-[13px] mt-[-10px] mb-[0px] h-auto min-h-[427px] flex flex-col",children:[jsxs("div",{className:"p-[5px] mt-[-13px] h-[43px] border-b border-[#eaeff2] bg-slate-50/50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3.5 w-full rounded-t-[12px]",children:[jsxs("div",{className:"flex items-center gap-2",children:[jsx(ExportDataButton,{data:g,title:t==="ar"?"تقرير حركة أصناف المورد":"Supplier Items Movement Report",lang:t,className:"w-[32px] h-[32px]",hideText:true}),jsx("button",{onClick:()=>r(l==="table"?"cards":"table"),className:"h-[32px] px-3 flex items-center justify-center gap-1.5 bg-white border border-gray-300 rounded-[8px] hover:border-orange-400 hover:text-orange-500 text-slate-650 hover:shadow-xs transition cursor-pointer select-none font-black text-[11px]",title:t==="ar"?"تبديل العرض":"Toggle View",children:l==="table"?jsxs(Fragment,{children:[jsx(LayoutGrid,{size:14,className:"text-[#0a1945]"}),jsx("span",{children:t==="ar"?"بطاقات":"Cards"})]}):jsxs(Fragment,{children:[jsx(Table2,{size:14,className:"text-orange-500"}),jsx("span",{children:t==="ar"?"جدول":"Table"})]})})]}),jsx("div",{className:"flex items-center gap-2.5 w-full sm:w-auto flex-1 max-w-md justify-end",children:jsxs("div",{className:"relative flex-1 flex items-center max-w-[300px]",children:[jsx(Search,{size:14,className:"absolute left-3 rtl:right-3 rtl:left-auto text-slate-400 pointer-events-none"}),jsx("input",{type:"text",value:i,onChange:M=>p(M.target.value),placeholder:t==="ar"?"البحث بالاسم، الكود، الباركود...":"Search by name, SKU...",className:"w-full text-xs p-2 pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-[8px] outline-none focus:border-orange-400 transition h-[32px]"}),i&&jsx("button",{onClick:()=>p(""),className:"absolute right-3 rtl:left-3 rtl:right-auto top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-orange-500 rounded-lg hover:bg-slate-100 transition cursor-pointer",children:jsx(XIcon,{size:13})})]})})]}),l==="table"?jsx("div",{className:"overflow-x-auto max-h-[520px] overflow-y-auto relative bg-white",children:jsxs("table",{className:"w-full text-left rtl:text-right border-collapse text-xs font-bold text-slate-700",children:[jsxs("thead",{className:"sticky top-0 z-30 bg-orange-500 text-white select-none",children:[jsxs("tr",{className:"bg-[#FF6900] text-white font-extrabold",children:[jsx("th",{rowSpan:2,className:"p-2 border border-orange-600 text-center",children:t==="ar"?"باركود":"Barcode"}),jsx("th",{rowSpan:2,className:"p-2 border border-orange-600 text-center min-w-[150px]",children:t==="ar"?"اسم الصنف":"Item Name"}),jsx("th",{colSpan:2,className:"p-2 border border-orange-600 text-center",children:t==="ar"?"مشتريات":"Purchases"}),jsx("th",{colSpan:2,className:"p-2 border border-orange-600 text-center",children:t==="ar"?"مردود مشتريات":"Purchase Returns"}),jsx("th",{colSpan:2,className:"p-2 border border-orange-600 text-center",children:t==="ar"?"صافى مبيعات":"Net Sales"}),!o&&jsx("th",{colSpan:3,className:"p-2 border border-orange-600 text-center",children:t==="ar"?"رصيد الافرع":"Branch Balance"}),jsx("th",{colSpan:2,className:"p-2 border border-orange-600 text-center",children:t==="ar"?"اجمالى الرصيد":"Total Balance"})]}),jsxs("tr",{className:"bg-[#FF6900] text-white font-bold border-b border-orange-600",children:[jsx("th",{className:"p-1 border border-orange-600 text-center w-16",children:t==="ar"?"عدد":"Qty"}),jsx("th",{className:"p-1 border border-orange-600 text-center w-20",children:t==="ar"?"قيمه":"Value"}),jsx("th",{className:"p-1 border border-orange-600 text-center w-16",children:t==="ar"?"عدد":"Qty"}),jsx("th",{className:"p-1 border border-orange-600 text-center w-20",children:t==="ar"?"قيمه":"Value"}),jsx("th",{className:"p-1 border border-orange-600 text-center w-16",children:t==="ar"?"عدد":"Qty"}),jsx("th",{className:"p-1 border border-orange-600 text-center w-20",children:t==="ar"?"قيمه":"Value"}),!o&&jsxs(Fragment,{children:[jsx("th",{className:"p-1 border border-orange-600 text-center min-w-[80px]",children:t==="ar"?"فرع المسرح الرومانى":"Roman Theater"}),jsx("th",{className:"p-1 border border-orange-600 text-center min-w-[80px]",children:t==="ar"?"فرع الممر":"Passage"}),jsx("th",{className:"p-1 border border-orange-600 text-center min-w-[80px]",children:t==="ar"?"فرع سعد زغلول":"Saad Zaghloul"})]}),jsx("th",{className:"p-1 border border-orange-600 text-center w-16",children:t==="ar"?"عدد":"Qty"}),jsx("th",{className:"p-1 border border-orange-600 text-center w-20",children:t==="ar"?"قيمه":"Value"})]})]}),jsx("tbody",{className:"divide-y divide-gray-300",children:k.map(M=>jsxs("tr",{className:"hover:bg-orange-50/50 transition-colors group",children:[jsx("td",{className:"p-2 border border-gray-300 text-center font-mono text-[11px] text-slate-800 font-bold",children:M.barcode}),jsx("td",{className:"p-2 border border-gray-300 text-right font-bold text-slate-700",children:t==="ar"?M.nameAr:M.nameEn}),jsx("td",{className:"p-2 border border-gray-300 text-center font-black text-slate-800",children:M.purchases.qty}),jsx("td",{className:"p-2 border border-gray-300 text-center font-black text-slate-800",children:n?"-":M.purchases.value.toLocaleString()}),jsx("td",{className:"p-2 border border-gray-300 text-center font-black text-slate-800",children:M.purchaseReturns.qty}),jsx("td",{className:"p-2 border border-gray-300 text-center font-black text-slate-800",children:n?"-":M.purchaseReturns.value.toLocaleString()}),jsx("td",{className:"p-2 border border-gray-300 text-center font-black text-slate-800",children:M.netSales.qty}),jsx("td",{className:"p-2 border border-gray-300 text-center font-black text-slate-800",children:n?"-":M.netSales.value.toLocaleString()}),!o&&jsxs(Fragment,{children:[jsx("td",{className:"p-2 border border-gray-300 text-center font-black text-slate-800",children:M.branchBalances.roman}),jsx("td",{className:"p-2 border border-gray-300 text-center font-black text-slate-800",children:M.branchBalances.passage}),jsx("td",{className:"p-2 border border-gray-300 text-center font-black text-slate-800",children:M.branchBalances.saad})]}),jsx("td",{className:"p-2 border border-gray-300 text-center font-black text-slate-800",children:M.totalBalance.qty}),jsx("td",{className:"p-2 border border-gray-300 text-center font-black text-slate-800",children:n?"-":M.totalBalance.value.toLocaleString()})]},M.id))})]})}):jsx("div",{className:"p-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 bg-slate-50/50 rounded-b-3xl",children:k.map((M,F)=>jsxs("div",{className:"bg-white border border-gray-300 rounded-2xl p-4 shadow-xs hover:shadow-md hover:border-orange-200 transition-all",children:[jsx("div",{className:"flex items-center justify-between mb-3 border-b border-gray-300 pb-3",children:jsxs("div",{className:"flex items-center gap-2",children:[jsx("span",{className:"w-6 h-6 flex items-center justify-center rounded bg-slate-100 text-slate-500 font-bold text-xs",children:F+1}),jsx("span",{className:"text-xs font-mono text-slate-400",children:M.barcode})]})}),jsx("h4",{className:"font-bold text-sm text-slate-800 mb-4 line-clamp-2",children:t==="ar"?M.nameAr:M.nameEn}),jsxs("div",{className:"space-y-2 text-xs",children:[jsxs("div",{className:"flex justify-between items-center py-1 border-b border-gray-300",children:[jsx("span",{className:"text-slate-500 font-bold",children:t==="ar"?"المشتريات":"Purchases"}),jsxs("span",{className:"font-black text-slate-700",children:[M.purchases.qty," ",n?"":`/ ${M.purchases.value.toLocaleString()}`]})]}),jsxs("div",{className:"flex justify-between items-center py-1 border-b border-gray-300",children:[jsx("span",{className:"text-slate-500 font-bold",children:t==="ar"?"صافى مبيعات":"Net Sales"}),jsxs("span",{className:"font-black text-emerald-600",children:[M.netSales.qty," ",n?"":`/ ${M.netSales.value.toLocaleString()}`]})]}),jsxs("div",{className:"flex justify-between items-center py-1 border-b border-gray-300",children:[jsx("span",{className:"text-slate-500 font-bold",children:t==="ar"?"اجمالى الرصيد":"Total Balance"}),jsxs("span",{className:"font-black text-orange-600 bg-orange-50 px-2 py-0.5 rounded",children:[M.totalBalance.qty," ",n?"":`/ ${M.totalBalance.value.toLocaleString()}`]})]})]})]},M.id))}),jsxs("div",{className:"px-4 pt-[4px] pb-[0px] min-h-[44px] border-t border-black flex flex-col md:flex-row items-center justify-between gap-4 text-xs bg-slate-50/40 mt-auto rounded-b-[10px] text-slate-600",children:[jsxs("div",{className:"flex items-center gap-1.5 text-slate-500 font-bold font-sans",children:[jsx("span",{children:t==="ar"?"عرض":"Show"}),jsx("select",{value:u,onChange:M=>{y(Number(M.target.value)),j(1)},className:"font-mono font-black bg-slate-200/50 border border-gray-300 rounded text-[#0a1945] outline-none focus:border-orange-400 cursor-pointer text-xs h-[27px] w-[45px]",children:[5,10,25,50,100].map(M=>jsx("option",{value:M,children:M},M))}),jsx("span",{children:t==="ar"?"من أصل":"of"}),jsx("span",{className:"font-mono font-black bg-orange-100/50 border border-orange-200 px-2 py-0.5 rounded text-[#f06424] text-xs h-[24px] flex items-center justify-center",children:g.length})]}),jsxs("div",{className:"flex items-center gap-1 select-none",dir:"ltr",children:[jsx("button",{onClick:()=>j(M=>Math.max(1,M-1)),disabled:x===1,className:"p-1 border border-gray-300 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-600 hover:border-orange-400 hover:text-orange-500 transition cursor-pointer flex items-center justify-center w-7 h-7",children:jsx(ChevronRight,{size:13,strokeWidth:2.5})}),jsx("div",{className:"flex items-center px-1 gap-1",children:[...Array(w)].map((M,F)=>{const c=F+1;return c===1||c===w||c>=x-1&&c<=x+1?jsx("button",{onClick:()=>j(c),className:`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black font-mono transition-colors cursor-pointer border ${x===c?"bg-[#0a1945] text-white border-[#0a1945]":"bg-white text-[#0a1945] border-gray-300 hover:border-[#0a1945]"}`,children:c},c):c===x-2||c===x+2?jsx("span",{className:"text-slate-400 px-1 text-xs",children:"..."},c):null})}),jsx("button",{onClick:()=>j(M=>Math.min(w,M+1)),disabled:x===w,className:"p-1 border border-gray-300 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-600 hover:border-orange-400 hover:text-orange-500 transition cursor-pointer flex items-center justify-center w-7 h-7",children:jsx(ChevronLeft,{size:13,strokeWidth:2.5})})]})]})]})]})};
+type Lang = 'ar' | 'en';
+type ReportId =
+  | 'supplier-statement'
+  | 'supplier-data-balances'
+  | 'supplier-discounts'
+  | 'purchases-returns-movement'
+  | 'items-movement'
+  | 'sale-discounts'
+  | 'supplier-payments';
 
-function SupplierStatementParamsPopup({lang:t,products:a=[],onClose:n,onSubmit:o,initialSupplier:l,isSupplierLocked:r=false}){const i=t==="ar",p=typeof l=="string"?l:(l==null?void 0:l.name)||(l==null?void 0:l.supplierName)||"",[x,j]=React.useState(i?"كل المواسم":"All Seasons"),[u,y]=React.useState(p),[g,w]=React.useState(true),k=new Date().toISOString().split("T")[0],[M,F]=React.useState(k),[c,T]=React.useState(k),se=[i?"كل المواسم":"All Seasons","موسم الصيف 2026","موسم الشتاء 2026","موسم الربيع 2026","موسم خريف 2026"],B=["الشركة العربية للمنسوجات","المصرية للتجارة","مصنع النور","شركة الامل","مكتب الروان للملابس","مكتب سارة للأزياء"],W=()=>{o({season:x,searchTerm:u||p,supplier:l,showFullMovement:g,fromDate:g?"":M,toDate:g?"":c})};return jsx("div",{className:"fixed inset-0 z-[160] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm",dir:i?"rtl":"ltr",children:jsxs(motion.div,{initial:{opacity:0,scale:.95,y:10},animate:{opacity:1,scale:1,y:0},className:"bg-white rounded-[8px] shadow-2xl w-full max-w-2xl overflow-visible flex flex-col font-[Cairo] my-auto",children:[jsxs("div",{className:"px-5 bg-[#FF6900] text-white flex items-center justify-between rounded-t-[8px] h-[46px] shrink-0",children:[jsxs("div",{className:"flex items-center gap-2.5",children:[jsx("div",{className:"w-7 h-7 bg-white/20 rounded-lg flex items-center justify-center shrink-0",children:jsx(Filter,{size:16,className:"text-white"})}),jsx("div",{children:jsx("h2",{className:"text-sm font-black leading-tight",children:i?"معاملات تقرير كشف حساب مورد":"Supplier Statement Parameters"})})]}),jsx("button",{onClick:n,className:"w-7 h-7 rounded-[6px] bg-white/20 hover:bg-white/30 text-white flex items-center justify-center transition-colors cursor-pointer",title:i?"إغلاق":"Close",children:jsx(XIcon,{size:15})})]}),jsxs("div",{className:"p-5 sm:p-6 overflow-visible space-y-4 flex-1",children:[jsxs("div",{className:"border border-gray-300 bg-slate-50/70 rounded-[5px] p-3.5 space-y-3",children:[jsxs("div",{className:"flex items-center gap-2",children:[jsx("input",{type:"checkbox",id:"showFullMovementCheckbox",checked:g,onChange:f=>w(f.target.checked),className:"w-4 h-4 text-[#FF6900] accent-[#FF6900] rounded-[3px] border-gray-300 focus:ring-orange-400 cursor-pointer"}),jsx("label",{htmlFor:"showFullMovementCheckbox",className:"text-xs font-black text-slate-800 cursor-pointer select-none -mt-[11px] mb-1",style:{marginBottom:"4px",marginTop:"-11px"},children:i?"عرض حركه المورد كامله":"Show full supplier movement"})]}),jsxs("div",{className:"grid grid-cols-1 sm:grid-cols-2 gap-3",children:[jsxs("div",{className:"flex flex-col space-y-1",children:[jsx("label",{className:"text-xs font-bold text-slate-700 px-0.5",children:i?"من تاريخ":"From Date"}),jsx("input",{type:"date",value:M,disabled:g,onChange:f=>F(f.target.value),className:cn("w-full h-10 border rounded-[5px] text-xs font-bold px-3 transition-all outline-none",g?"bg-slate-100 border-gray-200 text-slate-400 cursor-not-allowed opacity-75":"bg-white border-gray-300 text-slate-800 focus:border-[#FF6900] cursor-pointer shadow-2xs")})]}),jsxs("div",{className:"flex flex-col space-y-1",children:[jsx("label",{className:"text-xs font-bold text-slate-700 px-0.5",children:i?"الى تاريخ":"To Date"}),jsx("input",{type:"date",value:c,disabled:g,onChange:f=>T(f.target.value),className:cn("w-full h-10 border rounded-[5px] text-xs font-bold px-3 transition-all outline-none",g?"bg-slate-100 border-gray-200 text-slate-400 cursor-not-allowed opacity-75":"bg-white border-gray-300 text-slate-800 focus:border-[#FF6900] cursor-pointer shadow-2xs")})]})]})]}),jsxs("div",{className:"grid grid-cols-1 sm:grid-cols-2 gap-4",children:[jsxs("div",{className:"flex flex-col space-y-1",children:[jsx("label",{className:"text-xs font-black text-slate-800 px-1",children:i?"المورد":"Supplier"}),r?jsxs("div",{className:"w-full bg-slate-100/90 h-10 border border-gray-300 text-slate-900 font-black text-xs px-3 rounded-lg flex items-center justify-between shadow-2xs select-none",children:[jsx("span",{className:"truncate flex-1",children:u||p||(i?"اسم المورد":"Supplier")}),jsx(Building2,{size:16,className:"text-slate-400 shrink-0"})]}):jsx(ReportFilterMultiSelect,{label:i?"اختيار اسم المورد ....":"Select Supplier Name...",options:B,selected:u,onChange:y,isAr:i})]}),jsxs("div",{className:"flex flex-col space-y-1",children:[jsx("label",{className:"text-xs font-black text-slate-800 px-1",children:i?"الموسم":"Season"}),jsx(ReportFilterMultiSelect,{label:i?"اختر موسم معين ...":"Select a specific season...",options:se,selected:x,onChange:j,isAr:i})]})]}),jsxs("div",{className:"bg-orange-50/60 border border-orange-200/70 rounded-lg p-3 text-xs font-bold text-slate-600 flex items-center gap-2",children:[jsx("span",{className:"w-2 h-2 rounded-full bg-[#FF6900] shrink-0"}),jsx("span",{children:g?i?"سيتم استعراض كشف الحساب بجميع الحركات التاريخية للمورد المحدد.":"Full historical movements will be displayed for the selected supplier.":i?"سيتم تطبيق فلترة الفترة المحددة بدقة على كشف حساب المورد.":"The selected date period will be applied to the supplier statement."})]})]}),jsxs("div",{className:"px-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between h-[46px] rounded-b-[8px] shrink-0",children:[jsxs("button",{type:"button",onClick:n,className:"flex items-center justify-center gap-1.5 px-4 h-[32px] border border-gray-300 text-slate-700 bg-white hover:bg-slate-100 rounded-[5px] text-[12px] font-bold transition-all shadow-xs cursor-pointer active:scale-95",children:[i?jsx(ChevronRight,{size:14,className:"opacity-70"}):jsx(ChevronLeft,{size:14,className:"opacity-70"}),jsx("span",{children:i?"إلغاء ورجوع":"Cancel & Return"})]}),jsx("button",{type:"button",onClick:W,className:"px-8 h-[32px] bg-[#FF6900] hover:bg-orange-600 text-white font-black rounded-[5px] text-[12px] shadow-sm transition-colors flex items-center justify-center cursor-pointer active:scale-95",children:i?"استعراض":"Review"})]})]})})};
+type UiParams = {
+  supplierId: string;
+  supplierLabel: string;
+  seasonId: string;
+  seasonLabel: string;
+  fromDate: string;
+  toDate: string;
+  ignoreDates: boolean;
+  showCountsOnly?: boolean;
+  hideBranchBalances?: boolean;
+  kind?: string;
+};
 
-function SupplierStatementReport({lang:t,supplier:a}){const[n,o]=React.useState(false),[l,r]=React.useState(false),[i,p]=React.useState("table"),[x,j]=React.useState(""),[u,y]=React.useState(1),[g,w]=React.useState(10),[k,M]=React.useState({id:true,barcode:true,name:true,quantity:true,costPrice:true,sellPrice:true,promoPrice:true,group:false,supplierName:false,department:false,brand:false}),[F,c]=React.useState({...k}),T=[{date:"30/11/2026",docNo:"6005000",descAr:"فاتوره مشتريات",descEn:"Purchase Invoice",inNet:167900090,inDiscount:2e6,inTotal:169900090,returnNet:null,returnDiscount:null,returnTotal:null,discounts:null,payments:null,balance:1697e4,notes:"عجز 4 فى موديل 750"},{date:"30/12/2026",docNo:"65000000",descAr:"مرتد مشتريات",descEn:"Purchase Return",inNet:null,inDiscount:null,inTotal:null,returnNet:45e4,returnDiscount:5e4,returnTotal:5e5,discounts:null,payments:null,balance:1652e4,notes:""},{date:"30/01/2026",docNo:"15",descAr:"خصم اوكازيون",descEn:"Sale Discount",inNet:null,inDiscount:null,inTotal:null,returnNet:null,returnDiscount:null,returnTotal:null,discounts:1e5,payments:null,balance:1642e4,notes:""},{date:"28/202026",docNo:"97",descAr:"حافظه شيكات",descEn:"Cheque Portfolio",inNet:null,inDiscount:null,inTotal:null,returnNet:null,returnDiscount:null,returnTotal:null,discounts:null,payments:25e4,balance:1617e4,notes:""},{date:"28/202026",docNo:"9999",descAr:"دفعه نقدى",descEn:"Cash Payment",inNet:null,inDiscount:null,inTotal:null,returnNet:null,returnDiscount:null,returnTotal:null,discounts:null,payments:2e5,balance:1597e4,notes:""}],se=g==="all"?T.length||1:g,B=g==="all"?1:Math.ceil(T.length/se)||1,W=g==="all"?T:T.slice((u-1)*se,u*se),[f,Z]=React.useState(false),D=169900090,fe=2e6,V=D-fe,te=5e5,ae=5e4,_=te-ae,oe=1e5,ne=2e5,le=oe+ne,b=V-(_+le),he=5e4,v=15e4,S=v-he,E=2e5,I=25e4,re=E+I,xe=f?-45e4:b+S-re,C=xe>=0;return jsxs("div",{className:"flex flex-col gap-[20px] -mx-[8px]",children:[jsxs("div",{className:"grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4",children:[jsxs("div",{className:"bg-white border border-gray-300 hover:border-orange-300 rounded-[12px] h-[84px] p-3 text-left rtl:text-right flex items-center gap-3 transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 relative",children:[jsx("div",{className:"w-10 h-10 bg-orange-50 text-orange-500 rounded-xl flex items-center justify-center shrink-0",children:jsx(ClipboardList,{size:20})}),jsxs("div",{className:"flex-1 min-w-0 flex flex-col justify-center mt-1",children:[jsx("h4",{className:"text-[11px] font-semibold text-[#141313] mb-1.5 truncate",children:t==="ar"?"المشتريات":"Purchases"}),jsxs("div",{className:"flex items-center gap-3",children:[jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"وارد":"Inward"}),jsx("span",{className:"text-[13px] font-black text-slate-800",children:D.toLocaleString()})]}),jsx("div",{className:"w-[1px] h-6 bg-slate-200"}),jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"خصم":"Discount"}),jsx("span",{className:"text-[13px] font-black text-slate-800",children:fe.toLocaleString()})]})]})]}),jsx("div",{className:"absolute top-[6px] rtl:left-[12px] right-[12px] rtl:right-auto flex flex-col items-end rtl:items-start shrink-0 leading-none",children:jsx("span",{className:"text-lg font-black text-orange-600",children:V.toLocaleString()})})]}),jsxs("div",{className:"bg-white border border-gray-300 hover:border-orange-300 rounded-[12px] h-[84px] p-3 text-left rtl:text-right flex items-center gap-3 transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 relative",children:[jsx("div",{className:"w-10 h-10 bg-orange-50 text-orange-500 rounded-xl flex items-center justify-center shrink-0",children:jsx(Banknote,{size:20})}),jsxs("div",{className:"flex-1 min-w-0 flex flex-col justify-center mt-1",children:[jsx("h4",{className:"text-[11px] font-semibold text-[#141313] mb-1.5 truncate",children:t==="ar"?"مرتد مشتريات":"Purchase Returns"}),jsxs("div",{className:"flex items-center gap-3",children:[jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"مرتجع":"Returned"}),jsx("span",{className:"text-[13px] font-black text-slate-800",children:te.toLocaleString()})]}),jsx("div",{className:"w-[1px] h-6 bg-slate-200"}),jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"خصم":"Discount"}),jsx("span",{className:"text-[13px] font-black text-slate-800",children:ae.toLocaleString()})]})]})]}),jsx("div",{className:"absolute top-[6px] rtl:left-[12px] right-[12px] rtl:right-auto flex flex-col items-end rtl:items-start shrink-0 leading-none",children:jsx("span",{className:"text-lg font-black text-orange-600",children:_.toLocaleString()})})]}),jsxs("div",{className:"bg-white border border-gray-300 hover:border-orange-300 rounded-[12px] h-[84px] p-3 text-left rtl:text-right flex items-center gap-3 transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 relative",children:[jsx("div",{className:"w-10 h-10 bg-orange-50 text-orange-500 rounded-xl flex items-center justify-center shrink-0",children:jsx(Settings,{size:20})}),jsxs("div",{className:"flex-1 min-w-0 flex flex-col justify-center mt-1",children:[jsx("h4",{className:"text-[11px] font-semibold text-[#141313] mb-1.5 truncate",children:t==="ar"?"اجمالى الخصومات":"Total Discounts"}),jsxs("div",{className:"flex items-center gap-3",children:[jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"اوكازيون":"Sale"}),jsx("span",{className:"text-[13px] font-black text-slate-800",children:oe.toLocaleString()})]}),jsx("div",{className:"w-[1px] h-6 bg-slate-200"}),jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"اشعار خصم":"Discount Note"}),jsx("span",{className:"text-[13px] font-black text-slate-800",children:ne.toLocaleString()})]})]})]}),jsx("div",{className:"absolute top-[6px] rtl:left-[12px] right-[12px] rtl:right-auto flex flex-col items-end rtl:items-start shrink-0 leading-none",children:jsx("span",{className:"text-lg font-black text-orange-600",children:le.toLocaleString()})})]}),jsxs("div",{className:"bg-white border border-gray-300 hover:border-orange-300 rounded-[12px] h-[84px] p-3 text-left rtl:text-right flex items-center gap-3 transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 relative",children:[jsx("div",{className:"w-10 h-10 bg-orange-50 text-orange-500 rounded-xl flex items-center justify-center shrink-0",children:jsx(Tags,{size:20})}),jsxs("div",{className:"flex-1 min-w-0 flex flex-col justify-center mt-1",children:[jsx("h4",{className:"text-[11px] font-semibold text-[#141313] mb-1.5 truncate",children:t==="ar"?"صافى الوارد":"Net Inward"}),jsxs("div",{className:"flex items-center gap-3",children:[jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"المشتريات":"Purchases"}),jsx("span",{className:"text-[13px] font-black text-slate-800",children:V.toLocaleString()})]}),jsx("div",{className:"w-[1px] h-6 bg-slate-200"}),jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"مرتد + خصم":"Returns & Disc."}),jsx("span",{className:"text-[13px] font-black text-slate-800",children:(_+le).toLocaleString()})]})]})]}),jsx("div",{className:"absolute top-[6px] rtl:left-[12px] right-[12px] rtl:right-auto flex flex-col items-end rtl:items-start shrink-0 leading-none",children:jsx("span",{className:"text-lg font-black text-orange-600",children:b.toLocaleString()})})]}),jsxs("div",{className:"bg-white border border-gray-300 hover:border-orange-300 rounded-[12px] h-[84px] p-3 text-left rtl:text-right flex items-center gap-3 transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 relative",children:[jsx("div",{className:"w-10 h-10 bg-orange-50 text-orange-500 rounded-xl flex items-center justify-center shrink-0",children:jsx(FileText,{size:20})}),jsxs("div",{className:"flex-1 min-w-0 flex flex-col justify-center mt-1",children:[jsx("h4",{className:"text-[11px] font-semibold text-[#141313] mb-1.5 truncate",children:t==="ar"?"قيود محاسبيه":"Journal Entries"}),jsxs("div",{className:"flex items-center gap-3",children:[jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"مدين":"Debit"}),jsx("span",{className:"text-[13px] font-black text-slate-800",children:he.toLocaleString()})]}),jsx("div",{className:"w-[1px] h-6 bg-slate-200"}),jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"دائن":"Credit"}),jsx("span",{className:"text-[13px] font-black text-slate-800",children:v.toLocaleString()})]})]})]}),jsx("div",{className:"absolute top-[6px] rtl:left-[12px] right-[12px] rtl:right-auto flex flex-col items-end rtl:items-start shrink-0 leading-none",children:jsx("span",{className:"text-lg font-black text-orange-600",children:S.toLocaleString()})})]}),jsxs("div",{className:"bg-white border border-gray-300 hover:border-orange-300 rounded-[12px] h-[84px] p-3 text-left rtl:text-right flex items-center gap-3 transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 relative",children:[jsx("div",{className:"w-10 h-10 bg-orange-50 text-orange-500 rounded-xl flex items-center justify-center shrink-0",children:jsx(TrendingUp,{size:20})}),jsxs("div",{className:"flex-1 min-w-0 flex flex-col justify-center mt-1",children:[jsx("h4",{className:"text-[11px] font-semibold text-[#141313] mb-1.5 truncate",children:t==="ar"?"اجمالى الدفعات":"Total Payments"}),jsxs("div",{className:"flex items-center gap-3",children:[jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"نقدى":"Cash"}),jsx("span",{className:"text-[13px] font-black text-slate-800",children:E.toLocaleString()})]}),jsx("div",{className:"w-[1px] h-6 bg-slate-200"}),jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"اوراق":"Papers"}),jsx("span",{className:"text-[13px] font-black text-slate-800",children:I.toLocaleString()})]})]})]}),jsx("div",{className:"absolute top-[6px] rtl:left-[12px] right-[12px] rtl:right-auto flex flex-col items-end rtl:items-start shrink-0 leading-none",children:jsx("span",{className:"text-lg font-black text-orange-600",children:re.toLocaleString()})})]}),jsxs("div",{onClick:()=>Z(!f),title:t==="ar"?"اضغط لتبديل حالة الرصيد بين دائن (أخضر) ومدين (أحمر) للتجربة":"Click to toggle positive (credit)/negative (debit) balance",className:cn("col-span-1 md:col-span-2 lg:col-span-2 border-2 rounded-[12px] h-[84px] p-3 text-left rtl:text-right flex items-center gap-3 transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 cursor-pointer relative",C?"bg-emerald-50/20 border-emerald-400 hover:border-emerald-500":"bg-red-50/20 border-red-400 hover:border-red-500"),children:[jsx("div",{className:cn("w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors shadow-2xs",C?"bg-emerald-100 text-emerald-700":"bg-red-100 text-red-700"),children:jsx(Layers,{size:20})}),jsxs("div",{className:"flex-1 min-w-0 flex flex-col justify-center mt-0.5",children:[jsxs("div",{className:"flex items-center gap-2 mb-1",children:[jsx("h4",{className:cn("text-[12px] font-black truncate",C?"text-emerald-900":"text-red-900"),children:t==="ar"?"الرصيد الحالى":"Current Balance"}),jsx("span",{className:"text-[9px] text-slate-400 font-normal",children:t==="ar"?"(انقر للتجربة)":"(Click to test)"})]}),jsxs("div",{className:"flex items-center gap-3",children:[jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"حاله الحساب":"Account Status"}),jsx("span",{className:cn("text-[12px] font-black px-2.5 py-0.5 rounded-[4px] border inline-flex items-center justify-center",C?"text-emerald-700 bg-emerald-100 border-emerald-300":"text-red-700 bg-red-100 border-red-300"),children:C?t==="ar"?"دائن":"Credit":t==="ar"?"مدين":"Debit"})]}),jsx("div",{className:"w-[1px] h-6 bg-slate-200"}),jsxs("div",{className:"flex flex-col leading-none",children:[jsx("span",{className:"text-[10px] font-bold text-slate-400 mb-1",children:t==="ar"?"موقف الرصيد":"Balance Position"}),jsx("span",{className:cn("text-[11.5px] font-bold truncate",C?"text-emerald-800":"text-red-800"),children:C?t==="ar"?"مستحق للمورد (له)":"Payable to Supplier":t==="ar"?"مستحق على المورد (عليه)":"Due from Supplier"})]})]})]}),jsxs("div",{className:"absolute top-[6px] rtl:left-[12px] right-[12px] rtl:right-auto flex flex-col items-end rtl:items-start shrink-0 leading-none",children:[jsxs("span",{className:cn("text-xl font-black font-mono transition-colors",C?"text-emerald-600":"text-red-600"),children:[Math.abs(xe).toLocaleString()," ",t==="ar"?"ج.م":"EGP"]}),jsx("span",{className:cn("text-[9.5px] font-black mt-1 px-1.5 py-0.5 rounded-sm",C?"text-emerald-800 bg-emerald-100/80":"text-red-800 bg-red-100/80"),children:C?t==="ar"?"رصيد دائن للمورد":"Credit Balance":t==="ar"?"رصيد مدين على المورد":"Debit Balance"})]})]})]}),jsxs("div",{className:"bg-white border border-gray-300 rounded-[8px] overflow-visible shadow-sm relative pt-[13px] mt-[-10px] mb-[0px] h-auto min-h-[427px] flex flex-col",children:[jsxs("div",{className:"p-[5px] mt-[-13px] h-auto min-h-[43px] border-b border-[#eaeff2] bg-slate-50/50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3.5 w-full rounded-t-[8px]",children:[jsxs("div",{className:"flex items-center gap-2",children:[jsx("button",{onClick:()=>o(true),className:"w-[32px] h-[32px] flex items-center justify-center text-orange-500 bg-white border border-gray-300 hover:border-orange-400 hover:bg-orange-50 rounded-lg shadow-sm transition-all cursor-pointer active:scale-95 shrink-0",title:t==="ar"?"تخصيص الأعمدة":"Columns",children:jsx(Columns3,{size:15})}),jsx(ColumnCustomizerModal,{isOpen:n,onClose:()=>o(false),customColumnLabels:{id:{en:"#",ar:"#"},barcode:{en:"Barcode",ar:"الباركود"},name:{en:"Item Name / Model",ar:"اسم وموديل الصنف"},quantity:{en:"Quantity",ar:"الكمية"},costPrice:{en:"Purchase Price",ar:"سعر الشراء"},sellPrice:{en:"Sell Price",ar:"سعر البيع"},promoPrice:{en:"Offer Price",ar:"سعر العرض"},group:{en:"Item Group",ar:"مجموعة الصنف"},supplierName:{en:"Supplier Name",ar:"اسم المورد"},department:{en:"Department",ar:"القسم"},brand:{en:"Brand",ar:"البراند"}},visibleColumns:k,onApply:N=>M(N),lang:t,title:t==="ar"?"شاشة تخصيص الأعمدة":"Customize Columns",subtitle:t==="ar"?"كشف حساب مورد":"Supplier Statement"}),jsx(ExportDataButton,{data:T,title:t==="ar"?"تقرير كشف حساب مورد":"Supplier Statement Report",lang:t,className:"w-[32px] h-[32px]",hideText:true}),jsx("button",{onClick:()=>p(i==="table"?"cards":"table"),className:"h-[32px] px-3 flex items-center justify-center gap-1.5 bg-white border border-gray-300 rounded-[8px] hover:border-orange-400 hover:text-orange-500 text-slate-650 hover:shadow-xs transition cursor-pointer select-none font-black text-[11px]",title:t==="ar"?"تبديل العرض":"Toggle View",children:i==="table"?jsxs(Fragment,{children:[jsx(LayoutGrid,{size:14,className:"text-[#0a1945]"}),jsx("span",{children:t==="ar"?"بطاقات":"Cards"})]}):jsxs(Fragment,{children:[jsx(Table2,{size:14,className:"text-orange-500"}),jsx("span",{children:t==="ar"?"جدول":"Table"})]})})]}),jsxs("div",{className:"flex items-center gap-2.5 w-full sm:w-auto flex-1 max-w-md justify-end",children:[jsx("button",{onClick:()=>r(!l),className:cn("w-[32px] h-[32px] flex items-center justify-center rounded-[8px] border transition cursor-pointer select-none",l?"bg-[#0a1945] text-white border-[#0a1945]":"bg-white text-orange-500 border-gray-300 hover:border-orange-400"),title:t==="ar"?"بحث متقدم":"Advanced Search",children:jsx(Filter,{size:15})}),jsxs("div",{className:"relative flex-1 flex items-center max-w-[300px]",children:[jsx(Search,{size:14,className:"absolute left-3 rtl:right-3 rtl:left-auto text-slate-400 pointer-events-none"}),jsx("input",{type:"text",value:x,onChange:N=>j(N.target.value),placeholder:t==="ar"?"البحث بالاسم، الكود، الباركود...":"Search by name, SKU...",className:"w-full text-xs p-2 pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-[8px] outline-none focus:border-orange-400 transition h-[32px]"}),x&&jsx("button",{onClick:()=>j(""),className:"absolute right-3 rtl:left-3 rtl:right-auto top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-orange-500 rounded-lg hover:bg-slate-100 transition cursor-pointer",children:jsx(XIcon,{size:13})})]})]})]}),jsxs("div",{className:"space-y-4 mt-4 sm:mt-0",children:[jsx("div",{className:"hidden md:block border border-gray-300 rounded-[8px] overflow-hidden overflow-x-auto",children:jsxs("table",{dir:t==="ar"?"rtl":"ltr",className:"w-full text-center border-collapse border border-gray-300 text-xs font-bold text-slate-700",children:[jsxs("thead",{children:[jsxs("tr",{className:"bg-slate-100 border-b border-gray-300",children:[jsx("th",{rowSpan:2,className:"py-2 px-1 border-r border-gray-300 w-px whitespace-nowrap text-center",children:t==="ar"?"تاريخ":"Date"}),jsx("th",{rowSpan:2,className:"p-2 border-r border-gray-300 w-px whitespace-nowrap text-center",children:t==="ar"?"رقم المستند":"Doc No."}),jsx("th",{rowSpan:2,className:"p-2 border-r border-gray-300 text-center px-2 w-px whitespace-nowrap",children:t==="ar"?"نوع الحركه":"Movement Type"}),jsx("th",{colSpan:3,className:"p-2 border-r border-gray-300 text-center w-px whitespace-nowrap",children:t==="ar"?"وارد":"Inward"}),jsx("th",{colSpan:3,className:"p-2 border-r border-gray-300 text-center w-px whitespace-nowrap",children:t==="ar"?"مرتد":"Return"}),jsx("th",{rowSpan:2,className:"p-2 border-r border-gray-300 whitespace-nowrap text-center w-auto",children:t==="ar"?"خصومات":"Discounts"}),jsx("th",{rowSpan:2,className:"p-2 border-r border-gray-300 w-px whitespace-nowrap text-center",children:t==="ar"?"دفعات":"Payments"}),jsx("th",{rowSpan:2,className:"p-2 border-r border-gray-300 w-px whitespace-nowrap text-center",children:t==="ar"?"رصيد حالى":"Current Balance"}),jsx("th",{rowSpan:2,className:"p-2 border-r border-gray-300 text-center w-auto whitespace-nowrap",children:t==="ar"?"ملاحظات":"Notes"})]}),jsxs("tr",{className:"bg-slate-50 border-b border-gray-300 text-[10px]",children:[jsx("th",{className:"p-1 border-r border-gray-300 text-center w-px whitespace-nowrap",children:t==="ar"?"اجمالى":"Total"}),jsx("th",{className:"p-1 border-r border-gray-300 text-center w-px whitespace-nowrap",children:t==="ar"?"خصم":"Discount"}),jsx("th",{className:"p-1 border-r border-gray-300 text-center w-px whitespace-nowrap",children:t==="ar"?"صافى":"Net"}),jsx("th",{className:"p-1 border-r border-gray-300 text-center w-px whitespace-nowrap",children:t==="ar"?"اجمالى":"Total"}),jsx("th",{className:"p-1 border-r border-gray-300 text-center w-px whitespace-nowrap",children:t==="ar"?"خصم":"Discount"}),jsx("th",{className:"p-1 border-r border-gray-300 text-center w-px whitespace-nowrap",children:t==="ar"?"صافى":"Net"})]})]}),jsx("tbody",{className:"divide-y divide-gray-300",children:W.length===0?jsx("tr",{children:jsx("td",{colSpan:12,className:"p-6 text-center text-slate-400 font-bold",children:t==="ar"?"لا توجد قيود لهذه الفترة والفرع المحددين.":"No movement records found for selected period & branch."})}):W.map((N,q)=>jsxs("tr",{className:"hover:bg-slate-50 text-slate-700 text-[11px] font-bold border-b border-gray-300",children:[jsx("td",{className:"py-2.5 px-1 border-r border-gray-300 font-mono text-[13px] text-center text-slate-600 whitespace-nowrap",children:N.date}),jsx("td",{className:"p-2.5 border-r border-gray-300 font-mono text-[13px] text-center text-slate-900 font-bold whitespace-nowrap",children:jsx("button",{onClick:()=>window.open("https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf","_blank"),className:"text-orange-500 hover:text-orange-600 hover:underline font-black cursor-pointer transition-colors",children:N.docNo})}),jsx("td",{className:"p-2.5 border-r border-gray-300 text-[13px] text-center px-2 text-slate-800 whitespace-nowrap",children:t==="ar"?N.descAr:N.descEn}),jsx("td",{className:"p-2.5 border-r border-gray-300 font-mono text-[13px] text-center text-emerald-700 font-black whitespace-nowrap",children:N.inTotal!==null?N.inTotal:""}),jsx("td",{className:"p-2.5 border-r border-gray-300 font-mono text-[13px] text-center text-emerald-700 font-black whitespace-nowrap",children:N.inDiscount!==null?N.inDiscount:""}),jsx("td",{className:"p-2.5 border-r border-gray-300 font-mono text-[13px] text-center text-emerald-700 font-black whitespace-nowrap",children:N.inNet!==null?N.inNet:""}),jsx("td",{className:"p-2.5 border-r border-gray-300 font-mono text-[13px] text-center text-red-700 font-black whitespace-nowrap",children:N.returnTotal!==null?N.returnTotal:""}),jsx("td",{className:"p-2.5 border-r border-gray-300 font-mono text-[13px] text-center text-red-700 font-black whitespace-nowrap",children:N.returnDiscount!==null?N.returnDiscount:""}),jsx("td",{className:"p-2.5 border-r border-gray-300 font-mono text-[13px] text-center text-red-700 font-black whitespace-nowrap",children:N.returnNet!==null?N.returnNet:""}),jsx("td",{className:"p-2.5 border-r border-gray-300 font-mono text-[13px] text-center text-slate-800 font-bold whitespace-nowrap",children:N.discounts!==null?N.discounts:""}),jsx("td",{className:"p-2.5 border-r border-gray-300 font-mono text-[13px] text-center text-slate-800 font-bold whitespace-nowrap",children:N.payments!==null?N.payments:""}),jsx("td",{className:"p-2.5 border-r border-gray-300 font-mono text-[14px] text-center text-slate-900 font-black whitespace-nowrap",children:N.balance}),jsx("td",{className:"p-2.5 border-r border-gray-300 text-[12px] text-right pr-2 text-slate-600 whitespace-nowrap",children:N.notes})]},q))})]})}),jsx("div",{className:"block md:hidden space-y-2.5",dir:t==="ar"?"rtl":"ltr",children:W.length===0?jsx("div",{className:"p-6 text-center text-slate-400 bg-slate-50 border border-gray-300 rounded-2xl font-bold",children:t==="ar"?"لا توجد قيود لهذه الفترة والفرع المحددين.":"No movement records found for selected period & branch."}):W.map((N,q)=>{const Y=N.returnTotal!==null,de=N.payments!==null,z=N.discounts!==null;let $="bg-emerald-50/20 border-emerald-300",H=t==="ar"?"وارد":"Inward",P="bg-emerald-500";return Y?($="bg-rose-50/20 border-red-300",H=t==="ar"?"مرتد":"Return",P="bg-red-500"):de?($="bg-blue-50/20 border-blue-300",H=t==="ar"?"دفعه":"Payment",P="bg-blue-500"):z&&($="bg-purple-50/20 border-purple-300",H=t==="ar"?"خصم":"Discount",P="bg-purple-500"),jsxs("div",{className:cn("p-4 rounded-2xl shadow-xs transition-all text-xs font-bold space-y-3 border",$),children:[jsxs("div",{className:"flex items-center justify-between border-b pb-2 border-black/10",children:[jsx("span",{className:cn("px-3 py-1 rounded-full text-[11px] font-black tracking-wide shadow-xs text-white",P),children:H}),jsx("div",{className:"text-right flex items-center gap-2",children:jsx("span",{className:"font-mono text-[13px] text-slate-500",children:N.date})})]}),jsxs("div",{className:"grid grid-cols-2 gap-y-2.5 gap-x-4",children:[jsxs("div",{className:"col-span-2 flex flex-col items-start gap-1",children:[jsx("span",{className:"text-[10px] text-slate-450 uppercase tracking-wider",children:t==="ar"?"البيان":"Description"}),jsx("span",{className:"text-slate-800 text-sm font-black text-right w-full",children:t==="ar"?N.descAr:N.descEn})]}),jsxs("div",{className:"flex flex-col items-start gap-1",children:[jsx("span",{className:"text-[10px] text-slate-450 uppercase tracking-wider",children:t==="ar"?"رقم المستند":"Doc No."}),jsx("button",{onClick:()=>window.open("https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf","_blank"),className:"font-mono text-[13px] text-orange-500 hover:text-orange-600 hover:underline font-black cursor-pointer transition-colors",children:N.docNo})]}),jsxs("div",{className:"flex flex-col items-start gap-1",children:[jsx("span",{className:"text-[10px] text-slate-450 uppercase tracking-wider",children:t==="ar"?"الرصيد الحالي":"Current Balance"}),jsx("span",{className:"text-slate-900 font-mono text-[14px] font-black",children:N.balance})]}),jsxs("div",{className:"col-span-2 flex justify-between bg-white/50 p-2 rounded-lg",children:[Y&&jsxs(Fragment,{children:[jsxs("div",{className:"flex flex-col",children:[jsx("span",{className:"text-[10px] text-slate-500",children:t==="ar"?"الاجمالى":"Total"}),jsx("span",{className:"text-red-700 font-mono text-sm",children:N.returnTotal})]}),jsxs("div",{className:"flex flex-col",children:[jsx("span",{className:"text-[10px] text-slate-500",children:t==="ar"?"خصم":"Discount"}),jsx("span",{className:"text-red-700 font-mono text-sm",children:N.returnDiscount})]}),jsxs("div",{className:"flex flex-col",children:[jsx("span",{className:"text-[10px] text-slate-500",children:t==="ar"?"الصافى":"Net"}),jsx("span",{className:"text-red-700 font-mono text-sm",children:N.returnNet})]})]}),!Y&&!de&&!z&&jsxs(Fragment,{children:[jsxs("div",{className:"flex flex-col",children:[jsx("span",{className:"text-[10px] text-slate-500",children:t==="ar"?"الاجمالى":"Total"}),jsx("span",{className:"text-emerald-700 font-mono text-sm",children:N.inTotal})]}),jsxs("div",{className:"flex flex-col",children:[jsx("span",{className:"text-[10px] text-slate-500",children:t==="ar"?"خصم":"Discount"}),jsx("span",{className:"text-emerald-700 font-mono text-sm",children:N.inDiscount})]}),jsxs("div",{className:"flex flex-col",children:[jsx("span",{className:"text-[10px] text-slate-500",children:t==="ar"?"الصافى":"Net"}),jsx("span",{className:"text-emerald-700 font-mono text-sm",children:N.inNet})]})]}),de&&jsxs("div",{className:"flex flex-col w-full items-center",children:[jsx("span",{className:"text-[10px] text-slate-500",children:t==="ar"?"دفعه":"Payment"}),jsx("span",{className:"text-blue-700 font-mono text-sm",children:N.payments})]}),z&&jsxs("div",{className:"flex flex-col w-full items-center",children:[jsx("span",{className:"text-[10px] text-slate-500",children:t==="ar"?"خصم":"Discount"}),jsx("span",{className:"text-purple-700 font-mono text-sm",children:N.discounts})]})]})]})]},q)})})]}),jsxs("div",{className:"px-4 pt-[4px] pb-[0px] h-[34px] border-t border-black flex flex-col md:flex-row items-center justify-between gap-4 text-xs bg-slate-50/40 mt-auto rounded-b-[8px] text-slate-600",children:[jsxs("div",{className:"flex items-center gap-1.5 text-slate-500 font-bold font-sans",children:[jsx("span",{children:t==="ar"?"عرض":"Show"}),jsxs("select",{value:g,onChange:N=>{const q=N.target.value==="all"?"all":Number(N.target.value);w(q),y(1)},className:"font-mono font-black bg-slate-200/50 border border-gray-300 rounded-[5px] text-[#0a1945] outline-none focus:border-orange-400 cursor-pointer text-xs h-[27px] min-w-[54px] px-1 text-center",children:[jsx("option",{value:10,children:"10"}),jsx("option",{value:5,children:"5"}),jsx("option",{value:15,children:"15"}),jsx("option",{value:20,children:"20"}),jsx("option",{value:50,children:"50"}),jsx("option",{value:100,children:"100"}),jsx("option",{value:"all",children:t==="ar"?"الكل":"All"})]}),jsx("span",{children:t==="ar"?"من أصل":"of"}),jsx("span",{className:"font-mono font-black bg-orange-100/50 border border-orange-200 px-2 py-0.5 rounded text-[#f06424] text-xs h-[24px] flex items-center justify-center",children:T.length})]}),jsxs("div",{className:"flex items-center gap-1 select-none",dir:"ltr",children:[jsx("button",{onClick:()=>y(N=>Math.max(1,N-1)),disabled:u===1,className:"p-1 border border-gray-300 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-600 hover:border-orange-400 hover:text-orange-500 transition cursor-pointer flex items-center justify-center w-7 h-7",children:jsx(ChevronRight,{size:13,strokeWidth:2.5})}),jsx("div",{className:"flex items-center px-1 gap-1",children:[...Array(B)].map((N,q)=>{const Y=q+1;return Y===1||Y===B||Y>=u-1&&Y<=u+1?jsx("button",{onClick:()=>y(Y),className:`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black font-mono transition-colors cursor-pointer border ${u===Y?"bg-[#0a1945] text-white border-[#0a1945]":"bg-white text-[#0a1945] border-gray-300 hover:border-[#0a1945]"}`,children:Y},Y):Y===u-2||Y===u+2?jsx("span",{className:"text-slate-400 px-1 text-xs",children:"..."},Y):null})}),jsx("button",{onClick:()=>y(N=>Math.min(B,N+1)),disabled:u===B,className:"p-1 border border-gray-300 disabled:opacity-40 disabled:pointer-events-none rounded-lg bg-white text-slate-600 hover:border-orange-400 hover:text-orange-500 transition cursor-pointer flex items-center justify-center w-7 h-7",children:jsx(ChevronLeft,{size:13,strokeWidth:2.5})})]})]})]})]})};
+const REPORTS: Array<{
+  id: ReportId;
+  titleAr: string;
+  titleEn: string;
+  descAr: string;
+  descEn: string;
+  icon: React.ElementType;
+  needsSupplier?: boolean;
+}> = [
+  {
+    id: 'supplier-statement',
+    titleAr: 'كشف حساب مورد',
+    titleEn: 'Supplier statement',
+    descAr: 'حركة المشتريات والمرتجعات والخصومات والدفعات مع الرصيد الجاري',
+    descEn: 'Purchases, returns, discounts, payments and running balance',
+    icon: FileText,
+    needsSupplier: true,
+  },
+  {
+    id: 'supplier-data-balances',
+    titleAr: 'تقرير بيانات وارصده الموردين',
+    titleEn: 'Supplier data & balances',
+    descAr: 'قائمة الموردين مع المدين والدائن والرصيد الحالي',
+    descEn: 'Supplier list with debit, credit and current balance',
+    icon: Building2,
+  },
+  {
+    id: 'supplier-discounts',
+    titleAr: 'تقرير خصم مورد',
+    titleEn: 'Supplier discount report',
+    descAr: 'إشعارات الخصم المرتبطة بحساب المورد',
+    descEn: 'Discount notes posted to supplier accounts',
+    icon: Percent,
+  },
+  {
+    id: 'purchases-returns-movement',
+    titleAr: 'تقرير حركه المشتريات ومردود المشتريات',
+    titleEn: 'Purchases & returns movement',
+    descAr: 'حركة فواتير الشراء والمرتجع حسب المورد والفترة',
+    descEn: 'Purchase and return invoice lines by supplier/period',
+    icon: Truck,
+  },
+  {
+    id: 'items-movement',
+    titleAr: 'تقرير مبيعات وحركه اصناف مورد',
+    titleEn: 'Supplier items movement & sales',
+    descAr: 'مشتريات ومرتجعات ومبيعات وأرصدة الفروع لكل صنف',
+    descEn: 'Purchases, returns, sales and branch stock per item',
+    icon: Boxes,
+  },
+  {
+    id: 'sale-discounts',
+    titleAr: 'خصومات الاوكازيون',
+    titleEn: 'Okazion discounts',
+    descAr: 'خصومات الأوكازيون المسجّلة على حساب المورد',
+    descEn: 'Okazion discounts posted to supplier accounts',
+    icon: Tags,
+  },
+  {
+    id: 'supplier-payments',
+    titleAr: 'دفعات الموردين',
+    titleEn: 'Supplier payments',
+    descAr: 'الدفعات المعتمدة نقداً وأوراق دفع',
+    descEn: 'Approved cash and paper payments',
+    icon: Banknote,
+  },
+];
 
-export function SupplierReportsTab({lang:t="ar"}: any){const[a,n]=React.useState(null),[o,l]=React.useState(false),[r,i]=React.useState(null),[p,x]=React.useState(false),j=()=>{var k;if(!a||!r)return null;let w=[];if(a==="supplier-statement")w=[],r.searchTerm&&(w.push(jsx("span",{children:t==="ar"?"كود المورد: SUP-001":"Supplier Code: SUP-001"},"supplierCode")),w.push(jsx("span",{children:t==="ar"?`المورد: ${r.searchTerm}`:`Supplier: ${r.searchTerm}`},"supplierName"))),r.season&&w.push(jsx("span",{children:t==="ar"?`الموسم: ${r.season}`:`Season: ${r.season}`},"season")),r.fromDate&&r.toDate&&w.push(jsx("span",{children:t==="ar"?`التاريخ: ${r.fromDate} - ${r.toDate}`:`Date: ${r.fromDate} - ${r.toDate}`},"date"));else if(a==="items-movement"){if((k=r.branches)!=null&&k.length){const M=r.branches.join(", ");w.push(jsx("span",{children:t==="ar"?`الفرع: ${M}`:`Branch: ${M}`},"branch"))}r.fromDate&&r.toDate&&w.push(jsx("span",{children:t==="ar"?`التاريخ: ${r.fromDate} - ${r.toDate}`:`Date: ${r.fromDate} - ${r.toDate}`},"date"))}return jsx("div",{className:"h-[26px] bg-[#FF6900] rounded-[6px] px-4 flex flex-wrap items-center gap-6 text-white text-[11px] font-bold mb-[10px] shadow-sm -mx-[8px] sm:mx-0 overflow-hidden shrink-0 mt-[10px] relative z-10 w-auto",children:w.map((M,F)=>jsx("div",{className:"flex items-center gap-2 whitespace-nowrap",children:M},F))})},u=[{id:"supplier-statement",icon:FileDown,titleAr:"كشف حساب مورد",titleEn:"Supplier Statement of Account",descAr:"تقرير يعرض تفاصيل حركات وحسابات المورد",descEn:"Report showing supplier transactions and account details"},{id:"supplier-data-balances",icon:Users,titleAr:"تقرير بيانات وارصده الموردين",titleEn:"Supplier Data & Balances Report",descAr:"تقرير لعرض بيانات وارصده الموردين المستحقه",descEn:"Report showing data and outstanding balances of suppliers"},{id:"supplier-discounts",icon:Package,titleAr:"تقرير خصم مورد",titleEn:"Supplier Discount Report",descAr:"تقرير لعرض ومتابعه خصومات من الموردين",descEn:"Report to view and track discounts from suppliers"},{id:"purchases-returns-movement",icon:ShoppingCart,titleAr:"تقرير حركه المشتريات ومردود المشتريات",titleEn:"Purchases and Returns Movement Report",descAr:"تقرير لعرض حركه المشتريات ومرتد المشتريات لمورد او فرع",descEn:"Report showing purchases and returns movement for a supplier or branch"},{id:"items-movement",icon:Boxes,titleAr:"تقرير مبيعات وحركه اصناف مورد",titleEn:"Supplier Sales & Items Movement Report",descAr:"تقرير لعرض مبيعات وحركه الاصناف لمورد معين ورصيده بالافرع",descEn:"Report to show sales and item movement for a specific supplier and their branch balances"},{id:"sale-discounts",icon:Settings,titleAr:"خصومات الاوكازيون",titleEn:"Sale Discounts",descAr:"تقرير يعرض خصومات الاوكازيون المرتبطة بالموردين",descEn:"Report showing sale discounts related to suppliers"},{id:"supplier-payments",icon:Landmark,titleAr:"دفعات الموردين",titleEn:"Supplier Payments",descAr:"تقرير يعرض الدفعات المسددة للموردين",descEn:"Report showing payments made to suppliers"}],y=u.find(w=>w.id===a),g=w=>{n(w),l(true)};return jsx("div",{className:cn("space-y-6 flex-1",t==="ar"?"rtl font-[Cairo]":"ltr"),dir:t==="ar"?"rtl":"ltr",children:a?jsxs("div",{className:"space-y-6",children:[y&&jsx("div",{className:"bg-white shadow-sm border border-gray-300 rounded-[12px] h-[84px] pt-[9px] pb-[9px] px-[10px] mt-[-13px] mb-[10px] -mx-[8px]",children:jsxs("div",{className:"flex items-center justify-between h-full gap-4",children:[jsxs("div",{className:"space-y-0.5 overflow-hidden text-left rtl:text-right flex-1 flex flex-col justify-between h-full",children:[jsx("div",{className:"flex items-center gap-3",children:jsxs("h2",{className:"text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate",children:[jsx(y.icon,{className:"w-5 h-5 text-orange-500 shrink-0"}),jsx("span",{className:"truncate",children:t==="ar"?y.titleAr:y.titleEn})]})}),jsxs("div",{className:"flex items-center justify-between gap-3",children:[jsx("p",{className:"text-xs text-slate-500 font-normal truncate",children:t==="ar"?y.descAr:y.descEn}),a==="supplier-statement"&&jsxs("div",{className:"hidden lg:flex items-center gap-2 shrink-0 self-end -mb-[1px]",children:[jsx("button",{type:"button",onClick:()=>x(w=>!w),className:"px-3.5 h-[32px] flex items-center justify-center gap-1.5 border border-red-200 text-[#0c4a7e] bg-red-50/50 hover:bg-red-50 rounded-[8px] text-[12px] font-black transition cursor-pointer shadow-2xs active:scale-95 whitespace-nowrap",children:jsx("span",{className:"text-[#0c4a7e]",children:t==="ar"?"عرض مبيعات المورد بسعر الشراء خلال الموسم المحدد":"Show supplier sales at cost price for selected season"})}),p&&jsx("div",{className:"h-[32px] px-3 flex items-center justify-center border border-red-200 text-[#0c4a7e] bg-red-50/80 rounded-[8px] text-[12px] font-black font-mono shadow-2xs animate-in fade-in zoom-in-95 duration-150 whitespace-nowrap",children:jsx("span",{className:"text-[#0c4a7e]",children:t==="ar"?"142,500,000 ج.م":"142,500,000 EGP"})})]})]})]}),jsxs("div",{className:"flex flex-col items-stretch gap-1.5 shrink-0 min-w-[150px] h-[70px]",children:[jsxs("button",{onClick:()=>{n(null),i(null)},className:"px-4 h-[32px] flex items-center justify-center gap-2 border border-red-200 text-red-500 bg-red-50/50 hover:bg-red-50 rounded-[8px] text-[12px] font-black transition cursor-pointer mt-[2px] -mb-[2px]",children:[t==="ar"?jsx(ChevronLeft,{size:14,strokeWidth:2.5}):jsx(ChevronLeft,{size:14,strokeWidth:2.5}),jsx("span",{className:"whitespace-nowrap",children:t==="ar"?"الغاء ورجوع":"Cancel & Return"})]}),jsx("button",{onClick:()=>l(true),className:"px-4 h-[32px] flex items-center justify-center bg-[#FF6900] text-white hover:bg-[#e05d00] rounded-[8px] text-[12px] font-black transition cursor-pointer shadow-sm -mt-[1px]",children:jsx("span",{className:"whitespace-nowrap",children:t==="ar"?"عرض معاملات التقرير":"Report Parameters"})})]})]})}),a==="supplier-statement"&&jsxs("div",{className:"block lg:hidden bg-white border border-gray-300 rounded-[10px] p-2.5 shadow-sm -mx-[8px] sm:mx-0 mb-3",children:[jsx("button",{type:"button",onClick:()=>x(w=>!w),className:"w-full px-3.5 h-[34px] flex items-center justify-center gap-1.5 border border-red-200 text-[#0c4a7e] bg-red-50/50 hover:bg-red-50 rounded-[8px] text-[12px] font-black transition cursor-pointer shadow-2xs active:scale-95",children:jsx("span",{className:"text-center text-[#0c4a7e]",children:t==="ar"?"عرض مبيعات المورد بسعر الشراء خلال الموسم المحدد":"Show supplier sales at cost price for selected season"})}),p&&jsx("div",{className:"w-full mt-2 h-[34px] px-3 flex items-center justify-center border border-red-200 text-[#0c4a7e] bg-red-50/80 rounded-[8px] text-[12px] font-black font-mono shadow-2xs animate-in fade-in zoom-in-95 duration-150 text-center",children:jsx("span",{className:"text-[#0c4a7e]",children:t==="ar"?"142,500,000 ج.م":"142,500,000 EGP"})})]}),a==="supplier-statement"&&o&&jsx(SupplierStatementParamsPopup,{lang:t,products:[],onClose:()=>{l(false),r||n(null)},onSubmit:w=>{i(w),l(false)}}),a==="items-movement"&&o&&jsx(SupplierItemsMovementParamsPopup,{lang:t,products:[],onClose:()=>{l(false),r||n(null)},onSubmit:w=>{i(w),l(false)}}),j(),a==="supplier-statement"&&r?jsx(SupplierStatementReport,{lang:t}):a==="items-movement"&&r?jsx(SupplierItemsMovementReport,{lang:t,params:r}):jsx("div",{className:"bg-white border border-orange-500 rounded-3xl p-8 shadow-sm min-h-[400px] flex flex-col items-center justify-center text-center transition-all duration-300",children:jsx("span",{className:"text-slate-400 font-sans text-xs",children:t==="ar"?"هذا التقرير قيد التطوير وسيتم ربطه بالصفحة الخاصة به قريباً":"This report is under development and will be linked to its page soon"})})]}):jsxs(Fragment,{children:[jsx("div",{className:"bg-white shadow-sm border border-gray-300 rounded-[12px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px]",children:jsx("div",{className:"flex items-center justify-between h-full gap-4",children:jsxs("div",{className:"space-y-0.5 overflow-hidden text-left rtl:text-right",children:[jsxs("h2",{className:"text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate",children:[jsx(FileText,{className:"w-5 h-5 text-orange-500 shrink-0"}),jsx("span",{className:"truncate",children:t==="ar"?"تقارير الموردين":"Supplier Reports"})]}),jsx("p",{className:"text-[10px] sm:text-xs text-slate-500 truncate",children:t==="ar"?"التقارير والإحصائيات والتحليلات لعمليات الموردين":"Reports, statistics and analysis for supplier operations"})]})})}),jsx("div",{className:"mt-8 flex-1 -mx-[8px]",children:jsx("div",{className:"grid grid-cols-1 md:grid-cols-2 gap-4",children:u.map(w=>jsxs("button",{onClick:()=>g(w.id),className:"bg-white border border-gray-300 hover:border-orange-300 rounded-[8px] p-5 text-left rtl:text-right flex items-start gap-4 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 group",children:[jsx("div",{className:"p-3 bg-orange-50 text-orange-500 rounded-[8px] shrink-0 group-hover:bg-orange-500 group-hover:text-white transition-colors",children:jsx(w.icon,{size:22})}),jsxs("div",{className:"space-y-1 flex-1 min-w-0",children:[jsx("h4",{className:"text-sm font-black text-[#0a1945] font-sans truncate",children:t==="ar"?w.titleAr:w.titleEn}),jsx("p",{className:"text-[11px] text-slate-450 leading-relaxed font-sans whitespace-normal line-clamp-2",children:t==="ar"?w.descAr:w.descEn})]})]},w.id))})})]})})};
+function money(v: string | number | undefined, countsOnly?: boolean) {
+  if (countsOnly) return '—';
+  const n = Number(v || 0);
+  if (!Number.isFinite(n)) return '—';
+  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+/** Blank when zero — matches statement screenshot cells. */
+function moneyOrBlank(v: string | number | undefined) {
+  const n = Number(v || 0);
+  if (!Number.isFinite(n) || n === 0) return '';
+  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function fmtDate(iso: string) {
+  if (!iso) return '';
+  const [y, m, d] = String(iso).slice(0, 10).split('-');
+  if (!y || !m || !d) return iso;
+  return `${d}/${m}/${y}`;
+}
+
+function supplierApiId(s: Record<string, any>) {
+  const api = String(s.apiId || s.id || '').trim();
+  if (api.includes('-') && api.length >= 30) return api;
+  return String(s.apiId || '').trim();
+}
+
+function supplierLabel(s: Record<string, any>, isAr: boolean) {
+  return String(
+    s.name || s.name_ar || s.name_en || s.code || (isAr ? 'مورد' : 'Supplier'),
+  );
+}
+
+function toSupplierOption(s: Record<string, any> | SupplierDto, isAr: boolean) {
+  const id = supplierApiId(s as any) || String((s as any).id || '').trim();
+  return { id, label: supplierLabel(s as any, isAr), code: String((s as any).code || '') };
+}
+
+type ParamsPopupProps = {
+  lang: Lang;
+  report: (typeof REPORTS)[number];
+  suppliers: Array<Record<string, any>>;
+  seasons: SeasonDto[];
+  onClose: () => void;
+  onSubmit: (p: UiParams) => void;
+};
+
+function SupplierReportParamsPopup({
+  lang,
+  report,
+  suppliers,
+  seasons,
+  onClose,
+  onSubmit,
+}: ParamsPopupProps) {
+  const isAr = lang === 'ar';
+  const today = new Date().toISOString().slice(0, 10);
+  const [supplierId, setSupplierId] = useState('');
+  const [seasonId, setSeasonId] = useState('');
+  const [fromDate, setFromDate] = useState(today);
+  const [toDate, setToDate] = useState(today);
+  const [ignoreDates, setIgnoreDates] = useState(true);
+  const [showCountsOnly, setShowCountsOnly] = useState(false);
+  const [hideBranchBalances, setHideBranchBalances] = useState(false);
+  const [q, setQ] = useState('');
+  const [liveSuppliers, setLiveSuppliers] = useState<SupplierDto[]>([]);
+  const [loadingSuppliers, setLoadingSuppliers] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingSuppliers(true);
+    void fetchSuppliers()
+      .then((rows) => {
+        if (!cancelled) setLiveSuppliers(Array.isArray(rows) ? rows : []);
+      })
+      .catch(() => {
+        if (!cancelled) setLiveSuppliers([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSuppliers(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const supplierOptions = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    const fromProps = (suppliers || []).map((s) => toSupplierOption(s, isAr));
+    const fromApi = liveSuppliers.map((s) => toSupplierOption(s, isAr));
+    const byId = new Map<string, { id: string; label: string; code: string }>();
+    for (const row of [...fromApi, ...fromProps]) {
+      if (!row.id) continue;
+      if (!byId.has(row.id)) byId.set(row.id, row);
+    }
+    return [...byId.values()].filter(
+      (s) =>
+        !term ||
+        s.label.toLowerCase().includes(term) ||
+        s.code.toLowerCase().includes(term) ||
+        s.id.toLowerCase().includes(term),
+    );
+  }, [suppliers, liveSuppliers, isAr, q]);
+
+  const selectedSupplier = supplierOptions.find((s) => s.id === supplierId);
+  const selectedSeason = seasons.find((s) => s.id === seasonId);
+
+  const submit = () => {
+    if (report.needsSupplier && !supplierId) return;
+    onSubmit({
+      supplierId,
+      supplierLabel: selectedSupplier?.label || '',
+      seasonId,
+      seasonLabel: selectedSeason?.name_ar || '',
+      fromDate,
+      toDate,
+      ignoreDates,
+      showCountsOnly,
+      hideBranchBalances,
+      kind: report.id === 'sale-discounts' ? 'okazion' : report.id === 'supplier-discounts' ? 'supplier' : '',
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 16 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        className="bg-white rounded-[8px] shadow-2xl w-[697px] max-w-[95vw] max-h-[90vh] overflow-hidden flex flex-col border border-gray-200"
+        dir={isAr ? 'rtl' : 'ltr'}
+      >
+        <div className="bg-[#FF6900] h-[56px] px-4 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 bg-white/20 rounded-[8px] flex items-center justify-center shrink-0">
+              <Filter size={18} className="text-white" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-[14px] font-black text-white leading-tight truncate">
+                {isAr ? 'ادخل معاملات التقرير' : 'Enter report parameters'}
+              </h2>
+              <p className="text-[11px] font-bold text-white/90 truncate">
+                {isAr ? report.titleAr : report.titleEn}
+              </p>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} className="p-1.5 hover:bg-black/10 rounded-lg text-white">
+            <XIcon size={18} />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4 overflow-y-auto flex-1">
+          {report.id === 'items-movement' && (
+            <div className="flex flex-col gap-2">
+              <label className="flex items-center gap-2 h-[32px] px-3 bg-orange-50 border border-orange-100 rounded-[8px] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showCountsOnly}
+                  onChange={(e) => setShowCountsOnly(e.target.checked)}
+                  className="accent-[#FF6900]"
+                />
+                <span className="text-[11px] font-bold text-[#0a1945]">
+                  {isAr ? 'عرض التقرير بالاعداد فقط بدون قيم' : 'Quantities only (hide values)'}
+                </span>
+              </label>
+              <label className="flex items-center gap-2 h-[32px] px-3 bg-orange-50 border border-orange-100 rounded-[8px] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={hideBranchBalances}
+                  onChange={(e) => setHideBranchBalances(e.target.checked)}
+                  className="accent-[#FF6900]"
+                />
+                <span className="text-[11px] font-bold text-[#0a1945]">
+                  {isAr
+                    ? 'عرض التقرير باجمالى الرصيد (بدون ارصدة الفروع)'
+                    : 'Total balance only (hide branch columns)'}
+                </span>
+              </label>
+            </div>
+          )}
+
+          <div className="rounded-xl border border-gray-300 bg-slate-50 p-3 space-y-3">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={ignoreDates}
+                onChange={(e) => setIgnoreDates(e.target.checked)}
+                className="accent-[#FF6900]"
+              />
+              <span className="text-[11px] font-bold text-slate-700">
+                {isAr ? 'كل التواريخ (تجاهل نطاق التاريخ)' : 'All dates (ignore date range)'}
+              </span>
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold text-slate-700 mb-1 block">{isAr ? 'من تاريخ' : 'From'}</label>
+                <input
+                  type="date"
+                  value={fromDate}
+                  disabled={ignoreDates}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="w-full h-[38px] border border-gray-300 rounded-lg text-sm px-3 disabled:bg-gray-100"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700 mb-1 block">{isAr ? 'الى تاريخ' : 'To'}</label>
+                <input
+                  type="date"
+                  value={toDate}
+                  disabled={ignoreDates}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="w-full h-[38px] border border-gray-300 rounded-lg text-sm px-3 disabled:bg-gray-100"
+                />
+              </div>
+            </div>
+          </div>
+
+          {report.id !== 'supplier-data-balances' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-black text-slate-800 mb-1 block">
+                  {isAr ? 'المورد' : 'Supplier'}
+                  {report.needsSupplier ? ' *' : ''}
+                </label>
+                <div className="relative mb-1">
+                  <Search size={13} className="absolute start-2 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder={isAr ? 'بحث…' : 'Search…'}
+                    className="w-full h-8 ps-7 pe-2 text-xs border border-gray-300 rounded-lg"
+                  />
+                </div>
+                <select
+                  value={supplierId}
+                  onChange={(e) => setSupplierId(e.target.value)}
+                  className="w-full h-10 border border-gray-300 rounded-lg text-xs font-bold px-2"
+                >
+                  <option value="">
+                    {loadingSuppliers
+                      ? isAr
+                        ? 'جاري تحميل الموردين…'
+                        : 'Loading suppliers…'
+                      : report.needsSupplier
+                        ? isAr
+                          ? 'اختر المورد…'
+                          : 'Select supplier…'
+                        : isAr
+                          ? 'كل الموردين'
+                          : 'All suppliers'}
+                  </option>
+                  {supplierOptions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code ? `${s.code} — ${s.label}` : s.label}
+                    </option>
+                  ))}
+                </select>
+                {!loadingSuppliers && supplierOptions.length === 0 && (
+                  <p className="text-[10px] text-red-500 font-bold mt-1">
+                    {isAr ? 'لا يوجد موردون في النظام.' : 'No suppliers found.'}
+                  </p>
+                )}
+              </div>
+              <div>
+                <label className="text-xs font-black text-slate-800 mb-1 block">{isAr ? 'الموسم' : 'Season'}</label>
+                <select
+                  value={seasonId}
+                  onChange={(e) => setSeasonId(e.target.value)}
+                  className="w-full h-10 border border-gray-300 rounded-lg text-xs font-bold px-2 mt-7 sm:mt-[28px]"
+                >
+                  <option value="">{isAr ? 'كل المواسم' : 'All seasons'}</option>
+                  {seasons.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name_ar || s.name_en || s.code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="h-[46px] px-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-5 h-[32px] border border-red-100 text-red-500 bg-red-50/50 rounded-[8px] text-[12px] font-bold"
+          >
+            {isAr ? 'الغاء ورجوع' : 'Cancel'}
+          </button>
+          <button
+            type="button"
+            onClick={submit}
+            disabled={report.needsSupplier && !supplierId}
+            className="h-[32px] bg-[#FF6900] hover:bg-[#e05d00] disabled:opacity-50 text-white font-black px-8 rounded-[8px] text-[12px]"
+          >
+            {isAr ? 'عرض التقرير' : 'Show report'}
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+function KpiCard({
+  title,
+  icon: Icon,
+  leftLabel,
+  leftValue,
+  rightLabel,
+  rightValue,
+  accent,
+}: {
+  title: string;
+  icon: React.ElementType;
+  leftLabel: string;
+  leftValue: string;
+  rightLabel?: string;
+  rightValue?: string;
+  accent?: string;
+}) {
+  return (
+    <div className="bg-white border border-gray-300 hover:border-orange-300 rounded-[12px] h-[84px] p-3 flex items-center gap-3 shadow-sm relative">
+      <div className="w-10 h-10 bg-orange-50 text-orange-500 rounded-xl flex items-center justify-center shrink-0">
+        <Icon size={20} />
+      </div>
+      <div className="flex-1 min-w-0">
+        <h4 className="text-[11px] font-semibold text-[#141313] mb-1.5 truncate">{title}</h4>
+        <div className="flex items-center gap-3">
+          <div className="flex flex-col leading-none">
+            <span className="text-[10px] font-bold text-slate-400 mb-1">{leftLabel}</span>
+            <span className="text-[13px] font-black text-slate-800">{leftValue}</span>
+          </div>
+          {rightLabel != null && (
+            <>
+              <div className="w-px h-6 bg-slate-200" />
+              <div className="flex flex-col leading-none">
+                <span className="text-[10px] font-bold text-slate-400 mb-1">{rightLabel}</span>
+                <span className="text-[13px] font-black text-slate-800">{rightValue}</span>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      {accent != null && (
+        <span className="absolute top-2 end-3 text-lg font-black text-orange-600">{accent}</span>
+      )}
+    </div>
+  );
+}
+
+function rowPayment(r: SupplierStatementRow) {
+  return Number(r.payment_cash || 0) + Number(r.payment_papers || 0);
+}
+
+function StatementResult({
+  lang,
+  data,
+}: {
+  lang: Lang;
+  data: SupplierAccountStatement;
+}) {
+  const isAr = lang === 'ar';
+  const s = data.summary;
+  const credit = Number(s.closing_balance || 0) >= 0;
+  const [view, setView] = useState<'table' | 'cards'>('table');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [exportOpen, setExportOpen] = useState(false);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return data.rows;
+    return data.rows.filter((r) =>
+      [r.document_code, r.transaction_label, r.notes, r.date, r.season_name]
+        .join(' ')
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [data.rows, search]);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize) || 1);
+  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, pageSize]);
+
+  const th = 'p-2 border border-gray-300 text-center whitespace-nowrap';
+  const td = 'p-2.5 border-r border-gray-300 text-center whitespace-nowrap font-mono text-[13px]';
+
+  return (
+    <div className="flex flex-col gap-5 -mx-[8px]">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title={isAr ? 'المشتريات' : 'Purchases'}
+          icon={ClipboardList}
+          leftLabel={isAr ? 'وارد' : 'In'}
+          leftValue={money(s.columns?.purchases_total)}
+          rightLabel={isAr ? 'خصم' : 'Disc.'}
+          rightValue={money(s.columns?.purchases_discount)}
+          accent={money(s.columns?.purchases_net)}
+        />
+        <KpiCard
+          title={isAr ? 'مرتد مشتريات' : 'Returns'}
+          icon={Banknote}
+          leftLabel={isAr ? 'مرتجع' : 'Return'}
+          leftValue={money(s.columns?.returns_total)}
+          rightLabel={isAr ? 'خصم' : 'Disc.'}
+          rightValue={money(s.columns?.returns_discount)}
+          accent={money(s.columns?.returns_net)}
+        />
+        <KpiCard
+          title={isAr ? 'اجمالى الخصومات' : 'Discounts'}
+          icon={Percent}
+          leftLabel={isAr ? 'اوكازيون' : 'Okazion'}
+          leftValue={money(s.columns?.okazion_discount)}
+          rightLabel={isAr ? 'صافي بعد خصم' : 'Net after'}
+          rightValue={money(s.net_after_returns_discount)}
+          accent={money(s.columns?.okazion_discount)}
+        />
+        <KpiCard
+          title={isAr ? 'اجمالى الدفعات' : 'Payments'}
+          icon={TrendingUp}
+          leftLabel={isAr ? 'نقدى' : 'Cash'}
+          leftValue={money(s.columns?.payment_cash)}
+          rightLabel={isAr ? 'اوراق' : 'Papers'}
+          rightValue={money(s.columns?.payment_papers)}
+          accent={money(s.net_payments)}
+        />
+        <div
+          className={cn(
+            'col-span-1 md:col-span-2 border-2 rounded-[12px] h-[84px] p-3 flex items-center gap-3',
+            credit ? 'bg-emerald-50/20 border-emerald-400' : 'bg-red-50/20 border-red-400',
+          )}
+        >
+          <div
+            className={cn(
+              'w-10 h-10 rounded-xl flex items-center justify-center',
+              credit ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700',
+            )}
+          >
+            <Tags size={20} />
+          </div>
+          <div className="flex-1">
+            <h4 className="text-[12px] font-black">{isAr ? 'الرصيد الحالى' : 'Current balance'}</h4>
+            <p className="text-[11px] font-bold text-slate-600">
+              {s.balance_label} — {isAr ? 'مبيعات بتكلفة المورد' : 'Supplier cost sales'}:{' '}
+              {money(s.actual_supplier_sales)}
+            </p>
+          </div>
+          <span className={cn('text-xl font-black font-mono', credit ? 'text-emerald-600' : 'text-red-600')}>
+            {money(s.closing_balance)} {isAr ? 'ج.م' : 'EGP'}
+          </span>
+        </div>
+      </div>
+
+      <div className="bg-white border border-gray-300 rounded-[8px] overflow-hidden shadow-sm flex flex-col min-h-[427px]">
+        <div className="p-[5px] min-h-[43px] border-b border-[#eaeff2] bg-slate-50/50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 w-full">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="w-[32px] h-[32px] flex items-center justify-center text-orange-500 bg-white border border-gray-300 hover:border-orange-400 rounded-lg"
+              title={isAr ? 'تخصيص الأعمدة' : 'Columns'}
+            >
+              <Settings size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setExportOpen(true)}
+              className="w-[32px] h-[32px] flex items-center justify-center text-orange-500 bg-white border border-gray-300 hover:border-orange-400 rounded-lg"
+              title={isAr ? 'تصدير' : 'Export'}
+            >
+              <Download size={15} />
+            </button>
+            <ExportShareModal
+              isOpen={exportOpen}
+              onClose={() => setExportOpen(false)}
+              title={isAr ? 'كشف حساب المورد' : 'Supplier statement'}
+              data={filtered as any}
+              lang={isAr ? 'ar' : 'en'}
+            />
+            <button
+              type="button"
+              onClick={() => setView(view === 'table' ? 'cards' : 'table')}
+              className="h-[32px] px-3 flex items-center gap-1.5 bg-white border border-gray-300 rounded-[8px] hover:border-orange-400 text-[11px] font-black"
+            >
+              {view === 'table' ? (
+                <>
+                  <LayoutGrid size={14} className="text-[#0a1945]" />
+                  <span>{isAr ? 'بطاقات' : 'Cards'}</span>
+                </>
+              ) : (
+                <>
+                  <Table2 size={14} className="text-orange-500" />
+                  <span>{isAr ? 'جدول' : 'Table'}</span>
+                </>
+              )}
+            </button>
+          </div>
+          <div className="flex items-center gap-2 w-full sm:w-auto flex-1 max-w-md justify-end">
+            <button
+              type="button"
+              className="w-[32px] h-[32px] flex items-center justify-center rounded-[8px] border bg-white text-orange-500 border-gray-300 hover:border-orange-400"
+              title={isAr ? 'بحث متقدم' : 'Advanced filter'}
+            >
+              <Filter size={15} />
+            </button>
+            <div className="relative flex-1 flex items-center max-w-[300px]">
+              <Search
+                size={14}
+                className="absolute left-3 rtl:right-3 rtl:left-auto text-slate-400 pointer-events-none"
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={isAr ? 'البحث بالاسم، الكود، الباركود...' : 'Search by name, code...'}
+                className="w-full text-xs p-2 pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-gray-300 rounded-[8px] outline-none focus:border-orange-400 h-[32px]"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="absolute right-3 rtl:left-3 rtl:right-auto text-slate-400 hover:text-orange-500"
+                >
+                  <XIcon size={13} />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {view === 'table' ? (
+          <div className="overflow-x-auto max-h-[520px]">
+            <table
+              dir={isAr ? 'rtl' : 'ltr'}
+              className="w-full text-center border-collapse border border-gray-300 text-xs font-bold text-slate-700"
+            >
+              <thead className="sticky top-0 z-20">
+                <tr className="bg-slate-100 border-b border-gray-300">
+                  <th rowSpan={2} className={th}>
+                    {isAr ? 'تاريخ' : 'Date'}
+                  </th>
+                  <th rowSpan={2} className={th}>
+                    {isAr ? 'رقم المستند' : 'Doc No.'}
+                  </th>
+                  <th rowSpan={2} className={th}>
+                    {isAr ? 'نوع الحركه' : 'Type'}
+                  </th>
+                  <th colSpan={3} className={th}>
+                    {isAr ? 'وارد' : 'Inward'}
+                  </th>
+                  <th colSpan={3} className={th}>
+                    {isAr ? 'مرتد' : 'Return'}
+                  </th>
+                  <th rowSpan={2} className={th}>
+                    {isAr ? 'خصومات' : 'Discounts'}
+                  </th>
+                  <th rowSpan={2} className={th}>
+                    {isAr ? 'دفعات' : 'Payments'}
+                  </th>
+                  <th rowSpan={2} className={th}>
+                    {isAr ? 'رصيد حالى' : 'Balance'}
+                  </th>
+                  <th rowSpan={2} className={th}>
+                    {isAr ? 'ملاحظات' : 'Notes'}
+                  </th>
+                </tr>
+                <tr className="bg-slate-50 border-b border-gray-300 text-[10px]">
+                  <th className={th}>{isAr ? 'اجمالى' : 'Total'}</th>
+                  <th className={th}>{isAr ? 'خصم' : 'Disc.'}</th>
+                  <th className={th}>{isAr ? 'صافى' : 'Net'}</th>
+                  <th className={th}>{isAr ? 'اجمالى' : 'Total'}</th>
+                  <th className={th}>{isAr ? 'خصم' : 'Disc.'}</th>
+                  <th className={th}>{isAr ? 'صافى' : 'Net'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-300">
+                {pageRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={13} className="p-8 text-slate-400 font-bold">
+                      {isAr ? 'لا توجد قيود لهذه الفترة.' : 'No movements for this period.'}
+                    </td>
+                  </tr>
+                ) : (
+                  pageRows.map((r) => {
+                    const pay = rowPayment(r);
+                    return (
+                      <tr key={r.id} className="hover:bg-slate-50 text-slate-700 border-b border-gray-300">
+                        <td className={cn(td, 'text-slate-600')}>{fmtDate(r.date)}</td>
+                        <td className={cn(td, 'font-black')}>
+                          <button
+                            type="button"
+                            className="text-orange-500 hover:text-orange-600 hover:underline font-black cursor-pointer"
+                          >
+                            {r.document_code}
+                          </button>
+                        </td>
+                        <td className={cn(td, 'font-sans text-slate-800')}>{r.transaction_label}</td>
+                        <td className={cn(td, 'text-emerald-700 font-black')}>
+                          {moneyOrBlank(r.purchases_total)}
+                        </td>
+                        <td className={cn(td, 'text-emerald-700 font-black')}>
+                          {moneyOrBlank(r.purchases_discount)}
+                        </td>
+                        <td className={cn(td, 'text-emerald-700 font-black')}>
+                          {moneyOrBlank(r.purchases_net)}
+                        </td>
+                        <td className={cn(td, 'text-red-700 font-black')}>
+                          {moneyOrBlank(r.returns_total)}
+                        </td>
+                        <td className={cn(td, 'text-red-700 font-black')}>
+                          {moneyOrBlank(r.returns_discount)}
+                        </td>
+                        <td className={cn(td, 'text-red-700 font-black')}>
+                          {moneyOrBlank(r.returns_net)}
+                        </td>
+                        <td className={cn(td, 'text-slate-800')}>{moneyOrBlank(r.okazion_discount)}</td>
+                        <td className={cn(td, 'text-slate-800')}>{moneyOrBlank(pay)}</td>
+                        <td className={cn(td, 'text-slate-900 font-black text-[14px]')}>
+                          {moneyOrBlank(r.balance)}
+                        </td>
+                        <td className={cn(td, 'font-sans text-[12px] text-slate-600 text-right pr-2')}>
+                          {r.notes || ''}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 bg-slate-50/50">
+            {pageRows.map((r) => (
+              <div key={r.id} className="bg-white border border-gray-300 rounded-2xl p-4 text-xs font-bold space-y-2">
+                <div className="flex justify-between border-b pb-2">
+                  <span className="text-orange-500 font-black">{r.document_code}</span>
+                  <span className="font-mono text-slate-500">{fmtDate(r.date)}</span>
+                </div>
+                <p className="text-slate-800 font-black">{r.transaction_label}</p>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">{isAr ? 'رصيد' : 'Balance'}</span>
+                  <span className="font-black">{money(r.balance)}</span>
+                </div>
+                {r.notes ? <p className="text-slate-500">{r.notes}</p> : null}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="px-4 py-2 border-t border-black flex flex-col md:flex-row items-center justify-between gap-3 text-xs bg-slate-50/40 mt-auto rounded-b-[8px]">
+          <div className="flex items-center gap-1.5 text-slate-500 font-bold">
+            <span>{isAr ? 'عرض' : 'Show'}</span>
+            <select
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              className="font-mono font-black bg-slate-200/50 border border-gray-300 rounded text-[#0a1945] h-[27px] w-[45px] text-xs"
+            >
+              {[5, 10, 25, 50, 100].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+            <span>{isAr ? 'من أصل' : 'of'}</span>
+            <span className="font-mono font-black bg-orange-100/50 border border-orange-200 px-2 py-0.5 rounded text-[#f06424]">
+              {filtered.length}
+            </span>
+          </div>
+          <div className="flex items-center gap-1" dir="ltr">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="w-7 h-7 border border-gray-300 rounded-lg disabled:opacity-40 bg-white"
+            >
+              ‹
+            </button>
+            <span className="px-2 font-mono font-black text-[#0a1945]">
+              {page}/{pageCount}
+            </span>
+            <button
+              type="button"
+              disabled={page >= pageCount}
+              onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+              className="w-7 h-7 border border-gray-300 rounded-lg disabled:opacity-40 bg-white"
+            >
+              ›
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ItemsMovementResult({
+  lang,
+  data,
+  countsOnly,
+  hideBranches,
+}: {
+  lang: Lang;
+  data: GeneralItemMovementReport;
+  countsOnly?: boolean;
+  hideBranches?: boolean;
+}) {
+  const isAr = lang === 'ar';
+  const t = data.totals;
+  const branches = hideBranches ? [] : data.branches || [];
+  return (
+    <div className="flex flex-col gap-5 -mx-[8px]">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title={isAr ? 'المشتريات' : 'Purchases'}
+          icon={ClipboardList}
+          leftLabel={isAr ? 'عدد' : 'Qty'}
+          leftValue={money(t.purchased_qty)}
+          rightLabel={isAr ? 'قيمه' : 'Value'}
+          rightValue={money(t.purchased_value, countsOnly)}
+        />
+        <KpiCard
+          title={isAr ? 'مردود مشتريات' : 'Returns'}
+          icon={Banknote}
+          leftLabel={isAr ? 'عدد' : 'Qty'}
+          leftValue={money(t.return_qty)}
+          rightLabel={isAr ? 'قيمه' : 'Value'}
+          rightValue={money(t.return_value, countsOnly)}
+        />
+        <KpiCard
+          title={isAr ? 'صافى مبيعات' : 'Net sales'}
+          icon={TrendingUp}
+          leftLabel={isAr ? 'عدد' : 'Qty'}
+          leftValue={money(t.sold_qty)}
+          rightLabel={isAr ? 'قيمه' : 'Value'}
+          rightValue={money(t.sold_value, countsOnly)}
+        />
+        <KpiCard
+          title={isAr ? 'رصيد حالى' : 'Balance'}
+          icon={Tags}
+          leftLabel={isAr ? 'عدد' : 'Qty'}
+          leftValue={money(t.balance_qty)}
+          rightLabel={isAr ? 'قيمه' : 'Value'}
+          rightValue={money(t.balance_value, countsOnly)}
+        />
+      </div>
+      <div className="bg-white border border-gray-300 rounded-[10px] overflow-hidden">
+        <div className="overflow-x-auto max-h-[520px]">
+          <table className="w-full text-xs font-bold border-collapse">
+            <thead className="sticky top-0 bg-[#FF6900] text-white z-10">
+              <tr>
+                <th className="p-2 border border-orange-600">{isAr ? 'كود' : 'Code'}</th>
+                <th className="p-2 border border-orange-600 min-w-[140px]">{isAr ? 'الصنف' : 'Item'}</th>
+                <th className="p-2 border border-orange-600" colSpan={2}>
+                  {isAr ? 'مشتريات' : 'Purchases'}
+                </th>
+                <th className="p-2 border border-orange-600" colSpan={2}>
+                  {isAr ? 'مردود' : 'Returns'}
+                </th>
+                <th className="p-2 border border-orange-600" colSpan={2}>
+                  {isAr ? 'مبيعات' : 'Sales'}
+                </th>
+                {branches.map((b) => (
+                  <th key={b.branch_id} className="p-2 border border-orange-600 min-w-[80px]">
+                    {b.branch_name}
+                  </th>
+                ))}
+                <th className="p-2 border border-orange-600" colSpan={2}>
+                  {isAr ? 'اجمالى الرصيد' : 'Balance'}
+                </th>
+              </tr>
+              <tr className="bg-[#FF6900]">
+                <th className="p-1 border border-orange-600" />
+                <th className="p-1 border border-orange-600" />
+                <th className="p-1 border border-orange-600">{isAr ? 'عدد' : 'Qty'}</th>
+                <th className="p-1 border border-orange-600">{isAr ? 'قيمه' : 'Val'}</th>
+                <th className="p-1 border border-orange-600">{isAr ? 'عدد' : 'Qty'}</th>
+                <th className="p-1 border border-orange-600">{isAr ? 'قيمه' : 'Val'}</th>
+                <th className="p-1 border border-orange-600">{isAr ? 'عدد' : 'Qty'}</th>
+                <th className="p-1 border border-orange-600">{isAr ? 'قيمه' : 'Val'}</th>
+                {branches.map((b) => (
+                  <th key={`h-${b.branch_id}`} className="p-1 border border-orange-600">
+                    {isAr ? 'رصيد' : 'Qty'}
+                  </th>
+                ))}
+                <th className="p-1 border border-orange-600">{isAr ? 'عدد' : 'Qty'}</th>
+                <th className="p-1 border border-orange-600">{isAr ? 'قيمه' : 'Val'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.length === 0 ? (
+                <tr>
+                  <td colSpan={10 + branches.length} className="p-8 text-center text-slate-400">
+                    {isAr ? 'لا توجد أصناف.' : 'No items.'}
+                  </td>
+                </tr>
+              ) : (
+                data.rows.map((r) => (
+                  <tr key={`${r.product_id}-${r.season_id}`} className="hover:bg-orange-50/40 border-b">
+                    <td className="p-2 border border-gray-200 font-mono text-center">{r.product_code}</td>
+                    <td className="p-2 border border-gray-200 text-start">{r.product_name}</td>
+                    <td className="p-2 border border-gray-200 text-center">{money(r.purchased_qty)}</td>
+                    <td className="p-2 border border-gray-200 text-center">
+                      {money(r.purchased_value, countsOnly)}
+                    </td>
+                    <td className="p-2 border border-gray-200 text-center">{money(r.return_qty)}</td>
+                    <td className="p-2 border border-gray-200 text-center">
+                      {money(r.return_value, countsOnly)}
+                    </td>
+                    <td className="p-2 border border-gray-200 text-center">{money(r.sold_qty)}</td>
+                    <td className="p-2 border border-gray-200 text-center">
+                      {money(r.sold_value, countsOnly)}
+                    </td>
+                    {branches.map((b) => {
+                      const hit = r.branch_stocks?.find((x) => x.branch_id === b.branch_id);
+                      return (
+                        <td key={b.branch_id} className="p-2 border border-gray-200 text-center">
+                          {money(hit?.quantity || '0')}
+                        </td>
+                      );
+                    })}
+                    <td className="p-2 border border-gray-200 text-center font-black">{money(r.balance_qty)}</td>
+                    <td className="p-2 border border-gray-200 text-center font-black">
+                      {money(r.balance_value, countsOnly)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SimpleTable({
+  lang,
+  columns,
+  rows,
+}: {
+  lang: Lang;
+  columns: Array<{ key: string; ar: string; en: string }>;
+  rows: Array<Record<string, any>>;
+}) {
+  const isAr = lang === 'ar';
+  return (
+    <div className="bg-white border border-gray-300 rounded-[10px] overflow-hidden -mx-[8px]">
+      <div className="overflow-x-auto max-h-[560px]">
+        <table className="w-full text-xs font-bold border-collapse">
+          <thead className="sticky top-0 bg-[#FF6900] text-white z-10">
+            <tr>
+              {columns.map((c) => (
+                <th key={c.key} className="p-2 border border-orange-600">
+                  {isAr ? c.ar : c.en}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={columns.length} className="p-8 text-center text-slate-400">
+                  {isAr ? 'لا توجد بيانات.' : 'No data.'}
+                </td>
+              </tr>
+            ) : (
+              rows.map((r, i) => (
+                <tr key={r.id || i} className="hover:bg-orange-50/40 border-b">
+                  {columns.map((c) => (
+                    <td key={c.key} className="p-2 border border-gray-200 text-center">
+                      {r[c.key]}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+type Props = {
+  lang?: Lang;
+  suppliers?: Array<Record<string, any>>;
+  products?: any[];
+};
+
+export function SupplierReportsTab({ lang = 'ar', suppliers = [] }: Props) {
+  const isAr = lang === 'ar';
+  const [activeId, setActiveId] = useState<ReportId | null>(null);
+  const [paramsOpen, setParamsOpen] = useState(false);
+  const [showContent, setShowContent] = useState(false);
+  const [params, setParams] = useState<UiParams | null>(null);
+  const [seasons, setSeasons] = useState<SeasonDto[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const [statement, setStatement] = useState<SupplierAccountStatement | null>(null);
+  const [itemsMov, setItemsMov] = useState<GeneralItemMovementReport | null>(null);
+  const [balances, setBalances] = useState<SupplierBalanceRow[]>([]);
+  const [balanceSummary, setBalanceSummary] = useState<any>(null);
+  const [payments, setPayments] = useState<SupplierPaymentReportRow[]>([]);
+  const [paymentSummary, setPaymentSummary] = useState<any>(null);
+  const [discounts, setDiscounts] = useState<SupplierDiscountReportRow[]>([]);
+  const [discountSummary, setDiscountSummary] = useState<any>(null);
+  const [purchaseRows, setPurchaseRows] = useState<PurchaseMovementRow[]>([]);
+  const [returnRows, setReturnRows] = useState<PurchaseMovementRow[]>([]);
+
+  const activeMeta = useMemo(() => REPORTS.find((r) => r.id === activeId) || null, [activeId]);
+
+  useEffect(() => {
+    void fetchSeasons()
+      .then(setSeasons)
+      .catch(() => setSeasons([]));
+  }, []);
+
+  const loadReport = useCallback(async (reportId: ReportId, p: UiParams) => {
+    setLoading(true);
+    setError('');
+    const from = p.ignoreDates ? undefined : p.fromDate;
+    const to = p.ignoreDates ? undefined : p.toDate;
+    try {
+      if (reportId === 'supplier-statement') {
+        const data = await supplierReportsApi.statement({
+          supplier: p.supplierId,
+          season: p.seasonId || undefined,
+          from,
+          to,
+          view: 'detailed',
+        });
+        setStatement(data);
+      } else if (reportId === 'items-movement') {
+        const data = await supplierReportsApi.itemsMovement({
+          supplier: p.supplierId || undefined,
+          season: p.seasonId || undefined,
+          date_from: from,
+          date_to: to,
+          valuation: 'purchase',
+        });
+        setItemsMov(data);
+      } else if (reportId === 'supplier-data-balances') {
+        const data = await supplierReportsApi.balances({});
+        setBalances(data.rows || []);
+        setBalanceSummary(data.summary);
+      } else if (reportId === 'supplier-payments') {
+        const data = await supplierReportsApi.payments({
+          supplier: p.supplierId || undefined,
+          from,
+          to,
+        });
+        setPayments(data.rows || []);
+        setPaymentSummary(data.summary);
+      } else if (reportId === 'supplier-discounts' || reportId === 'sale-discounts') {
+        const data = await supplierReportsApi.discounts({
+          supplier: p.supplierId || undefined,
+          season: p.seasonId || undefined,
+          from,
+          to,
+          kind: reportId === 'sale-discounts' ? 'okazion' : 'supplier',
+        });
+        setDiscounts(data.rows || []);
+        setDiscountSummary(data.summary);
+      } else if (reportId === 'purchases-returns-movement') {
+        const data = await supplierReportsApi.purchasesReturnsMovement({
+          supplier: p.supplierId || undefined,
+          seasons: p.seasonId || undefined,
+          date_from: from,
+          date_to: to,
+        });
+        setPurchaseRows(data.purchases);
+        setReturnRows(data.returns);
+      }
+      setShowContent(true);
+    } catch (e) {
+      setError(e instanceof ApiRequestError ? e.message : e instanceof Error ? e.message : String(e));
+      setShowContent(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const openCard = (id: ReportId) => {
+    setActiveId(id);
+    setParams(null);
+    setParamsOpen(true);
+    setShowContent(false);
+    setError('');
+  };
+
+  const resetAll = () => {
+    setActiveId(null);
+    setParamsOpen(false);
+    setShowContent(false);
+    setParams(null);
+    setError('');
+    setStatement(null);
+    setItemsMov(null);
+    setBalances([]);
+    setPayments([]);
+    setDiscounts([]);
+    setPurchaseRows([]);
+    setReturnRows([]);
+  };
+
+  return (
+    <div className={cn('space-y-6 flex-1 font-sans', isAr && 'rtl font-[Cairo]')} dir={isAr ? 'rtl' : 'ltr'}>
+      <AnimatePresence>
+        {paramsOpen && activeMeta && (
+          <SupplierReportParamsPopup
+            lang={lang}
+            report={activeMeta}
+            suppliers={suppliers}
+            seasons={seasons}
+            onClose={() => {
+              setParamsOpen(false);
+              if (!showContent) setActiveId(null);
+            }}
+            onSubmit={(p) => {
+              setParams(p);
+              setParamsOpen(false);
+              if (activeId) void loadReport(activeId, p);
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      <div className="bg-white shadow-sm border border-gray-300 rounded-[12px] h-[76px] pt-[9px] pb-[9px] px-[10px] -mx-[8px]">
+        <div className="flex items-center justify-between h-full gap-4">
+          <div className="space-y-0.5 overflow-hidden min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate">
+              <FileBarChart2 className="w-5 h-5 text-orange-500 shrink-0" />
+              <span className="truncate">
+                {showContent && activeMeta
+                  ? isAr
+                    ? activeMeta.titleAr
+                    : activeMeta.titleEn
+                  : isAr
+                    ? 'تقارير الموردين'
+                    : 'Supplier reports'}
+              </span>
+              {loading && <Loader2 className="w-4 h-4 animate-spin text-orange-500" />}
+            </h2>
+            <p className="text-[10px] sm:text-xs text-slate-500 truncate">
+              {showContent && activeMeta
+                ? isAr
+                  ? activeMeta.descAr
+                  : activeMeta.descEn
+                : isAr
+                  ? 'كشوف الحساب وحركة الأصناف والأرصدة والخصومات والدفعات'
+                  : 'Statements, item movement, balances, discounts and payments'}
+            </p>
+          </div>
+          {activeId && (
+            <button
+              type="button"
+              onClick={resetAll}
+              className="px-4 h-[32px] flex items-center gap-2 border border-red-200 text-red-500 bg-red-50/50 hover:bg-red-50 rounded-[8px] text-[12px] font-black shrink-0"
+            >
+              <ChevronLeft size={14} />
+              {isAr ? 'الغاء ورجوع' : 'Back'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {!showContent && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 -mx-[8px]">
+          {REPORTS.map((r) => {
+            const Icon = r.icon;
+            return (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => openCard(r.id)}
+                className="group text-start bg-white border border-gray-300 hover:border-orange-400 rounded-[12px] p-4 shadow-sm hover:shadow-md transition-all"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="p-3 bg-orange-50 text-orange-500 rounded-[8px] group-hover:bg-orange-500 group-hover:text-white transition-colors">
+                    <Icon size={20} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-black text-slate-800 truncate">
+                      {isAr ? r.titleAr : r.titleEn}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 font-bold leading-relaxed mt-1 line-clamp-2">
+                      {isAr ? r.descAr : r.descEn}
+                    </p>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {showContent && error && (
+        <div className="rounded-[8px] border border-red-200 bg-red-50 text-red-700 text-sm font-bold p-3 -mx-[8px]">
+          {error}
+        </div>
+      )}
+
+      {showContent && !error && activeId === 'supplier-statement' && statement && (
+        <StatementResult lang={lang} data={statement} />
+      )}
+      {showContent && !error && activeId === 'items-movement' && itemsMov && (
+        <ItemsMovementResult
+          lang={lang}
+          data={itemsMov}
+          countsOnly={params?.showCountsOnly}
+          hideBranches={params?.hideBranchBalances}
+        />
+      )}
+      {showContent && !error && activeId === 'supplier-data-balances' && (
+        <>
+          {balanceSummary && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 -mx-[8px] mb-4">
+              <KpiCard
+                title={isAr ? 'اجمالى مدين' : 'Total debit'}
+                icon={ClipboardList}
+                leftLabel={isAr ? 'قيمة' : 'Amount'}
+                leftValue={money(balanceSummary.debit_total)}
+              />
+              <KpiCard
+                title={isAr ? 'اجمالى دائن' : 'Total credit'}
+                icon={Banknote}
+                leftLabel={isAr ? 'قيمة' : 'Amount'}
+                leftValue={money(balanceSummary.credit_total)}
+              />
+              <KpiCard
+                title={isAr ? 'صافي الارصدة' : 'Net balances'}
+                icon={Tags}
+                leftLabel={balanceSummary.balance_label}
+                leftValue={money(balanceSummary.balance_total)}
+              />
+            </div>
+          )}
+          <SimpleTable
+            lang={lang}
+            columns={[
+              { key: 'code', ar: 'كود', en: 'Code' },
+              { key: 'name_ar', ar: 'المورد', en: 'Supplier' },
+              { key: 'phone', ar: 'هاتف', en: 'Phone' },
+              { key: 'group_ar', ar: 'مجموعة', en: 'Group' },
+              { key: 'debit', ar: 'مدين', en: 'Debit' },
+              { key: 'credit', ar: 'دائن', en: 'Credit' },
+              { key: 'balance', ar: 'رصيد', en: 'Balance' },
+              { key: 'balance_label', ar: 'حالة', en: 'Status' },
+            ]}
+            rows={balances.map((b) => ({
+              ...b,
+              debit: money(b.debit),
+              credit: money(b.credit),
+              balance: money(b.balance),
+            }))}
+          />
+        </>
+      )}
+      {showContent &&
+        !error &&
+        (activeId === 'supplier-discounts' || activeId === 'sale-discounts') && (
+          <>
+            {discountSummary && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 -mx-[8px] mb-4">
+                <KpiCard
+                  title={isAr ? 'أوكازيون' : 'Okazion'}
+                  icon={Tags}
+                  leftLabel={isAr ? 'قيمة' : 'Amount'}
+                  leftValue={money(discountSummary.okazion_total)}
+                />
+                <KpiCard
+                  title={isAr ? 'خصم مورد' : 'Supplier disc.'}
+                  icon={Percent}
+                  leftLabel={isAr ? 'قيمة' : 'Amount'}
+                  leftValue={money(discountSummary.supplier_discount_total)}
+                />
+                <KpiCard
+                  title={isAr ? 'الاجمالى' : 'Total'}
+                  icon={FileText}
+                  leftLabel={isAr ? 'قيمة' : 'Amount'}
+                  leftValue={money(discountSummary.grand_total)}
+                />
+              </div>
+            )}
+            <SimpleTable
+              lang={lang}
+              columns={[
+                { key: 'date', ar: 'تاريخ', en: 'Date' },
+                { key: 'document_code', ar: 'المستند', en: 'Doc' },
+                { key: 'supplier_name', ar: 'المورد', en: 'Supplier' },
+                { key: 'season_name', ar: 'الموسم', en: 'Season' },
+                { key: 'kind_label', ar: 'النوع', en: 'Kind' },
+                { key: 'amount', ar: 'المبلغ', en: 'Amount' },
+              ]}
+              rows={discounts.map((d) => ({ ...d, amount: money(d.amount) }))}
+            />
+          </>
+        )}
+      {showContent && !error && activeId === 'supplier-payments' && (
+        <>
+          {paymentSummary && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 -mx-[8px] mb-4">
+              <KpiCard
+                title={isAr ? 'نقدى' : 'Cash'}
+                icon={Banknote}
+                leftLabel={isAr ? 'قيمة' : 'Amount'}
+                leftValue={money(paymentSummary.cash_total)}
+              />
+              <KpiCard
+                title={isAr ? 'اوراق' : 'Papers'}
+                icon={FileText}
+                leftLabel={isAr ? 'قيمة' : 'Amount'}
+                leftValue={money(paymentSummary.papers_total)}
+              />
+              <KpiCard
+                title={isAr ? 'الاجمالى' : 'Total'}
+                icon={TrendingUp}
+                leftLabel={isAr ? 'قيمة' : 'Amount'}
+                leftValue={money(paymentSummary.grand_total)}
+              />
+            </div>
+          )}
+          <SimpleTable
+            lang={lang}
+            columns={[
+              { key: 'date', ar: 'تاريخ', en: 'Date' },
+              { key: 'code', ar: 'كود', en: 'Code' },
+              { key: 'supplier_name', ar: 'المورد', en: 'Supplier' },
+              { key: 'payment_method', ar: 'الطريقة', en: 'Method' },
+              { key: 'amount', ar: 'المبلغ', en: 'Amount' },
+              { key: 'notes', ar: 'ملاحظات', en: 'Notes' },
+            ]}
+            rows={payments.map((p) => ({ ...p, amount: money(p.amount) }))}
+          />
+        </>
+      )}
+      {showContent && !error && activeId === 'purchases-returns-movement' && (
+        <div className="space-y-6">
+          <h3 className="text-sm font-black text-slate-800 -mx-[8px]">
+            {isAr ? 'المشتريات' : 'Purchases'} ({purchaseRows.length})
+          </h3>
+          <SimpleTable
+            lang={lang}
+            columns={[
+              { key: 'date_display', ar: 'تاريخ', en: 'Date' },
+              { key: 'doc_number', ar: 'فاتورة', en: 'Invoice' },
+              { key: 'name_ar', ar: 'الصنف', en: 'Item' },
+              { key: 'quantity', ar: 'كمية', en: 'Qty' },
+              { key: 'line_total', ar: 'قيمة', en: 'Amount' },
+              { key: 'supplier_ar', ar: 'مورد', en: 'Supplier' },
+            ]}
+            rows={purchaseRows.map((r) => ({
+              ...r,
+              quantity: money(r.quantity),
+              line_total: money(r.line_total),
+            }))}
+          />
+          <h3 className="text-sm font-black text-slate-800 -mx-[8px]">
+            {isAr ? 'مردود المشتريات' : 'Purchase returns'} ({returnRows.length})
+          </h3>
+          <SimpleTable
+            lang={lang}
+            columns={[
+              { key: 'date_display', ar: 'تاريخ', en: 'Date' },
+              { key: 'doc_number', ar: 'فاتورة', en: 'Invoice' },
+              { key: 'name_ar', ar: 'الصنف', en: 'Item' },
+              { key: 'quantity', ar: 'كمية', en: 'Qty' },
+              { key: 'line_total', ar: 'قيمة', en: 'Amount' },
+              { key: 'supplier_ar', ar: 'مورد', en: 'Supplier' },
+            ]}
+            rows={returnRows.map((r) => ({
+              ...r,
+              quantity: money(r.quantity),
+              line_total: money(r.line_total),
+            }))}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

@@ -38,101 +38,13 @@ export type ExpenseType =
   | 'owner_withdrawals'
   | 'owner_deposit';
 
-export function getMetricInvoices(titleAr: string): MetricInvoice[] {
-  if (titleAr.includes('ايداعات') || titleAr.includes('إيداعات') || titleAr.includes('مسحوبات')) {
-    return [
-      { date: '2024-04-20', invNo: '#OWN-01', branchAr: 'الإدارة العامة', branchEn: 'Head Office', amount: 15000, cashierAr: 'المدير العام', cashierEn: 'General Manager', type: 'pos', docType: 'إيداع خزينة' },
-      { date: '2024-04-21', invNo: '#OWN-02', branchAr: 'الإدارة العامة', branchEn: 'Head Office', amount: 10000, cashierAr: 'المدير العام', cashierEn: 'General Manager', type: 'pos', docType: 'إيداع بنك' },
-      { date: '2024-04-22', invNo: '#OWN-03', branchAr: 'الإدارة العامة', branchEn: 'Head Office', amount: -7000, cashierAr: 'المدير العام', cashierEn: 'General Manager', type: 'neg', docType: 'مسحوبات خزينة' },
-      { date: '2024-04-23', invNo: '#OWN-04', branchAr: 'الإدارة العامة', branchEn: 'Head Office', amount: -5000, cashierAr: 'المدير العام', cashierEn: 'General Manager', type: 'neg', docType: 'مسحوبات بنك' },
-    ];
-  }
-  if (titleAr.includes('مردودات')) {
-    return [
-      { date: '2024-04-20', invNo: '#PRET-101', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', amount: -1200, cashierAr: 'شركة النيل للتجارة', cashierEn: 'Nile Trading Co', type: 'neg', docType: 'مرتد أجل' },
-      { date: '2024-04-20', invNo: '#PRET-102', branchAr: 'فرع الجيزة', branchEn: 'Giza Branch', amount: -800, cashierAr: 'دلتا للصناعات', cashierEn: 'Delta Industries', type: 'neg', docType: 'مرتد نقدي' },
-      { date: '2024-04-21', invNo: '#PRET-103', branchAr: 'فرع الإسكندرية', branchEn: 'Alexandria Branch', amount: -1500, cashierAr: 'كايرو تكس للاستيراد', cashierEn: 'Cairo Tex Import', type: 'neg', docType: 'مرتد أجل' },
-    ];
-  }
-  if (titleAr.includes('مشتريات')) {
-    return [
-      { date: '2024-04-20', invNo: '#PO-401', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', amount: 20000, cashierAr: 'شركة الأفق للتجارة', cashierEn: 'Horizon Co', type: 'pos', docType: 'فاتورة نقدي' },
-      { date: '2024-04-20', invNo: '#PO-402', branchAr: 'فرع الجيزة', branchEn: 'Giza Branch', amount: 12000, cashierAr: 'مؤسسة الأهرام', cashierEn: 'Al-Ahram Est', type: 'pos', docType: 'فاتورة نقدي' },
-      { date: '2024-04-21', invNo: '#PO-403', branchAr: 'فرع الإسكندرية', branchEn: 'Alexandria Branch', amount: 20000, cashierAr: 'شركة طيبة للتوريدات', cashierEn: 'Tiba Co', type: 'pos', docType: 'فاتورة أجل' },
-    ];
-  }
-  return [
-    { date: '2024-04-20', invNo: '#INV-1020', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', amount: 15420, cashierAr: 'أحمد محمود', cashierEn: 'Ahmed Mahmoud', type: 'pos', docType: 'أجل' },
-    { date: '2024-04-20', invNo: '#INV-1021', branchAr: 'فرع الجيزة', branchEn: 'Giza Branch', amount: 8500, cashierAr: 'محمد علي', cashierEn: 'Mohamed Ali', type: 'pos', docType: 'تقسيط' },
-    { date: '2024-04-20', invNo: '#RET-0041', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', amount: -1250, cashierAr: 'أحمد محمود', cashierEn: 'Ahmed Mahmoud', type: 'neg', docType: 'مرتد أجل' },
-    { date: '2024-04-20', invNo: '#RET-0042', branchAr: 'فرع الإسكندرية', branchEn: 'Alexandria Branch', amount: -650, cashierAr: 'سامح حسن', cashierEn: 'Sameh Hassan', type: 'neg', docType: 'مرتد تقسيط' },
-    { date: '2024-04-21', invNo: '#INV-1035', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', amount: 22000, cashierAr: 'أحمد محمود', cashierEn: 'Ahmed Mahmoud', type: 'pos', docType: 'أجل' },
-    { date: '2024-04-21', invNo: '#INV-1036', branchAr: 'فرع الإسكندرية', branchEn: 'Alexandria Branch', amount: 12300, cashierAr: 'سامح حسن', cashierEn: 'Sameh Hassan', type: 'pos', docType: 'تقسيط' },
-    { date: '2024-04-21', invNo: '#RET-0050', branchAr: 'فرع الجيزة', branchEn: 'Giza Branch', amount: -1400, cashierAr: 'محمد علي', cashierEn: 'Mohamed Ali', type: 'neg', docType: 'مرتد أجل' },
-  ];
+/** Drill-down rows come from live ledger APIs only — never Studio demo seeds. */
+export function getMetricInvoices(_titleAr: string): MetricInvoice[] {
+  return [];
 }
 
-export function getExpenseRows(type: ExpenseType | undefined, amount: number): ExpenseRow[] {
-  switch (type) {
-    case 'total_cash_outflows':
-      return [
-        { date: '2024-04-20', labelEn: 'General Expenses', labelAr: 'المصروفات العامة', branchAr: 'كافة الفروع', branchEn: 'All Branches', employeeAr: 'سامح حسن', employeeEn: 'Sameh Hassan', val: 4200 },
-        { date: '2024-04-20', labelEn: 'Salaries & Advances', labelAr: 'الرواتب والسلف', branchAr: 'كافة الفروع', branchEn: 'All Branches', employeeAr: 'أحمد محمود', employeeEn: 'Ahmed Mahmoud', val: 8500 },
-        { date: '2024-04-20', labelEn: 'Supplier Payments (Cash)', labelAr: 'مدفوعات موردين - نقدي', branchAr: 'فرع القاهرة / الجيزة', branchEn: 'Cairo / Giza', employeeAr: 'محمد علي', employeeEn: 'Mohamed Ali', val: 15000 },
-        { date: '2024-04-20', labelEn: 'Cheque Payments (From Treasury)', labelAr: 'سداد شيكات - من الخزينة', branchAr: 'الإدارة المالية', branchEn: 'Finance Dept', employeeAr: 'محمود السيد', employeeEn: 'Mahmoud El-Sayed', val: 28400 },
-        { date: '2024-04-20', labelEn: 'Net Cash Purchases (Cash Purchases 32k - Cash Returns 1.5k)', labelAr: 'صافي مشتريات نقدي (مشتريات 32,000 - مردودات 1,500)', branchAr: 'إدارة المشتريات', branchEn: 'Procurement', employeeAr: 'قسم المشتريات', employeeEn: 'Procurement Dept', val: 30500 },
-      ];
-    case 'supplier':
-      return [
-        { date: '2024-04-20', labelEn: 'Supplier Payment - Horizon Co', labelAr: 'سداد مورد - شركة هورايزون', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', employeeAr: 'أحمد محمود', employeeEn: 'Ahmed Mahmoud', val: 5000 },
-        { date: '2024-04-21', labelEn: 'Supplier Payment - Cairo Tex', labelAr: 'سداد مورد - كايرو تكس', branchAr: 'فرع الجيزة', branchEn: 'Giza Branch', employeeAr: 'محمد علي', employeeEn: 'Mohamed Ali', val: 4500 },
-        { date: '2024-04-22', labelEn: 'Supplier Payment - Nile Mills', labelAr: 'سداد مورد - مطاحن النيل', branchAr: 'فرع الإسكندرية', branchEn: 'Alexandria Branch', employeeAr: 'سامح حسن', employeeEn: 'Sameh Hassan', val: 3500 },
-        { date: '2024-04-23', labelEn: 'Supplier Payment - Giza Wear', labelAr: 'سداد مورد - ملابس الجيزة', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', employeeAr: 'محمود السيد', employeeEn: 'Mahmoud El-Sayed', val: 2000 },
-      ];
-    case 'salaries':
-      return [
-        { date: '2024-04-24', labelEn: 'April Salaries (Sales Dept)', labelAr: 'مرتبات أبريل (قسم المبيعات)', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', employeeAr: 'أحمد محمود', employeeEn: 'Ahmed Mahmoud', val: 4000 },
-        { date: '2024-04-24', labelEn: 'Factory Staff Salaries', labelAr: 'مرتبات عمال المصنع', branchAr: 'فرع الجيزة', branchEn: 'Giza Branch', employeeAr: 'عمر حسن', employeeEn: 'Omar Hassan', val: 3000 },
-        { date: '2024-04-25', labelEn: 'Advance to Ahmed Aly', labelAr: 'سلفة أحمد علي', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', employeeAr: 'أحمد علي', employeeEn: 'Ahmed Aly', val: 1000 },
-        { date: '2024-04-25', labelEn: 'Advance to Omar Hassan', labelAr: 'سلفة عمر حسن', branchAr: 'فرع الجيزة', branchEn: 'Giza Branch', employeeAr: 'عمر حسن', employeeEn: 'Omar Hassan', val: 500 },
-      ];
-    case 'general':
-      return [
-        { date: '2024-04-20', labelEn: 'Electricity & Water Bills', labelAr: 'فاتورة الكهرباء والمياه', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', employeeAr: 'سامح حسن', employeeEn: 'Sameh Hassan', val: 1200 },
-        { date: '2024-04-21', labelEn: 'Internet & Communications', labelAr: 'الإنترنت والاتصالات', branchAr: 'فرع الجيزة', branchEn: 'Giza Branch', employeeAr: 'محمد علي', employeeEn: 'Mohamed Ali', val: 800 },
-        { date: '2024-04-22', labelEn: 'Office Buffer Supplies', labelAr: 'مستلزمات مكتبية وبوفيه', branchAr: 'فرع الإسكندرية', branchEn: 'Alexandria Branch', employeeAr: 'أحمد محمود', employeeEn: 'Ahmed Mahmoud', val: 1500 },
-        { date: '2024-04-23', labelEn: 'Facility Maintenance', labelAr: 'صيانة وتجهيزات مقر', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', employeeAr: 'محمود السيد', employeeEn: 'Mahmoud El-Sayed', val: 700 },
-      ];
-    case 'supplier_cheques':
-      return [
-        { date: '2024-04-20', labelEn: 'Cheque #4012 - Horizon Trading', labelAr: 'شيك رقم 4012 - الأفق للتجارة', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', employeeAr: 'أحمد محمود', employeeEn: 'Ahmed Mahmoud', val: 15400 },
-        { date: '2024-04-22', labelEn: 'Cheque #9021 - Delta Cement', labelAr: 'شيك رقم 9021 - دلتا للأسمنت', branchAr: 'فرع الإسكندرية', branchEn: 'Alexandria Branch', employeeAr: 'سامح حسن', employeeEn: 'Sameh Hassan', val: 13000 },
-      ];
-    case 'bank_deposit':
-      return [
-        { date: '2024-04-20', labelEn: 'NBE Branch Wire Transfer', labelAr: 'تحويل بنكي فرع الأهلي', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', employeeAr: 'أحمد محمود', employeeEn: 'Ahmed Mahmoud', val: 25000 },
-        { date: '2024-04-22', labelEn: 'QNB Cash Deposit Permit', labelAr: 'إيداع نقدي كيو إن بي', branchAr: 'فرع الجيزة', branchEn: 'Giza Branch', employeeAr: 'محمد علي', employeeEn: 'Mohamed Ali', val: 20000 },
-      ];
-    case 'paid_cheques':
-      return [
-        { date: '2024-04-21', labelEn: 'Paid Cheque #3045 - Nile Co', labelAr: 'سداد شيك رقم 3045 - شركة النيل', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', employeeAr: 'أحمد محمود', employeeEn: 'Ahmed Mahmoud', val: -7000 },
-        { date: '2024-04-24', labelEn: 'Paid Notes Payable - Safe Cash', labelAr: 'سداد كمبيالة من الخزينة', branchAr: 'فرع الجيزة', branchEn: 'Giza Branch', employeeAr: 'محمد علي', employeeEn: 'Mohamed Ali', val: -5000 },
-      ];
-    case 'owner_withdrawals':
-      return [
-        { date: '2024-04-20', labelEn: 'Owner Personal Safe Withdrawal', labelAr: 'مسحوبات شخصية للمالك (خزينة)', branchAr: 'الإدارة العامة', branchEn: 'Head Office', employeeAr: 'المدير العام', employeeEn: 'General Manager', val: 7000 },
-        { date: '2024-04-23', labelEn: 'Owner Bank Transfer Wire', labelAr: 'مسحوبات بنكية للمالك (بنك)', branchAr: 'الإدارة العامة', branchEn: 'Head Office', employeeAr: 'المدير العام', employeeEn: 'General Manager', val: 5000 },
-      ];
-    case 'owner_deposit':
-      return [
-        { date: '2024-04-21', labelEn: 'Owner Safe Cash Injection', labelAr: 'دعم سيولة بالخزينة من المالك (خزينة)', branchAr: 'الإدارة العامة', branchEn: 'Head Office', employeeAr: 'المدير العام', employeeEn: 'General Manager', val: 15000 },
-        { date: '2024-04-24', labelEn: 'Owner Bank Deposit Injection', labelAr: 'إيداع بنكي من المالك (بنك)', branchAr: 'الإدارة العامة', branchEn: 'Head Office', employeeAr: 'المدير العام', employeeEn: 'General Manager', val: 10000 },
-      ];
-    default:
-      return [
-        { date: '2024-04-20', labelEn: 'Generic Logged Operation', labelAr: 'حركة مالية مسجلة', branchAr: 'فرع القاهرة', branchEn: 'Cairo Branch', employeeAr: 'الموظف المسؤول', employeeEn: 'Incharge Employee', val: amount },
-      ];
-  }
+export function getExpenseRows(_type: ExpenseType | undefined, _amount: number): ExpenseRow[] {
+  return [];
 }
 
 function InvoiceDocModal({

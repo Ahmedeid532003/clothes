@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { TrendingUp, Settings, ChevronLeft, ChevronRight, List, X, FileOutput, Grid, Search, Filter, Hash, Edit, Eye, ShoppingCart, Layers, DollarSign, Tag, Building2, Package , GripVertical} from 'lucide-react';
+import { TrendingUp, Settings, ChevronLeft, ChevronRight, List, X, FileOutput, Grid, Search, Filter, Hash, Edit, Eye, ShoppingCart, Layers, DollarSign, Tag, Building2, Package, GripVertical } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { ExportDataButton } from './ui/ExportDataButton';
 
@@ -51,88 +51,7 @@ export function SupplierStatementReport({ lang, supplier }: SupplierStatementRep
   notes: string;
 };
 
-const reportData: SupplierStatementData[] = [
-    {
-      date: "30/11/2026",
-      docNo: "6005000",
-      descAr: "فاتوره مشتريات",
-      descEn: "Purchase Invoice",
-      inNet: 167900090,
-      inDiscount: 2000000,
-      inTotal: 169900090,
-      returnNet: null,
-      returnDiscount: null,
-      returnTotal: null,
-      discounts: null,
-      payments: null,
-      balance: 16970000,
-      notes: "عجز 4 فى موديل 750",
-    },
-    {
-      date: "30/12/2026",
-      docNo: "65000000",
-      descAr: "مرتد مشتريات",
-      descEn: "Purchase Return",
-      inNet: null,
-      inDiscount: null,
-      inTotal: null,
-      returnNet: 450000,
-      returnDiscount: 50000,
-      returnTotal: 500000,
-      discounts: null,
-      payments: null,
-      balance: 16520000,
-      notes: "",
-    },
-    {
-      date: "30/01/2026",
-      docNo: "15",
-      descAr: "خصم اوكازيون",
-      descEn: "Sale Discount",
-      inNet: null,
-      inDiscount: null,
-      inTotal: null,
-      returnNet: null,
-      returnDiscount: null,
-      returnTotal: null,
-      discounts: 100000,
-      payments: null,
-      balance: 16420000,
-      notes: "",
-    },
-    {
-      date: "28/202026",
-      docNo: "97",
-      descAr: "حافظه شيكات",
-      descEn: "Cheque Portfolio",
-      inNet: null,
-      inDiscount: null,
-      inTotal: null,
-      returnNet: null,
-      returnDiscount: null,
-      returnTotal: null,
-      discounts: null,
-      payments: 250000,
-      balance: 16170000,
-      notes: "",
-    },
-    {
-      date: "28/202026",
-      docNo: "9999",
-      descAr: "دفعه نقدى",
-      descEn: "Cash Payment",
-      inNet: null,
-      inDiscount: null,
-      inTotal: null,
-      returnNet: null,
-      returnDiscount: null,
-      returnTotal: null,
-      discounts: null,
-      payments: 200000,
-      balance: 15970000,
-      notes: "",
-    }
-];
+const reportData: SupplierStatementData[] = [];
 
   const totalPages = Math.ceil(reportData.length / pageSize) || 1;
   const paginatedData = reportData.slice((currentPage - 1) * pageSize, currentPage * pageSize);
@@ -152,17 +71,17 @@ const reportData: SupplierStatementData[] = [
             <div className="flex items-center gap-3">
               <div className="flex flex-col leading-none">
                  <span className="text-[10px] font-bold text-slate-400 mb-1">{lang === 'ar' ? 'وارد' : 'Inward'}</span>
-                 <span className="text-[13px] font-black text-slate-800">169,900,090</span>
+                 <span className="text-[13px] font-black text-slate-800">0</span>
               </div>
               <div className="w-[1px] h-6 bg-slate-200"></div>
               <div className="flex flex-col leading-none">
                  <span className="text-[10px] font-bold text-slate-400 mb-1">{lang === 'ar' ? 'خصم' : 'Discount'}</span>
-                 <span className="text-[13px] font-black text-slate-800">2,000,000</span>
+                 <span className="text-[13px] font-black text-slate-800">0</span>
               </div>
             </div>
           </div>
           <div className="absolute top-[6px] rtl:left-[12px] right-[12px] rtl:right-auto flex flex-col items-end rtl:items-start shrink-0 leading-none">
-             <span className="text-lg font-black text-orange-600">167,900,090</span>
+             <span className="text-lg font-black text-orange-600">0</span>
           </div>
         </div>
 
@@ -178,17 +97,17 @@ const reportData: SupplierStatementData[] = [
             <div className="flex items-center gap-3">
               <div className="flex flex-col leading-none">
                  <span className="text-[10px] font-bold text-slate-400 mb-1">{lang === 'ar' ? 'مرتجع' : 'Returned'}</span>
-                 <span className="text-[13px] font-black text-slate-800">500,000</span>
+                 <span className="text-[13px] font-black text-slate-800">0</span>
               </div>
               <div className="w-[1px] h-6 bg-slate-200"></div>
               <div className="flex flex-col leading-none">
                  <span className="text-[10px] font-bold text-slate-400 mb-1">{lang === 'ar' ? 'خصم' : 'Discount'}</span>
-                 <span className="text-[13px] font-black text-slate-800">50,000</span>
+                 <span className="text-[13px] font-black text-slate-800">0</span>
               </div>
             </div>
           </div>
           <div className="absolute top-[6px] rtl:left-[12px] right-[12px] rtl:right-auto flex flex-col items-end rtl:items-start shrink-0 leading-none">
-             <span className="text-lg font-black text-orange-600">450,000</span>
+             <span className="text-lg font-black text-orange-600">0</span>
           </div>
         </div>
 
@@ -204,17 +123,17 @@ const reportData: SupplierStatementData[] = [
             <div className="flex items-center gap-3">
               <div className="flex flex-col leading-none">
                  <span className="text-[10px] font-bold text-slate-400 mb-1">{lang === 'ar' ? 'نقدى' : 'Cash'}</span>
-                 <span className="text-[13px] font-black text-slate-800">200,000</span>
+                 <span className="text-[13px] font-black text-slate-800">0</span>
               </div>
               <div className="w-[1px] h-6 bg-slate-200"></div>
               <div className="flex flex-col leading-none">
                  <span className="text-[10px] font-bold text-slate-400 mb-1">{lang === 'ar' ? 'اوراق' : 'Papers'}</span>
-                 <span className="text-[13px] font-black text-slate-800">250,000</span>
+                 <span className="text-[13px] font-black text-slate-800">0</span>
               </div>
             </div>
           </div>
           <div className="absolute top-[6px] rtl:left-[12px] right-[12px] rtl:right-auto flex flex-col items-end rtl:items-start shrink-0 leading-none">
-             <span className="text-lg font-black text-orange-600">450,000</span>
+             <span className="text-lg font-black text-orange-600">0</span>
           </div>
         </div>
 
@@ -230,17 +149,17 @@ const reportData: SupplierStatementData[] = [
             <div className="flex items-center gap-3">
               <div className="flex flex-col leading-none">
                  <span className="text-[10px] font-bold text-slate-400 mb-1">{lang === 'ar' ? 'صافى الوارد' : 'Net Inward'}</span>
-                 <span className="text-[13px] font-black text-slate-800">167,450,090</span>
+                 <span className="text-[13px] font-black text-slate-800">0</span>
               </div>
               <div className="w-[1px] h-6 bg-slate-200"></div>
               <div className="flex flex-col leading-none">
                  <span className="text-[10px] font-bold text-slate-400 mb-1">{lang === 'ar' ? 'اجمالى الدفعات' : 'Total Payments'}</span>
-                 <span className="text-[13px] font-black text-slate-800">450,000</span>
+                 <span className="text-[13px] font-black text-slate-800">0</span>
               </div>
             </div>
           </div>
           <div className="absolute top-[6px] rtl:left-[12px] right-[12px] rtl:right-auto flex flex-col items-end rtl:items-start shrink-0 leading-none">
-             <span className="text-lg font-black text-orange-600">167,000,090</span>
+             <span className="text-lg font-black text-orange-600">0</span>
           </div>
         </div>
       </div>
@@ -389,7 +308,7 @@ const reportData: SupplierStatementData[] = [
                             <div className="hidden md:block border border-gray-300 rounded-2xl overflow-hidden overflow-x-auto">
                               <table
                                 dir={lang === "ar" ? "rtl" : "ltr"}
-                                className="w-full text-center border-collapse border border-gray-300 text-xs font-bold text-slate-700"
+                                className="min-w-[1480px] w-max text-center border-collapse border border-gray-300 text-xs font-bold text-slate-700"
                               >
                                 <thead>
                                   <tr className="bg-slate-100 border-b border-gray-300">

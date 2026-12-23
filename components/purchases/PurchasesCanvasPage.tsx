@@ -6,6 +6,7 @@ import {
   purchasesSubTabToErpTab,
 } from './purchasesCanvasNav';
 import { useAccentIframeSync } from '@/lib/theme/useAccentIframeSync';
+import { postAuthToIframe } from '@/lib/canvas/iframeAuth';
 
 type Props = {
   activeTab: string;
@@ -13,26 +14,7 @@ type Props = {
 };
 
 /** Bump on every purchases-canvas deploy to bypass stale iframe cache. */
-const PURCHASES_CANVAS_CACHE_BUST = 'purchases-reorder-alerts-api-20261204a';
-
-function postAuthToIframe(win: Window | null | undefined, lang?: 'en' | 'ar') {
-  if (!win) return;
-  try {
-    win.postMessage(
-      {
-        type: 'mahaly-auth-sync',
-        access: localStorage.getItem('access_token'),
-        refresh: localStorage.getItem('refresh_token'),
-        tenant: localStorage.getItem('tenant_slug'),
-        branchId: localStorage.getItem('active_branch_id'),
-        lang,
-      },
-      window.location.origin,
-    );
-  } catch {
-    /* ignore */
-  }
-}
+const PURCHASES_CANVAS_CACHE_BUST = 'purchases-view-20261223b';
 
 /**
  * Isolated host for the original Purchases canvas (iframe).

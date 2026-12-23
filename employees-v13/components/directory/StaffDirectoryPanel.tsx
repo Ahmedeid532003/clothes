@@ -3,13 +3,34 @@
  * Source: ma7aly-erp.ai.studio / .tmp-aistudio.js o==="directory"
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
-import { AnimatePresence, motion } from 'motion/react';
 import {
-  Users, Plus, X, Search, Settings2, LayoutGrid, List, Filter,
-  Check, Minus, Eye, Pencil, Trash2, ChevronLeft, ChevronRight,
-  ArrowLeft, ArrowRight, ArrowUpDown, ArrowUp, ArrowDown,
-  Columns3, Grip,
+  jsx,
+  jsxs,
+  Fragment } from 'react/jsx-runtime';
+import { AnimatePresence,
+  motion } from 'motion/react';
+import {
+  Users,
+  Plus,
+  X,
+  Search,
+  Settings,
+  LayoutGrid,
+  List,
+  Filter,
+  Check,
+  Minus,
+  Eye,
+  Pencil,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  Grip,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { ExportDataButton } from '../ui/ExportDataButton';
@@ -28,7 +49,7 @@ const er = createStudioEr({
   Rt: Check,
   Yt: ArrowLeft,
   Gt: ArrowRight,
-  Vh: Columns3,
+  Vh: Settings,
   yg: Grip,
   nj: [],
 });
@@ -46,7 +67,7 @@ export type DirEmployee = {
   baseSalary: number;
   allowanceValue?: number;
   deductValue?: number;
-  clockStatus?: 'Checked-In' | 'Absent';
+  clockStatus?: 'Checked-In' | 'Checked-Out' | 'Absent';
   hireDate?: string;
   bankBranchAr?: string;
   bankBranchEn?: string;
@@ -91,25 +112,59 @@ const COL_LABELS = {
   status: { en: 'Attendance Sync', ar: 'حالة الحضور' },
 };
 
+function fixedLines(emp: DirEmployee, key: 'fixedAllowances' | 'fixedDeductions') {
+  const direct = Array.isArray(emp[key]) ? emp[key] : [];
+  if (direct.length) return direct;
+  const extra = emp.extra && typeof emp.extra === 'object' ? emp.extra[key] : null;
+  return Array.isArray(extra) ? extra : [];
+}
+
+function lineAmount(line: { amount?: unknown; value?: unknown }) {
+  return Number(line?.amount ?? line?.value) || 0;
+}
+
+function clockLabel(status: DirEmployee['clockStatus'], isAr: boolean) {
+  if (status === 'Checked-In') return isAr ? 'حاضر' : 'Clocked In';
+  if (status === 'Checked-Out') return isAr ? 'منصرف' : 'Clocked Out';
+  return isAr ? 'غائب' : 'Absent';
+}
+
+function clockClass(status: DirEmployee['clockStatus']) {
+  if (status === 'Checked-In') return 'text-emerald-600';
+  if (status === 'Checked-Out') return 'text-amber-600';
+  return 'text-rose-600';
+}
+
 function getFixedIncentives(emp: DirEmployee) {
-  if (emp.fixedAllowances && emp.fixedAllowances.length > 0) {
-    return emp.fixedAllowances.reduce((s, a) => s + (Number(a.amount) || 0), 0);
-  }
-  if (emp.allowances && emp.allowances.length > 0) {
-    return emp.allowances.reduce((s, a) => s + (Number(a.amount) || 0), 0);
-  }
-  return Number(emp.allowanceValue) || 0;
+  const lines = fixedLines(emp, 'fixedAllowances');
+  const sum = lines.reduce((s, a) => s + lineAmount(a), 0);
+  if (sum) return sum;
+  return Number(emp.bonusValue) || 0;
+}
+
+function getAssignedBranch(emp: DirEmployee, isAr: boolean) {
+  const branches = Array.isArray(emp.assignedBranches)
+    ? emp.assignedBranches.map((b) => String(b || '').trim()).filter(Boolean)
+    : [];
+  if (branches.length) return branches.join(isAr ? '، ' : ', ');
+  const fallback = isAr ? emp.branchAr : emp.branchEn;
+  return String(fallback || '').trim();
 }
 
 function getFixedDeductions(emp: DirEmployee) {
-  if (emp.fixedDeductions && emp.fixedDeductions.length > 0) {
-    return emp.fixedDeductions.reduce((s, a) => s + (Number(a.amount) || 0), 0);
-  }
+  const lines = fixedLines(emp, 'fixedDeductions');
+  const sum = lines.reduce((s, a) => s + lineAmount(a), 0);
+  if (sum) return sum;
   return Number(emp.deductValue) || 0;
 }
 
 function getNetFixedSalary(emp: DirEmployee) {
   return (Number(emp.baseSalary) || 0) + getFixedIncentives(emp) - getFixedDeductions(emp);
+}
+
+function formatStudioEgp(amount: number) {
+  const value = Number(amount || 0);
+  return `${value.toLocaleString()} EGP`;
 }
 
 type Props = {
@@ -207,7 +262,7 @@ export function StaffDirectoryPanel({
       if (q) {
         const hay = [
           emp.id, emp.name, emp.nameAr, emp.role, emp.roleAr, emp.email,
-          emp.bankBranchAr, emp.bankBranchEn,
+          getAssignedBranch(emp, true), getAssignedBranch(emp, false),
         ].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
@@ -221,10 +276,8 @@ export function StaffDirectoryPanel({
 
       const dept = departments.find((d) => d.id === emp.departmentId);
       const sect = sections.find((s) => s.id === emp.sectionId);
-      const branch = isAr ? (emp.bankBranchAr || 'الفرع الرئيسي') : (emp.bankBranchEn || 'Main Branch');
-      const statusTxt = emp.clockStatus === 'Checked-In'
-        ? (isAr ? 'حاضر' : 'Clocked In')
-        : (isAr ? 'غائب' : 'Absent');
+      const branch = getAssignedBranch(emp, isAr) || (isAr ? 'الفرع الرئيسي' : 'Main Branch');
+      const statusTxt = clockLabel(emp.clockStatus, isAr);
 
       if (!match(emp.id, fId)) return false;
       if (!match(`${emp.name} ${emp.nameAr} ${emp.email || ''}`, fName)) return false;
@@ -241,6 +294,15 @@ export function StaffDirectoryPanel({
       return true;
     });
 
+    if (!sortKey) {
+      rows = [...rows].sort((a, b) => {
+        const ak = String(a.createdAt || a.hireDate || '');
+        const bk = String(b.createdAt || b.hireDate || '');
+        if (ak !== bk) return ak < bk ? -1 : 1;
+        return String(a.code || a.id || '').localeCompare(String(b.code || b.id || ''), 'en');
+      });
+    }
+
     if (sortKey) {
       rows = [...rows].sort((a, b) => {
         const av = (() => {
@@ -256,7 +318,7 @@ export function StaffDirectoryPanel({
               const sec = sections.find((x) => x.id === a.sectionId);
               return isAr ? sec?.nameAr || '' : sec?.nameEn || '';
             }
-            case 'branch': return isAr ? (a.bankBranchAr || '') : (a.bankBranchEn || '');
+            case 'branch': return getAssignedBranch(a, isAr);
             case 'salary': return a.baseSalary;
             case 'fixedIncentives': return getFixedIncentives(a);
             case 'fixedDeductions': return getFixedDeductions(a);
@@ -279,7 +341,7 @@ export function StaffDirectoryPanel({
               const sec = sections.find((x) => x.id === b.sectionId);
               return isAr ? sec?.nameAr || '' : sec?.nameEn || '';
             }
-            case 'branch': return isAr ? (b.bankBranchAr || '') : (b.bankBranchEn || '');
+            case 'branch': return getAssignedBranch(b, isAr);
             case 'salary': return b.baseSalary;
             case 'fixedIncentives': return getFixedIncentives(b);
             case 'fixedDeductions': return getFixedDeductions(b);
@@ -323,14 +385,14 @@ export function StaffDirectoryPanel({
       [isAr ? 'المسمى الوظيفي' : 'Role']: isAr ? d.roleAr : d.role,
       [isAr ? 'الإدارة' : 'Department']: dept?.nameAr || d.departmentId,
       [isAr ? 'القسم' : 'Section']: sect?.nameAr || d.sectionId,
-      [isAr ? 'الفرع' : 'Branch']: d.bankBranchAr || 'الفرع الرئيسي',
+      [isAr ? 'الفرع' : 'Branch']: getAssignedBranch(d, isAr) || (isAr ? 'الفرع الرئيسي' : 'Main Branch'),
       [isAr ? 'المرتب الأساسي' : 'Base Salary']: d.baseSalary,
       [isAr ? 'حوافز ثابتة' : 'Fixed Incentives']: getFixedIncentives(d),
       [isAr ? 'استقطاعات ثابتة' : 'Fixed Deductions']: getFixedDeductions(d),
       [isAr ? 'الراتب الصافي الثابت' : 'Net Fixed Salary']: getNetFixedSalary(d),
       [isAr ? 'تاريخ التعيين' : 'Hire Date']: d.hireDate || '',
       [isAr ? 'حالة الحضور' : 'Clock Status']:
-        d.clockStatus === 'Checked-In' ? (isAr ? 'حاضر' : 'Clocked In') : (isAr ? 'غائب' : 'Absent'),
+        clockLabel(d.clockStatus, isAr),
     };
   });
 
@@ -432,9 +494,7 @@ export function StaffDirectoryPanel({
                 <div className="flex-1 min-w-0">
                   <h4 className="font-bold text-sm text-slate-800 truncate">{isAr ? emp.nameAr : emp.name}</h4>
                   <div className="flex items-center gap-1.5 text-[10px] text-slate-500 font-mono mt-0.5">
-                    <span className="font-extrabold text-[#0a1945]">{emp.id}</span>
-                    <span>•</span>
-                    <span className="truncate">{emp.email}</span>
+                    <span className="truncate font-bold text-[#0a1945]">{emp.email || (isAr ? 'لا يوجد بريد' : 'No email')}</span>
                   </div>
                 </div>
               </div>
@@ -466,12 +526,20 @@ export function StaffDirectoryPanel({
               </div>
               <div>
                 <span className="text-slate-400 block text-[9px] font-bold">{isAr ? 'المرتب الأساسي' : 'Salary'}</span>
-                <span className="font-bold font-mono text-slate-800">{emp.baseSalary.toLocaleString()} EGP</span>
+                <span className="font-bold font-mono text-slate-800">{formatStudioEgp(emp.baseSalary)}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[9px] font-bold">{isAr ? 'حوافز ثابتة' : 'Fixed Incentives'}</span>
+                <span className="font-bold font-mono text-emerald-600">{formatStudioEgp(getFixedIncentives(emp))}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block text-[9px] font-bold">{isAr ? 'استقطاعات ثابتة' : 'Fixed Deductions'}</span>
+                <span className="font-bold font-mono text-rose-600">{formatStudioEgp(getFixedDeductions(emp))}</span>
               </div>
               <div>
                 <span className="text-slate-400 block text-[9px] font-bold">{isAr ? 'حالة الحضور' : 'Status'}</span>
-                <span className={cn('font-bold text-[10px]', emp.clockStatus === 'Checked-In' ? 'text-emerald-600' : 'text-rose-600')}>
-                  {emp.clockStatus === 'Checked-In' ? (isAr ? 'حاضر' : 'Clocked In') : (isAr ? 'غائب' : 'Absent')}
+                <span className={cn('font-bold text-[10px]', clockClass(emp.clockStatus))}>
+                  {clockLabel(emp.clockStatus, isAr)}
                 </span>
               </div>
             </div>
@@ -529,13 +597,15 @@ export function StaffDirectoryPanel({
               className="w-[32px] h-[32px] flex items-center justify-center text-orange-500 bg-white border border-gray-300 hover:border-orange-400 hover:bg-orange-50 rounded-[5px] shadow-none transition-all cursor-pointer active:scale-95 shrink-0"
               title={isAr ? 'تخصيص الأعمدة' : 'Customize Columns'}
             >
-              <Settings2 size={15} />
+              <Settings size={15} />
             </button>
             <ExportDataButton
               hideText
               lang={lang}
               onToast={toast}
               onCopy={copyExport}
+              data={exportRows}
+              title={isAr ? 'بيانات الموظفين' : 'Staff directory'}
               onPrint={() => toast(isAr ? 'تم فتح خيارات الطباعة للجدول' : 'Print dialog opened!')}
               className="w-[32px] h-[32px] shrink-0"
               buttonClassName="rounded-[5px] shadow-none bg-white text-orange-500 border border-gray-300 hover:border-orange-400 hover:bg-orange-50 w-[32px] h-[32px] p-0 flex items-center justify-center"
@@ -622,6 +692,8 @@ export function StaffDirectoryPanel({
               lang={lang}
               onToast={toast}
               onCopy={copyExport}
+              data={exportRows}
+              title={isAr ? 'بيانات الموظفين' : 'Staff directory'}
               className="w-[32px] h-[32px] shrink-0"
               buttonClassName="w-[32px] h-[32px] rounded-[5px] shadow-none bg-white text-orange-500 border border-gray-300 hover:border-orange-400 hover:bg-orange-50 flex items-center justify-center p-0"
             />
@@ -640,7 +712,7 @@ export function StaffDirectoryPanel({
               onClick={() => setColumnSettingsOpen(true)}
               className="w-[32px] h-[32px] flex items-center justify-center text-orange-500 bg-white border border-gray-300 rounded-[5px]"
             >
-              <Settings2 size={15} />
+              <Settings size={15} />
             </button>
             <button
               type="button"
@@ -848,6 +920,7 @@ export function StaffDirectoryPanel({
                         >
                           <option value="">{isAr ? 'الكل' : 'All'}</option>
                           <option value="Checked-In">{isAr ? 'حاضر' : 'Clocked In'}</option>
+                          <option value="Checked-Out">{isAr ? 'منصرف' : 'Clocked Out'}</option>
                           <option value="Absent">{isAr ? 'غائب' : 'Absent'}</option>
                         </select>
                       </td>
@@ -924,42 +997,38 @@ export function StaffDirectoryPanel({
                       )}
                       {visibleColumns.branch && (
                         <td className="h-[40px] px-3 py-0 align-middle text-center font-bold text-slate-700 text-xs whitespace-nowrap border-e border-gray-200">
-                          {isAr ? (emp.bankBranchAr || 'الفرع الرئيسي') : (emp.bankBranchEn || 'Main Branch')}
+                          {getAssignedBranch(emp, isAr) || (isAr ? 'الفرع الرئيسي' : 'Main Branch')}
                         </td>
                       )}
                       {visibleColumns.salary && (
                         <td className="h-[40px] px-3 py-0 align-middle text-center font-mono font-bold text-slate-800 text-xs whitespace-nowrap border-e border-gray-200">
-                          {emp.baseSalary.toLocaleString()}{' '}
-                          <span className="text-[10px] font-sans text-slate-500">EGP</span>
+                          {formatStudioEgp(emp.baseSalary)}
                         </td>
                       )}
                       {visibleColumns.fixedIncentives && (
                         <td className="h-[40px] px-3 py-0 align-middle text-center font-mono font-bold text-emerald-600 text-xs whitespace-nowrap border-e border-gray-200">
-                          {getFixedIncentives(emp).toLocaleString()}{' '}
-                          <span className="text-[10px] font-sans text-slate-500">EGP</span>
+                          {formatStudioEgp(getFixedIncentives(emp))}
                         </td>
                       )}
                       {visibleColumns.fixedDeductions && (
                         <td className="h-[40px] px-3 py-0 align-middle text-center font-mono font-bold text-rose-600 text-xs whitespace-nowrap border-e border-gray-200">
-                          {getFixedDeductions(emp).toLocaleString()}{' '}
-                          <span className="text-[10px] font-sans text-slate-500">EGP</span>
+                          {formatStudioEgp(getFixedDeductions(emp))}
                         </td>
                       )}
                       {visibleColumns.netFixedSalary && (
                         <td className="h-[40px] px-3 py-0 align-middle text-center font-mono font-bold text-slate-900 text-xs whitespace-nowrap border-e border-gray-200 bg-orange-50/20">
-                          {getNetFixedSalary(emp).toLocaleString()}{' '}
-                          <span className="text-[10px] font-sans text-slate-500">EGP</span>
+                          {formatStudioEgp(getNetFixedSalary(emp))}
                         </td>
                       )}
                       {visibleColumns.hireDate && (
                         <td className="h-[40px] px-3 py-0 align-middle text-center font-mono text-slate-600 font-bold text-xs whitespace-nowrap border-e border-gray-200">
-                          {emp.hireDate || '2025-06-01'}
+                          {emp.hireDate || '—'}
                         </td>
                       )}
                       {visibleColumns.status && (
                         <td className="h-[40px] px-3 py-0 align-middle text-center font-bold text-xs whitespace-nowrap">
-                          <span className={emp.clockStatus === 'Checked-In' ? 'text-emerald-600' : 'text-rose-600'}>
-                            {emp.clockStatus === 'Checked-In' ? (isAr ? 'حاضر' : 'Clocked In') : (isAr ? 'غائب' : 'Absent')}
+                          <span className={clockClass(emp.clockStatus)}>
+                            {clockLabel(emp.clockStatus, isAr)}
                           </span>
                         </td>
                       )}

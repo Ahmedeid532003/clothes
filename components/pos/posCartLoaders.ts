@@ -42,12 +42,11 @@ function buildVariantLine(
   const key = `v:${v.variant_id}${sellerKey}`;
   const sellerSuffix = sellerName ? ` [${sellerName}]` : '';
   const label = `${product.name_ar} — ${v.size_name}/${v.color_name}${sellerSuffix}`;
-  const offerDisc = parseFloat(v.offer_discount_per_unit || '0') || 0;
   const salePrice = parseFloat(v.sale_price || v.unit_price) || 0;
-  const discountPct =
-    offerDisc > 0 && salePrice > 0
-      ? String(((offerDisc / salePrice) * 100).toFixed(2))
-      : v.discount_percent || '0';
+  const offerPrice = parseFloat(v.offer_price || '0') || 0;
+  const charged = offerPrice > 0 && (salePrice <= 0 || offerPrice < salePrice) ? offerPrice : salePrice;
+  const offerApplied = offerPrice > 0 && (salePrice <= 0 || offerPrice < salePrice);
+  const discountPct = offerApplied ? '0' : v.discount_percent || '0';
   return {
     key,
     kind: 'variant',
@@ -58,10 +57,10 @@ function buildVariantLine(
     size_name: v.size_name,
     color_name: v.color_name,
     quantity: qty,
-    unit_price: v.unit_price,
+    unit_price: charged > 0 ? String(charged) : v.unit_price,
     discount_percent: discountPct,
     discount_amount: '0',
-    offer_discount_per_unit: offerDisc > 0 ? String(offerDisc) : undefined,
+    offer_discount_per_unit: offerApplied ? String((salePrice - offerPrice).toFixed(2)) : undefined,
     available: v.quantity_available,
     seller_id: sellerId,
     seller_name: sellerName,

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -22,7 +24,7 @@ from erp.services.receivables import (
 )
 from erp.services.customers import log_customer_activity
 
-_USING = "tenant"
+_USING = erp_alias()
 _QUANT = Decimal("0.01")
 
 

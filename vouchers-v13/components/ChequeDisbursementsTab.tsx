@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import {
   FileCheck2,
   Plus,
@@ -26,6 +27,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { ExportDataButton } from './ui/ExportDataButton';
+import { chequesApi } from '@/lib/api/banking';
 
 type Lang = 'ar' | 'en';
 
@@ -69,21 +71,7 @@ type ColKey =
   | 'user';
 
 /** Studio PN — shared by vouchers + accounts cheque-disbursements (`vb`) */
-const INITIAL_DISBURSEMENTS: ChequeDisbursement[] = [
-  {
-    id: 'CD-101',
-    chequeNo: '450918',
-    account: 'خزينة رئيسية',
-    bank: 'البنك الأهلي',
-    supplierName: 'شركة الأمل للتجارة',
-    branch: 'المسرح الرومانى',
-    disbursementDate: '2026-08-28',
-    chequeValue: 14500,
-    dueDate: '2026-09-01',
-    user: 'أحمد علي',
-    notes: 'صرف من الخزينة',
-  },
-];
+const INITIAL_DISBURSEMENTS: ChequeDisbursement[] = [];
 
 /** Studio Nb — available cheques for picker */
 const AVAILABLE_CHEQUES: AvailableCheque[] = [
@@ -351,9 +339,15 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
     setDetailsOpen(true);
   };
 
-  const onDelete = (id: string) => {
-    setRows((prev) => prev.filter((r) => r.id !== id));
-    notify(isAr ? 'تم الحذف بنجاح' : 'Deleted successfully');
+  const onDelete = async (id: string) => {
+    try {
+      await chequesApi.cancel(id);
+      setRows((prev) => prev.filter((r) => r.id !== id));
+      notify(isAr ? 'تم إلغاء الشيك' : 'Cheque cancelled');
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message || (isAr ? 'فشل الحذف' : 'Delete failed'));
+    }
   };
 
   const onSave = () => {
@@ -497,10 +491,10 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
       </button>
       <button
         type="button"
-        onClick={() => {
+        onClick={async () => {
           if (withConfirm) {
             if (
-              confirm(
+              await confirmDelete(
                 isAr
                   ? 'هل أنت متأكد من حذف هذا السجل؟'
                   : 'Are you sure you want to delete this record?',

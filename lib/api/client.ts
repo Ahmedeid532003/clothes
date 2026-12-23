@@ -7,8 +7,19 @@ import {
   applyDefaultDatesToFormData,
   applyDefaultDatesToPayload,
 } from '@/lib/dates';
+import { orderApiPayload } from './listOrder';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000/api/v1';
+
+/**
+ * Build the final request URL.
+ * Keep Django trailing slashes (and query strings). Stripping them made
+ * detail routes like /hr/departments/<uuid>/ miss the API via the CDN rewrite.
+ */
+function buildApiUrl(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return `${API_BASE.replace(/\/+$/, '')}${normalized}`;
+}
 
 function applyDeployGateHeader(headers: Headers) {
   const key = getDeployAccessKey();
@@ -73,43 +84,96 @@ function normalizeWriteOptions(options: RequestInit): RequestInit {
   return options;
 }
 
+/** Collapse rapid double-saves system-wide: same write while in-flight (or within 8s) shares one result. */
+const MUTATION_DEDUPE_MS = 8000;
+const inflightMutations = new Map<string, Promise<unknown>>();
+const recentMutations = new Map<string, { at: number; value: unknown; error?: unknown }>();
+
+function mutationDedupeKey(path: string, options: RequestInit): string | null {
+  const method = (options.method || 'GET').toUpperCase();
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return null;
+  // لا تدمج تسجيل الدخول/التحديث — التوكن القديم أو كلمة المرور المُصحَّحة لازم توصل فوراً
+  if (path.startsWith('/auth/login') || path.startsWith('/auth/refresh')) return null;
+  const body = typeof options.body === 'string' ? options.body : '';
+  return `${method} ${path} ${body}`;
+}
+
+function isAuthBootstrapPath(path: string): boolean {
+  return path.startsWith('/auth/login') || path.startsWith('/auth/refresh');
+}
+
+async function withMutationDedupe<T>(
+  key: string | null,
+  run: () => Promise<T>,
+): Promise<T> {
+  if (!key) return run();
+  const recent = recentMutations.get(key);
+  if (recent && Date.now() - recent.at < MUTATION_DEDUPE_MS) {
+    if (recent.error) throw recent.error;
+    return recent.value as T;
+  }
+  const existing = inflightMutations.get(key);
+  if (existing) return existing as Promise<T>;
+  const promise = run()
+    .then((value) => {
+      recentMutations.set(key, { at: Date.now(), value });
+      return value;
+    })
+    .catch((error) => {
+      recentMutations.set(key, { at: Date.now(), value: undefined, error });
+      throw error;
+    })
+    .finally(() => {
+      inflightMutations.delete(key);
+    });
+  inflightMutations.set(key, promise);
+  return promise;
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
   const normalized = normalizeWriteOptions(options);
-  const { access, tenant } = getStored();
-  const headers = new Headers(normalized.headers);
-  headers.set('Content-Type', 'application/json');
-  headers.set('X-Tenant-Slug', tenant);
-  applyDeployGateHeader(headers);
-  if (access) headers.set('Authorization', `Bearer ${access}`);
-  const branchId = localStorage.getItem('active_branch_id');
-  if (branchId) headers.set('X-Branch-Id', branchId);
-
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...normalized,
-    headers,
-    credentials: 'include',
-  });
-
-  if (res.status === 401 && path !== '/auth/login/') {
-    const refreshed = await tryRefresh();
-    if (refreshed) return apiFetch(path, options);
-    clearAuthTokens();
-    window.dispatchEvent(new Event('auth:logout'));
-  }
-
-  const data = (await res.json().catch(() => ({}))) as ApiError;
-  if (!res.ok) {
-    const detail = flattenApiErrorDetail(data.detail ?? data);
-    const code = typeof data.code === 'string' ? data.code : undefined;
-    if (res.status === 403 && code === 'tenant_frozen') {
-      emitTenantFrozen(detail);
+  const dedupeKey = mutationDedupeKey(path, normalized);
+  return withMutationDedupe(dedupeKey, async () => {
+    const { access, tenant } = getStored();
+    const headers = new Headers(normalized.headers);
+    headers.set('Content-Type', 'application/json');
+    headers.set('X-Tenant-Slug', tenant);
+    applyDeployGateHeader(headers);
+    // لا ترسل Bearer على login/refresh — توكن منتهي يخلّي الـ JWT يرفض الطلب قبل LoginView
+    if (access && !isAuthBootstrapPath(path)) {
+      headers.set('Authorization', `Bearer ${access}`);
     }
-    throw new ApiRequestError(detail || res.statusText, res.status, code);
-  }
-  return data as T;
+    const branchId = localStorage.getItem('active_branch_id');
+    if (branchId && !isAuthBootstrapPath(path)) headers.set('X-Branch-Id', branchId);
+
+    const res = await fetch(buildApiUrl(path), {
+      ...normalized,
+      headers,
+      credentials: 'include',
+    });
+
+    if (res.status === 401 && !isAuthBootstrapPath(path)) {
+      const refreshed = await tryRefresh();
+      if (refreshed) return apiFetch(path, options);
+      clearAuthTokens();
+      window.dispatchEvent(new Event('auth:logout'));
+    }
+
+    const data = (await res.json().catch(() => ({}))) as ApiError;
+    if (!res.ok) {
+      const detail = flattenApiErrorDetail(data.detail ?? data);
+      const code = typeof data.code === 'string' ? data.code : undefined;
+      if (res.status === 403 && code === 'tenant_frozen') {
+        emitTenantFrozen(detail);
+      }
+      throw new ApiRequestError(detail || res.statusText, res.status, code);
+    }
+    const method = (normalized.method || 'GET').toUpperCase();
+    return (method === 'GET' ? orderApiPayload(path, data) : data) as T;
+  });
 }
 
 export async function apiFetchFormData<T>(
@@ -118,38 +182,46 @@ export async function apiFetchFormData<T>(
   method: 'PATCH' | 'POST' = 'PATCH',
 ): Promise<T> {
   const body = applyDefaultDatesToFormData(formData);
-  const { access, tenant } = getStored();
-  const headers = new Headers();
-  headers.set('X-Tenant-Slug', tenant);
-  applyDeployGateHeader(headers);
-  if (access) headers.set('Authorization', `Bearer ${access}`);
-  const branchId = localStorage.getItem('active_branch_id');
-  if (branchId) headers.set('X-Branch-Id', branchId);
-
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers,
-    body,
-    credentials: 'include',
+  const entries: string[] = [];
+  body.forEach((value, key) => {
+    if (typeof value === 'string') entries.push(`${key}=${value}`);
   });
+  entries.sort();
+  const dedupeKey = `${method.toUpperCase()} ${path} ${entries.join('&')}`;
+  return withMutationDedupe(dedupeKey, async () => {
+    const { access, tenant } = getStored();
+    const headers = new Headers();
+    headers.set('X-Tenant-Slug', tenant);
+    applyDeployGateHeader(headers);
+    if (access) headers.set('Authorization', `Bearer ${access}`);
+    const branchId = localStorage.getItem('active_branch_id');
+    if (branchId) headers.set('X-Branch-Id', branchId);
 
-  if (res.status === 401) {
-    const refreshed = await tryRefresh();
-    if (refreshed) return apiFetchFormData(path, formData, method);
-    clearAuthTokens();
-    window.dispatchEvent(new Event('auth:logout'));
-  }
+    const res = await fetch(buildApiUrl(path), {
+      method,
+      headers,
+      body,
+      credentials: 'include',
+    });
 
-  const data = (await res.json().catch(() => ({}))) as ApiError;
-  if (!res.ok) {
-    const detail = flattenApiErrorDetail(data.detail ?? data);
-    const code = typeof data.code === 'string' ? data.code : undefined;
-    if (res.status === 403 && code === 'tenant_frozen') {
-      emitTenantFrozen(detail);
+    if (res.status === 401) {
+      const refreshed = await tryRefresh();
+      if (refreshed) return apiFetchFormData(path, formData, method);
+      clearAuthTokens();
+      window.dispatchEvent(new Event('auth:logout'));
     }
-    throw new ApiRequestError(detail || res.statusText, res.status, code);
-  }
-  return data as T;
+
+    const data = (await res.json().catch(() => ({}))) as ApiError;
+    if (!res.ok) {
+      const detail = flattenApiErrorDetail(data.detail ?? data);
+      const code = typeof data.code === 'string' ? data.code : undefined;
+      if (res.status === 403 && code === 'tenant_frozen') {
+        emitTenantFrozen(detail);
+      }
+      throw new ApiRequestError(detail || res.statusText, res.status, code);
+    }
+    return data as T;
+  });
 }
 
 export async function apiFetchBlob(path: string): Promise<{ blob: Blob; filename: string }> {
@@ -161,7 +233,7 @@ export async function apiFetchBlob(path: string): Promise<{ blob: Blob; filename
   const branchId = localStorage.getItem('active_branch_id');
   if (branchId) headers.set('X-Branch-Id', branchId);
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(buildApiUrl(path), {
     method: 'GET',
     headers,
     credentials: 'include',
@@ -193,21 +265,26 @@ async function tryRefresh(): Promise<boolean> {
   try {
     const refreshHeaders = new Headers({
       'Content-Type': 'application/json',
-      'X-Tenant-Slug': tenant,
+      'X-Tenant-Slug': tenant || 'demo',
     });
     applyDeployGateHeader(refreshHeaders);
-    const res = await fetch(`${API_BASE}/auth/refresh/`, {
+    const res = await fetch(buildApiUrl('/auth/refresh/'), {
       method: 'POST',
       headers: refreshHeaders,
       body: JSON.stringify({ refresh }),
       credentials: 'include',
     });
-    if (!res.ok) return false;
+    if (!res.ok) {
+      // Only clear on definitive auth rejection — not every 5xx
+      if (res.status === 401 || res.status === 403) clearAuthTokens();
+      return false;
+    }
     const data = await res.json();
     localStorage.setItem('access_token', data.access);
     if (data.refresh) localStorage.setItem('refresh_token', data.refresh);
     return true;
   } catch {
+    // Network/DNS blips must NOT wipe a valid session
     return false;
   }
 }

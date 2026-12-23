@@ -1,10 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import { Package, Plus, Trash2, Edit, Save, X, Search, FileDown, CheckCircle2, ImagePlus, Printer } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { ProductsListContainer } from './ProductsListContainer';
 import { useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ExportDataButton } from './ui/ExportDataButton';
+import {
+  persistCanvasComposite,
+  removeCanvasComposite,
+} from '@/lib/canvas/productPersistence';
 
 interface CompositeComponent {
   productId: string;
@@ -234,12 +239,12 @@ export function CompositeItemsTab({ lang, products, compositeItems, setComposite
   }, [mappedCompositeItems, prodSearchQuery, advCode, advBarcode, advSellMin, advSellMax]);
 
 
-  const handleAddComposite = () => {
+  const handleAddComposite = async () => {
     if (!name || !code || components.length === 0 || sellPrice === "") {
       alert(isAr ? "يرجى تعبئة جميع الحقول وإضافة صنف واحد على الأقل للمكونات." : "Please fill all fields and add at least one component.");
       return;
     }
-    const newItem: CompositeItem = {
+    const draft: CompositeItem = {
       id: "COMP-" + Date.now(),
       name,
       code,
@@ -250,27 +255,68 @@ export function CompositeItemsTab({ lang, products, compositeItems, setComposite
       image: image || undefined,
       components
     };
-    setCompositeItems([...compositeItems, newItem]);
-    resetForm();
-    setIsModalOpen(false);
-    triggerToast(isAr ? "تمت إضافة الصنف المركب بنجاح" : "Composite item added successfully");
+    try {
+      const saved = await persistCanvasComposite(draft, products, true);
+      setCompositeItems([...compositeItems, { ...draft, ...saved, image: draft.image }]);
+      resetForm();
+      setIsModalOpen(false);
+      triggerToast(isAr ? "تمت إضافة الصنف المركب بنجاح" : "Composite item added successfully");
+    } catch (err) {
+      console.error(err);
+      triggerToast(
+        isAr
+          ? `تعذر الحفظ على الخادم: ${err instanceof Error ? err.message : String(err)}`
+          : `Save failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   };
 
-  const handleUpdateComposite = () => {
-    if (!name || !code || components.length === 0 || sellPrice === "") return;
-    setCompositeItems(compositeItems.map(item => 
-      item.id === editingId 
-        ? { ...item, name, code, barcode, sellPrice: Number(sellPrice), costPrice, groupId, image: image || undefined, components }
-        : item
-    ));
-    resetForm();
-    setIsModalOpen(false);
-    triggerToast(isAr ? "تم تحديث الصنف المركب بنجاح" : "Composite item updated successfully");
+  const handleUpdateComposite = async () => {
+    if (!name || !code || components.length === 0 || sellPrice === "" || !editingId) return;
+    const draft: CompositeItem = {
+      id: editingId,
+      name,
+      code,
+      barcode,
+      sellPrice: Number(sellPrice),
+      costPrice,
+      groupId,
+      image: image || undefined,
+      components
+    };
+    try {
+      const saved = await persistCanvasComposite(draft, products, false);
+      setCompositeItems(
+        compositeItems.map((item) =>
+          item.id === editingId ? { ...item, ...saved, image: draft.image } : item,
+        ),
+      );
+      resetForm();
+      setIsModalOpen(false);
+      triggerToast(isAr ? "تم تحديث الصنف المركب بنجاح" : "Composite item updated successfully");
+    } catch (err) {
+      console.error(err);
+      triggerToast(
+        isAr
+          ? `تعذر التحديث على الخادم: ${err instanceof Error ? err.message : String(err)}`
+          : `Update failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   };
 
-  const handleDeleteComposite = (id: string) => {
-    if (confirm(isAr ? "هل أنت متأكد من الحذف؟" : "Are you sure you want to delete?")) {
-      setCompositeItems(compositeItems.filter(item => item.id !== id));
+  const handleDeleteComposite = async (id: string) => {
+    if(!(await confirmDelete(isAr ? "هل أنت متأكد من الحذف؟" : "Are you sure you want to delete?")))return;
+    try {
+      await removeCanvasComposite(id);
+      setCompositeItems(compositeItems.filter((item) => item.id !== id));
+      triggerToast(isAr ? "تم الحذف" : "Deleted");
+    } catch (err) {
+      console.error(err);
+      triggerToast(
+        isAr
+          ? `تعذر الحذف من الخادم: ${err instanceof Error ? err.message : String(err)}`
+          : `Delete failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   };
 
@@ -829,6 +875,15 @@ export function CompositeItemsTab({ lang, products, compositeItems, setComposite
                           placeholder="1"
                         />
                       </div>
+                      <button
+                        type="button"
+                        onClick={handleAddComponent}
+                        disabled={!selectedProductId || selectedProductQty === ""}
+                        className="w-full md:w-[42px] h-[38px] shrink-0 rounded-lg bg-[#FF6900] hover:bg-[#e65c00] text-white flex items-center justify-center shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none active:scale-95"
+                        title={isAr ? "إضافة الصنف للمكونات" : "Add item to components"}
+                      >
+                        <Plus size={18} className="stroke-[3]" />
+                      </button>
                     </div>
 
                     {components.length > 0 ? (

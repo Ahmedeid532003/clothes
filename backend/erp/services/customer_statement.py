@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from rest_framework.exceptions import ValidationError
@@ -10,7 +12,7 @@ from erp.customer_models import Customer
 from erp.receivable_models import InstallmentContract, InstallmentPlanTemplate, ReceivableInvoice, ReceivablePayment
 from erp.sale_models import CustomerReservation, Sale, SaleReturn
 
-_USING = "tenant"
+_USING = erp_alias()
 _MONEY = Decimal("0.01")
 
 
@@ -355,10 +357,16 @@ def customer_account_statement(
     if not customer_id:
         raise ValidationError("العميل مطلوب.")
 
+    customer = None
     try:
-        customer = Customer.objects.using(_USING).get(pk=customer_id, is_active=True)
-    except Customer.DoesNotExist:
+        customer = Customer.objects.using(_USING).filter(pk=customer_id, is_active=True).first()
+    except Exception:
+        customer = None
+    if customer is None:
+        customer = Customer.objects.using(_USING).filter(code=str(customer_id), is_active=True).first()
+    if customer is None:
         raise ValidationError("العميل غير موجود.")
+    customer_id = customer.pk
 
     rows: list[dict] = []
     rows.extend(_sale_rows(customer_id=customer_id, date_from=date_from, date_to=date_to))

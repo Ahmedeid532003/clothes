@@ -60,6 +60,30 @@ class ProductSize(CatalogCodeModel):
         verbose_name_plural = "المقاسات"
 
 
+class ProductItem(CatalogCodeModel):
+    """البند — تابع لقسم منتجات (حريمي/رجالي...)."""
+
+    section = models.ForeignKey(
+        ProductSection,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="catalog_items",
+    )
+
+    class Meta(CatalogCodeModel.Meta):
+        verbose_name = "بند صنف"
+        verbose_name_plural = "بنود الأصناف"
+
+
+class ProductUnit(CatalogCodeModel):
+    """وحدة الصنف: قطعة، درزن، كرتونة..."""
+
+    class Meta(CatalogCodeModel.Meta):
+        verbose_name = "وحدة صنف"
+        verbose_name_plural = "وحدات الأصناف"
+
+
 class ProductColor(CatalogCodeModel):
     hex_code = models.CharField(max_length=7, blank=True)
 

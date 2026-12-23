@@ -52,7 +52,6 @@ class ExpenseVoucherListCreateView(APIView):
     def get(self, request):
         st = request.query_params.get("status")
         try:
-            voucher_service.ensure_default_treasuries()
             return Response(voucher_service.list_expense_vouchers(status=st))
         except Exception as exc:
             return Response(

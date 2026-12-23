@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.utils import timezone
@@ -37,8 +38,15 @@ class Command(BaseCommand):
         )
         if created or tenant.status == Tenant.Status.PROVISIONING:
             provision_tenant_database(tenant)
+            Tenant.objects.filter(pk=tenant.pk).update(
+                status=Tenant.Status.ACTIVE,
+            )
             tenant.status = Tenant.Status.ACTIVE
-            tenant.save(update_fields=["status", "updated_at"])
+        elif getattr(settings, "CLOUD_SHARED_DB", False):
+            # Heal tenants stuck after failed Neon→Turso cutover
+            provision_tenant_database(tenant)
+            Tenant.objects.filter(pk=tenant.pk).update(status=Tenant.Status.ACTIVE)
+            tenant.status = Tenant.Status.ACTIVE
 
         Subscription.objects.filter(tenant=tenant, is_current=True).update(is_current=False)
         Subscription.objects.create(
@@ -69,15 +77,32 @@ class Command(BaseCommand):
                 "is_current": True,
             },
         )
+        from erp.services.tenant_basics import ensure_operating_basics
+
+        ensure_operating_basics()
 
         if not GlobalUsername.objects.filter(username=username).exists():
             User._default_manager.db_manager(db).create_user(
                 username=username,
                 password=options["password"],
-                full_name="مالك تجريبي",
+                full_name="مالك النظام",
                 default_branch=branch,
+                is_owner=True,
+                branch_access_mode=User.BranchAccessMode.ALL,
             )
             GlobalUsername.objects.create(username=username, tenant=tenant)
+        else:
+            # إصلاح مستخدم قديم اتخلق بدون صلاحية المالك (يمنع كل الحفظ في الـ API)
+            user = User.objects.using(db).filter(username=username).first()
+            if user and (not user.is_owner or user.default_branch_id is None):
+                user.is_owner = True
+                user.branch_access_mode = User.BranchAccessMode.ALL
+                if user.default_branch_id is None:
+                    user.default_branch = branch
+                user.save(
+                    using=db,
+                    update_fields=["is_owner", "branch_access_mode", "default_branch", "updated_at"],
+                )
 
         self.stdout.write(self.style.SUCCESS("Demo tenant ready."))
         self.stdout.write(f"  Tenant slug : {slug}")

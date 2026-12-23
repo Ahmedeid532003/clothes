@@ -7,7 +7,7 @@ import {
   ClipboardList,
   Pencil,
   Search,
-  Settings2,
+  Settings,
   Trash2,
   UploadCloud,
   X,
@@ -432,7 +432,7 @@ export function AttendanceHubPage({ defaultImportOpen = false }: { defaultImport
               <strong>{isRtl ? 'أرشيف الحضور لليوم المحدد' : 'Attendance archive for selected day'}</strong>
               <div className="att-columns-wrap">
                 <button type="button" className="att-columns-btn" onClick={() => setColumnsOpen((v) => !v)}>
-                  <Settings2 className="h-3.5 w-3.5" />
+                  <Settings className="h-3.5 w-3.5" />
                   {isRtl ? 'تخصيص الأعمدة' : 'Customize columns'}
                 </button>
                 {columnsOpen ? (

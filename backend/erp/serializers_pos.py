@@ -1,3 +1,4 @@
+from erp.db import erp_alias
 from decimal import Decimal
 
 from rest_framework import serializers
@@ -160,7 +161,7 @@ class SaleSerializer(serializers.ModelSerializer):
         from erp.services.receivables import build_installment_receipt
 
         contract = (
-            InstallmentContract.objects.using("tenant")
+            InstallmentContract.objects.using(erp_alias())
             .select_related("customer", "plan")
             .prefetch_related("lines")
             .filter(sale_id=obj.pk)

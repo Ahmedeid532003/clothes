@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from collections import defaultdict
 from decimal import Decimal
 from urllib.parse import quote
@@ -16,7 +18,7 @@ from erp.purchase_order_models import PurchaseOrder, PurchaseOrderLine
 from erp.services import catalog as catalog_service
 from erp.services.reorder_alerts import build_reorder_alerts
 
-_USING = "tenant"
+_USING = erp_alias()
 
 
 def _load_order(pk) -> PurchaseOrder:
@@ -57,6 +59,26 @@ def serialize_order_line(line: PurchaseOrderLine) -> dict:
     }
 
 
+@transaction.atomic(using=_USING)
+def cancel_purchase_order(order_id: str) -> dict:
+    try:
+        order = _load_order(order_id)
+    except PurchaseOrder.DoesNotExist as exc:
+        raise ValidationError("أمر الشراء غير موجود.") from exc
+    if order.status == PurchaseOrder.Status.RECEIVED:
+        raise ValidationError("لا يمكن إلغاء أمر شراء مستلم بالكامل.")
+    if order.status == PurchaseOrder.Status.CANCELLED:
+        raise ValidationError("أمر الشراء ملغى بالفعل.")
+    any_received = any(
+        (ln.quantity_received or Decimal("0")) > 0 for ln in order.lines.all()
+    )
+    if any_received:
+        raise ValidationError("لا يمكن إلغاء أمر شراء تم استلام جزء منه.")
+    order.status = PurchaseOrder.Status.CANCELLED
+    order.save(using=_USING, update_fields=["status", "updated_at"])
+    return serialize_order(order)
+
+
 def serialize_order(order: PurchaseOrder) -> dict:
     lines = [serialize_order_line(ln) for ln in order.lines.all()]
     total_ordered = sum(
@@ -70,7 +92,7 @@ def serialize_order(order: PurchaseOrder) -> dict:
         "code": order.code,
         "supplier_id": str(order.supplier_id),
         "supplier_name": order.supplier.name_ar,
-        "supplier_whatsapp": order.supplier.whatsapp or "",
+        "supplier_whatsapp": (order.supplier.whatsapp or order.supplier.phone or ""),
         "season_id": str(order.season_id),
         "season_name": order.season.name_ar,
         "status": order.status,
@@ -148,14 +170,18 @@ def _recalc_order_status(order: PurchaseOrder) -> None:
 
 
 @transaction.atomic(using=_USING)
-def create_orders_from_reorder(*, lines_data: list[dict], user) -> list[dict]:
+def create_orders_from_reorder(
+    *, lines_data: list[dict], user, season_id: str | None = None
+) -> list[dict]:
     """إنشاء أمر شراء لكل مورد من الأصناف المحددة وإرسالها."""
     if not lines_data:
         raise ValidationError("حدد صنفاً واحداً على الأقل.")
 
-    alerts = build_reorder_alerts()
+    alerts = build_reorder_alerts(season_id=season_id or None)
     alert_by_product = {item["product_id"]: item for item in alerts.get("items", [])}
     season_id = alerts["season_id"]
+    if not season_id:
+        raise ValidationError(alerts.get("warning") or "لا يوجد موسم مفتوح لإنشاء أمر الشراء.")
 
     grouped: dict[str, list[dict]] = defaultdict(list)
     for row in lines_data:
@@ -209,6 +235,66 @@ def create_orders_from_reorder(*, lines_data: list[dict], user) -> list[dict]:
         created_orders.append(serialize_order(order))
 
     return created_orders
+
+
+@transaction.atomic(using=_USING)
+def create_manual_order(*, data: dict, user) -> dict:
+    """إنشاء أمر شراء يدوي من شاشة أوامر الشراء (مورد + أصناف)."""
+    supplier_id = str(data.get("supplier") or data.get("supplier_id") or "").strip()
+    if not supplier_id:
+        raise ValidationError("المورد مطلوب.")
+    season_id = str(data.get("season") or data.get("season_id") or "").strip()
+    if not season_id:
+        from erp.models import Season
+
+        season = (
+            Season.objects.using(_USING)
+            .filter(is_open=True, is_current=True)
+            .order_by("-created_at")
+            .first()
+            or Season.objects.using(_USING).filter(is_open=True).order_by("-created_at").first()
+        )
+        if not season:
+            raise ValidationError("لا يوجد موسم مفتوح.")
+        season_id = str(season.id)
+
+    lines_data = data.get("lines") or []
+    if not lines_data:
+        raise ValidationError("أضف صنفاً واحداً على الأقل.")
+
+    code = (data.get("code") or "").strip() or catalog_service._next_code("PO", PurchaseOrder)
+    order = PurchaseOrder.objects.using(_USING).create(
+        code=code,
+        supplier_id=supplier_id,
+        season_id=season_id,
+        status=PurchaseOrder.Status.SENT,
+        notes=(data.get("notes") or "").strip(),
+        sent_by=user,
+        whatsapp_sent_at=timezone.now(),
+    )
+    for row in lines_data:
+        pid = str(row.get("product_id") or row.get("product") or "").strip()
+        if not pid:
+            raise ValidationError("كل بند يحتاج product_id.")
+        try:
+            product = Product.objects.using(_USING).get(pk=pid)
+        except Product.DoesNotExist:
+            raise ValidationError(f"الصنف {pid} غير موجود.")
+        qty = Decimal(str(row.get("quantity_ordered") or row.get("qty") or 1))
+        unit = row.get("unit_price")
+        unit_price = (
+            Decimal(str(unit))
+            if unit not in (None, "")
+            else (product.purchase_price or Decimal("0"))
+        )
+        PurchaseOrderLine.objects.using(_USING).create(
+            order=order,
+            product=product,
+            quantity_ordered=qty,
+            unit_price=unit_price,
+            notes=(row.get("notes") or "")[:300],
+        )
+    return serialize_order(_load_order(order.id))
 
 
 @transaction.atomic(using=_USING)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from django.db.models import Count, Sum
@@ -11,7 +13,7 @@ from erp.sale_models import SaleLine
 
 def seller_performance_report(*, branch_id=None, date_from=None, date_to=None) -> list[dict]:
     qs = (
-        SaleLine.objects.using("tenant")
+        SaleLine.objects.using(erp_alias())
         .filter(sale__status="completed", seller__isnull=False)
         .select_related("seller", "sale")
     )

@@ -4,8 +4,10 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import type { TenantSubscription } from '@/lib/api/auth';
 
 type Props = {
-  header: ReactNode;
-  subscription: TenantSubscription | null | undefined;
+  header?: ReactNode | null;
+  subscription?: TenantSubscription | null | undefined;
+  /** When true, parent already rendered sticky header + subscription banner. */
+  chromeOutside?: boolean;
   children: ReactNode;
   pageKey?: string;
   moduleContext?: {
@@ -20,7 +22,14 @@ type Props = {
 /**
  * هيكل موحّد لكل شاشات المنشأة: هيدر ثابت + تنبيه اشتراك ثابت + محتوى.
  */
-export function TenantAppLayout({ header, subscription, children, pageKey, moduleContext }: Props) {
+export function TenantAppLayout({
+  header,
+  subscription,
+  chromeOutside = false,
+  children,
+  pageKey,
+  moduleContext,
+}: Props) {
   const { tenant, branches, activeBranchId } = useAuth();
   const activeBranch = branches.find((branch) => branch.id === activeBranchId);
   const organizationName = tenant?.name ?? 'Kipu';
@@ -31,6 +40,7 @@ export function TenantAppLayout({ header, subscription, children, pageKey, modul
   const isStudioHome = pageKey === 'home';
   const isStudioDashboard = pageKey === 'dashboard';
   const isStudioParity = isStudioHome || isStudioDashboard;
+  const showChrome = !chromeOutside && header != null;
 
   return (
     <div
@@ -42,10 +52,12 @@ export function TenantAppLayout({ header, subscription, children, pageKey, modul
       <a href="#main-content" className="skip-to-content">
         Skip to main content
       </a>
-      <div className="app-sticky-shell sticky top-0 z-[70] shrink-0">
-        {header}
-        <SubscriptionBanner subscription={subscription} sticky />
-      </div>
+      {showChrome ? (
+        <div className="app-sticky-shell sticky top-0 z-[70] shrink-0">
+          {header}
+          <SubscriptionBanner subscription={subscription} sticky />
+        </div>
+      ) : null}
       <main
         id="main-content"
         tabIndex={-1}

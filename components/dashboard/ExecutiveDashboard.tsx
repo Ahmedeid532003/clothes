@@ -91,58 +91,19 @@ const toneClasses: Record<Tone, { icon: string; pill: string; glow: string; text
   },
 };
 
-const revenueData = [
-  { month: 'Jan', revenue: 82000, target: 76000, profit: 24000 },
-  { month: 'Feb', revenue: 91000, target: 80000, profit: 29200 },
-  { month: 'Mar', revenue: 88000, target: 84000, profit: 27100 },
-  { month: 'Apr', revenue: 118000, target: 90000, profit: 38600 },
-  { month: 'May', revenue: 132000, target: 98000, profit: 43100 },
-  { month: 'Jun', revenue: 146000, target: 104000, profit: 49200 },
-  { month: 'Jul', revenue: 158420, target: 112000, profit: 53600 },
-];
+const revenueData: { month: string; revenue: number; target: number; profit: number }[] = [];
 
-const performanceData = [
-  { name: 'Sat', sales: 42, orders: 31 },
-  { name: 'Sun', sales: 58, orders: 39 },
-  { name: 'Mon', sales: 64, orders: 44 },
-  { name: 'Tue', sales: 51, orders: 37 },
-  { name: 'Wed', sales: 74, orders: 52 },
-  { name: 'Thu', sales: 88, orders: 63 },
-  { name: 'Fri', sales: 69, orders: 48 },
-];
+const performanceData: { name: string; sales: number; orders: number }[] = [];
 
-const userStats = [
-  { name: 'Active', value: 68, color: '#2563eb' },
-  { name: 'Cashiers', value: 22, color: '#10b981' },
-  { name: 'Managers', value: 8, color: '#f59e0b' },
-  { name: 'Offline', value: 5, color: '#ef4444' },
-];
+const userStats: { name: string; value: number; color: string }[] = [];
 
-const tasks = [
-  { title: 'Approve supplier payment batch', owner: 'Finance', due: 'Today 02:00 PM', progress: 82, tone: 'emerald' as Tone },
-  { title: 'Review low-stock reorder alerts', owner: 'Inventory', due: 'Today 04:30 PM', progress: 64, tone: 'amber' as Tone },
-  { title: 'Close evening POS shift', owner: 'Operations', due: 'Tonight', progress: 45, tone: 'blue' as Tone },
-];
+const tasks: { title: string; owner: string; due: string; progress: number; tone: Tone }[] = [];
 
-const activities = [
-  { icon: ReceiptText, title: 'Sales invoice posted', meta: '#INV-2048 · Downtown branch', time: '3 min ago', tone: 'blue' as Tone },
-  { icon: PackageCheck, title: 'Stock transfer completed', meta: 'Warehouse A to Nasr City', time: '21 min ago', tone: 'emerald' as Tone },
-  { icon: CreditCard, title: 'Installment payment collected', meta: 'Customer wallet + cash', time: '44 min ago', tone: 'violet' as Tone },
-  { icon: AlertTriangle, title: 'Subscription warning acknowledged', meta: 'Owner dashboard', time: '1 hr ago', tone: 'amber' as Tone },
-];
+const activities: { icon: typeof ReceiptText; title: string; meta: string; time: string; tone: Tone }[] = [];
 
-const calendarItems = [
-  { day: '07', label: 'Payroll review', time: '10:00', tone: 'blue' as Tone },
-  { day: '08', label: 'Supplier settlement', time: '12:30', tone: 'emerald' as Tone },
-  { day: '09', label: 'Inventory count', time: '18:00', tone: 'amber' as Tone },
-];
+const calendarItems: { day: string; label: string; time: string; tone: Tone }[] = [];
 
-const expenseBreakdown = [
-  { label: 'Supplier payments', value: 48200, percent: 42, tone: 'blue' as Tone },
-  { label: 'Payroll & advances', value: 31800, percent: 28, tone: 'emerald' as Tone },
-  { label: 'General expenses', value: 21450, percent: 19, tone: 'amber' as Tone },
-  { label: 'Utilities & services', value: 12600, percent: 11, tone: 'violet' as Tone },
-];
+const expenseBreakdown: { label: string; value: number; percent: number; tone: Tone }[] = [];
 
 function money(value: number) {
   return value.toLocaleString('en-US');

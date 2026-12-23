@@ -357,38 +357,64 @@ export function HrJobStructurePage() {
     setLoading(true);
     setError(null);
     try {
-      const [depts, sects, gr, ti, hol, lt, em, al, ded] = await Promise.all([
-        perms.departments ? fetchDepartments().catch(() => []) : Promise.resolve([]),
-        perms.sections ? fetchHrSections().catch(() => []) : Promise.resolve([]),
-        perms.groups ? employeeGroupsApi.list().catch(() => []) : Promise.resolve([]),
-        perms.titles ? jobTitlesApi.list().catch(() => []) : Promise.resolve([]),
-        perms.holidays ? officialHolidaysApi.list().catch(() => []) : Promise.resolve([]),
-        perms.holidays ? leaveTypesApi.list().catch(() => []) : Promise.resolve([]),
-        perms.assignLeaves || perms.assignFinancial ? fetchEmployees().catch(() => []) : Promise.resolve([]),
-        perms.allowances ? allowanceItemsApi.list().catch(() => []) : Promise.resolve([]),
-        perms.deductions ? deductionItemsApi.list().catch(() => []) : Promise.resolve([]),
+      // Do NOT swallow failures into [] — that makes successful creates look
+      // "deleted" after refresh when a single GET fails (401/DNS/403).
+      const settled = await Promise.allSettled([
+        perms.departments ? fetchDepartments() : Promise.resolve([] as DepartmentDto[]),
+        perms.sections ? fetchHrSections() : Promise.resolve([] as HrSectionDto[]),
+        perms.groups ? employeeGroupsApi.list() : Promise.resolve([] as EmployeeGroupDto[]),
+        perms.titles ? jobTitlesApi.list() : Promise.resolve([] as JobTitleDto[]),
+        perms.holidays ? officialHolidaysApi.list() : Promise.resolve([] as OfficialHolidayRow[]),
+        perms.holidays
+          ? leaveTypesApi.list()
+          : Promise.resolve([] as Array<{ id: string; code: string; name: string }>),
+        perms.assignLeaves || perms.assignFinancial
+          ? fetchEmployees()
+          : Promise.resolve([] as EmployeeDto[]),
+        perms.allowances ? allowanceItemsApi.list() : Promise.resolve([] as Array<{ id: string; name: string; default_amount?: string }>),
+        perms.deductions ? deductionItemsApi.list() : Promise.resolve([] as Array<{ id: string; name: string; default_amount?: string }>),
       ]);
-      setDepartments(depts);
-      setSections(sects);
-      setGroups(gr);
-      setTitles(ti);
-      setHolidays(hol);
-      setLeaveTypes(lt);
-      setEmployees(em.filter((x) => x.is_active));
-      setFinancialItems([
-        ...al.map((row) => ({
-          id: row.id,
-          name: row.name,
-          default_amount: String((row as { default_amount?: string }).default_amount || '0'),
-          kind: 'allowance' as const,
-        })),
-        ...ded.map((row) => ({
-          id: row.id,
-          name: row.name,
-          default_amount: String((row as { default_amount?: string }).default_amount || '0'),
-          kind: 'deduction' as const,
-        })),
-      ]);
+      const ok = <T,>(i: number): T | null => {
+        const s = settled[i];
+        return s.status === 'fulfilled' ? (s.value as T) : null;
+      };
+      const failMsgs = settled
+        .filter((s): s is PromiseRejectedResult => s.status === 'rejected')
+        .map((s) => (s.reason instanceof Error ? s.reason.message : String(s.reason)));
+      if (failMsgs.length) setError(failMsgs[0]);
+
+      const depts = ok<DepartmentDto[]>(0);
+      if (depts) setDepartments(depts);
+      const sects = ok<HrSectionDto[]>(1);
+      if (sects) setSections(sects);
+      const gr = ok<EmployeeGroupDto[]>(2);
+      if (gr) setGroups(gr);
+      const ti = ok<JobTitleDto[]>(3);
+      if (ti) setTitles(ti);
+      const hol = ok<OfficialHolidayRow[]>(4);
+      if (hol) setHolidays(hol);
+      const lt = ok<Array<{ id: string; code: string; name: string }>>(5);
+      if (lt) setLeaveTypes(lt);
+      const em = ok<EmployeeDto[]>(6);
+      if (em) setEmployees(em.filter((x) => x.is_active));
+      const al = ok<Array<{ id: string; name: string; default_amount?: string }>>(7);
+      const ded = ok<Array<{ id: string; name: string; default_amount?: string }>>(8);
+      if (al || ded) {
+        setFinancialItems([
+          ...(al || []).map((row) => ({
+            id: row.id,
+            name: row.name,
+            default_amount: String(row.default_amount || '0'),
+            kind: 'allowance' as const,
+          })),
+          ...(ded || []).map((row) => ({
+            id: row.id,
+            name: row.name,
+            default_amount: String(row.default_amount || '0'),
+            kind: 'deduction' as const,
+          })),
+        ]);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error');
     } finally {
@@ -471,42 +497,53 @@ export function HrJobStructurePage() {
           return;
         }
         if (editingId) {
-          await updateDepartment(editingId, {
+          const updated = await updateDepartment(editingId, {
             name: deptForm.name.trim(),
             manager_name: deptForm.manager_name.trim(),
           });
+          setDepartments((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
         } else {
-          await createDepartment({
+          const created = await createDepartment({
             name: deptForm.name.trim(),
             manager_name: deptForm.manager_name.trim(),
           });
+          setDepartments((prev) => [created, ...prev.filter((d) => d.id !== created.id)]);
         }
       } else if (drawer === 'section') {
         if (!sectionForm.name.trim() || !sectionForm.department_id) return;
         if (editingId) {
-          await updateHrSection(editingId, { name: sectionForm.name.trim() });
+          const updated = await updateHrSection(editingId, { name: sectionForm.name.trim() });
+          setSections((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
         } else {
-          await createHrSection({
+          const created = await createHrSection({
             department_id: sectionForm.department_id,
             name: sectionForm.name.trim(),
           });
+          setSections((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
         }
       } else if (drawer === 'group') {
         if (!groupForm.name.trim()) return;
         if (editingId) {
-          await employeeGroupsApi.update(editingId, groupForm);
+          const updated = await employeeGroupsApi.update(editingId, groupForm);
+          setGroups((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
         } else {
-          await employeeGroupsApi.create(groupForm);
+          const created = await employeeGroupsApi.create(groupForm);
+          setGroups((prev) => [created, ...prev.filter((g) => g.id !== created.id)]);
         }
       } else if (drawer === 'jobTitle') {
         if (!titleForm.name.trim()) return;
         if (editingId) {
-          await jobTitlesApi.update(editingId, { name: titleForm.name.trim(), job_level: titleForm.job_level });
-        } else {
-          await jobTitlesApi.create({
+          const updated = await jobTitlesApi.update(editingId, {
             name: titleForm.name.trim(),
             job_level: titleForm.job_level,
           });
+          setTitles((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
+        } else {
+          const created = await jobTitlesApi.create({
+            name: titleForm.name.trim(),
+            job_level: titleForm.job_level,
+          });
+          setTitles((prev) => [created, ...prev.filter((x) => x.id !== created.id)]);
         }
       } else if (drawer === 'holiday') {
         const name = holidayForm.name.trim();

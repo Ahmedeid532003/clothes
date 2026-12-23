@@ -2,7 +2,8 @@
  * Studio `aj` — ايداع بنكى (Bank Deposit)
  * Exact port from ma7aly-erp.ai.studio vouchers submenu.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import {
   Landmark,
   Plus,
@@ -23,11 +24,19 @@ import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { SearchableSelect } from './ui/SearchableSelect';
 import { ExportShareModal } from './ExportShareModal';
+import {
+  loadCanvasCashVouchers,
+  persistCanvasCashVoucher,
+  removeCanvasCashVoucher,
+  type CanvasCashVoucherRow,
+} from '@/lib/canvas/cashVoucherPersistence';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 
 type Lang = 'ar' | 'en';
 
 type BankDeposit = {
   id: string;
+  apiId?: string;
   documentNo: string;
   date: string;
   bankName: string;
@@ -36,27 +45,18 @@ type BankDeposit = {
   notes?: string;
 };
 
-/** Studio sample rows inside `aj` */
-const INITIAL_ROWS: BankDeposit[] = [
-  {
-    id: 'BD-123456',
-    documentNo: 'BD123456',
-    date: '2026-10-15',
-    bankName: 'البنك الأهلي المصري',
-    amount: 4500,
-    isInsta: true,
-    notes: 'إيداع دوري من الخزينة',
-  },
-  {
-    id: 'BD-123457',
-    documentNo: 'BD123457',
-    date: '2026-10-16',
-    bankName: 'بنك مصر',
-    amount: 12000,
-    isInsta: false,
-    notes: 'توريد مبيعات الأسبوع',
-  },
-];
+function bankDepositFromCanvas(c: CanvasCashVoucherRow): BankDeposit {
+  return {
+    id: c.id,
+    apiId: c.apiId,
+    documentNo: c.documentNo,
+    date: c.date,
+    bankName: c.bankName || c.ownerName || '',
+    amount: c.amount,
+    isInsta: Boolean(c.isInstaTransfer),
+    notes: c.notes,
+  };
+}
 
 /** Studio `ib` — row actions (عرض / تعديل / حذف) */
 function RowActionsMenu({
@@ -159,8 +159,29 @@ export function BankDepositsTab({ lang }: { lang: Lang }) {
   const [amount, setAmount] = useState('');
   const [isInsta, setIsInsta] = useState(false);
   const [notes, setNotes] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const [rows, setRows] = useState<BankDeposit[]>(INITIAL_ROWS);
+  const [rows, setRows] = useState<BankDeposit[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const list = await loadCanvasCashVouchers('bank_deposit');
+        if (cancelled) return;
+        setRows(list.map(bankDepositFromCanvas));
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const stop = whenCanvasAuthReady('mahaly-vouchers-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, []);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -229,36 +250,75 @@ export function BankDepositsTab({ lang }: { lang: Lang }) {
     setDetailsOpen(true);
   };
 
-  const onDelete = (id: string) => {
-    if (!window.confirm(isAr ? 'هل أنت متأكد؟' : 'Are you sure?')) return;
-    setRows((prev) => prev.filter((r) => r.id !== id));
-    notify(isAr ? 'تم الحذف' : 'Deleted');
+  const onDelete = async (id: string) => {
+    if(!(await confirmDelete(isAr ? 'هل أنت متأكد؟' : 'Are you sure?')))return;
+    const row = rows.find((r) => r.id === id);
+    if (!row) return;
+    try {
+      const canvasRow: CanvasCashVoucherRow = {
+        id: row.id,
+        apiId: row.apiId,
+        documentNo: row.documentNo,
+        ownerName: row.bankName,
+        date: row.date,
+        amount: row.amount,
+        depositType: 'bank',
+        source: 'bank',
+        bankName: row.bankName,
+        isInstaTransfer: row.isInsta,
+        notes: row.notes,
+      };
+      await removeCanvasCashVoucher('bank_deposit', canvasRow);
+      setRows((prev) => prev.filter((r) => r.id !== id));
+      notify(isAr ? 'تم الحذف' : 'Deleted');
+    } catch (err: unknown) {
+      console.error(err);
+      const message = err instanceof Error ? err.message : '';
+      alert(message || (isAr ? 'فشل الحذف' : 'Delete failed'));
+    }
   };
 
-  const onSave = () => {
+  const onSave = async () => {
+    if (saving) return;
     if (!bankName || !amount) {
       alert(isAr ? 'يرجى إكمال البيانات' : 'Please complete data');
       return;
     }
-    const payload: BankDeposit = {
-      id: editingId || `BD-${Date.now()}`,
-      documentNo: editingId
-        ? rows.find((r) => r.id === editingId)?.documentNo || `BD${456789 + rows.length}`
-        : `BD${456789 + rows.length}`,
+    const existing = editingId ? rows.find((r) => r.id === editingId) : undefined;
+    const canvasRow: CanvasCashVoucherRow = {
+      id: existing?.id || `tmp-${Date.now()}`,
+      apiId: existing?.apiId,
+      documentNo: existing?.documentNo || '',
+      ownerName: bankName,
       date,
-      bankName,
       amount: Number(amount),
-      isInsta,
+      depositType: 'bank',
+      source: 'bank',
+      bankName,
+      isInstaTransfer: isInsta,
       notes,
     };
-    if (editingId) {
-      setRows((prev) => prev.map((r) => (r.id === editingId ? payload : r)));
-      notify(isAr ? 'تم تحديث إذن الإيداع' : 'Deposit updated');
-    } else {
-      setRows((prev) => [payload, ...prev]);
-      notify(isAr ? 'تم حفظ إذن الإيداع' : 'Deposit saved');
+    setSaving(true);
+    try {
+      const saved = await persistCanvasCashVoucher('bank_deposit', canvasRow, {
+        isNew: !existing?.apiId,
+      });
+      const next = bankDepositFromCanvas(saved);
+      if (existing) {
+        setRows((prev) => prev.map((r) => (r.id === existing.id ? next : r)));
+        notify(isAr ? 'تم تحديث إذن الإيداع' : 'Deposit updated');
+      } else {
+        setRows((prev) => [next, ...prev]);
+        notify(isAr ? 'تم حفظ إذن الإيداع' : 'Deposit saved');
+      }
+      resetForm();
+    } catch (err: unknown) {
+      console.error(err);
+      const message = err instanceof Error ? err.message : '';
+      alert(message || (isAr ? 'فشل حفظ الإيداع' : 'Failed to save deposit'));
+    } finally {
+      setSaving(false);
     }
-    resetForm();
   };
 
   return (
@@ -705,11 +765,15 @@ export function BankDepositsTab({ lang }: { lang: Lang }) {
                 </button>
                 <button
                   type="button"
-                  onClick={onSave}
-                  className="px-6 h-[32px] rounded-[8px] text-white bg-[#FF6900] font-black hover:bg-orange-600 transition-all shadow-xs active:scale-95 flex items-center gap-2 text-xs cursor-pointer"
+                  disabled={saving}
+                  onClick={() => void onSave()}
+                  className={cn(
+                    'px-6 h-[32px] rounded-[8px] text-white bg-[#FF6900] font-black hover:bg-orange-600 transition-all shadow-xs active:scale-95 flex items-center gap-2 text-xs',
+                    saving ? 'opacity-60 cursor-not-allowed pointer-events-none' : 'cursor-pointer',
+                  )}
                 >
                   <Save className="w-3.5 h-3.5" />
-                  {isAr ? 'حفظ' : 'Save'}
+                  {saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ' : 'Save'}
                 </button>
               </div>
             </motion.div>

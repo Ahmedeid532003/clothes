@@ -1,8 +1,11 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AnimatePresence,
+  motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowDownLeft,
+  ArrowRight,
   ArrowRightLeft,
   ArrowUpRight,
   Barcode,
@@ -12,6 +15,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  DollarSign,
   FileText,
   Flame,
   KeyRound,
@@ -23,7 +27,7 @@ import {
   Receipt,
   RefreshCw,
   RotateCcw,
-  Settings2,
+  Settings,
   ShoppingCart,
   Snowflake,
   Tag,
@@ -37,6 +41,9 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import { getUserInitials } from '@/lib/user-display';
 import { ShiftCashReportPanel } from '@/components/dashboard/ShiftCashReportPanel';
 import { ShiftHandoverSummaryPanel } from '@/components/dashboard/ShiftHandoverSummaryPanel';
+import { fetchProducts, fetchStockBalances } from '@/lib/api/inventory';
+import { fetchGeneralItemMovementReport } from '@/lib/api/generalItemMovement';
+import { cashShiftsApi } from '@/lib/api/accounting';
 
 type QuickColor =
   | 'emerald'
@@ -62,23 +69,16 @@ type QuickCard = {
   enabled: boolean;
 };
 
-type SampleProduct = {
+type HomeProductRow = {
   id: string;
   code: string;
   name: string;
   qty: number;
   costPrice: number;
   sellPrice: number;
+  soldQty: number;
+  soldValue: number;
 };
-
-const SAMPLE_PRODUCTS: SampleProduct[] = [
-  { id: 'P001', code: 'SKU-TSH-01', name: 'Classic Summer T-Shirt', qty: 45, costPrice: 12, sellPrice: 24.99 },
-  { id: 'P002', code: 'SKU-DRS-02', name: 'Elegant Evening Dress', qty: 12, costPrice: 45, sellPrice: 99.99 },
-  { id: 'P003', code: 'SKU-PAN-03', name: 'Slim Fit Denim Jeans', qty: 85, costPrice: 18, sellPrice: 49.99 },
-  { id: 'P004', code: 'SKU-SHO-04', name: 'Leather Casual Sneakers', qty: 25, costPrice: 30, sellPrice: 79.99 },
-  { id: 'P005', code: 'SKU-HOD-05', name: 'Oversized Cotton Hoodie', qty: 0, costPrice: 15, sellPrice: 39.99 },
-  { id: 'P006', code: 'SKU-JAC-06', name: 'Waterproof Winter Jacket', qty: 8, costPrice: 50, sellPrice: 129.99 },
-];
 
 const DEFAULT_QUICK_CARDS: QuickCard[] = [
   {
@@ -133,7 +133,7 @@ const DEFAULT_QUICK_CARDS: QuickCard[] = [
     descEn: 'Transfer inventory between branches & hubs',
     iconName: 'ArrowRightLeft',
     color: 'purple',
-    tab: 'stock-transfers',
+    tab: 'item-transfer',
     enabled: true,
   },
   {
@@ -144,7 +144,7 @@ const DEFAULT_QUICK_CARDS: QuickCard[] = [
     descEn: 'Write-off damaged or expired stock',
     iconName: 'AlertTriangle',
     color: 'red',
-    tab: 'stock-scrap',
+    tab: 'item-destruction',
     enabled: true,
   },
   {
@@ -155,7 +155,7 @@ const DEFAULT_QUICK_CARDS: QuickCard[] = [
     descEn: 'Add inventory balance adjustments',
     iconName: 'ArrowDownLeft',
     color: 'teal',
-    tab: 'stock-additions',
+    tab: 'item-addition',
     enabled: true,
   },
   {
@@ -166,7 +166,7 @@ const DEFAULT_QUICK_CARDS: QuickCard[] = [
     descEn: 'Issue products for operations',
     iconName: 'ArrowUpRight',
     color: 'indigo',
-    tab: 'stock-disbursements',
+    tab: 'item-issue',
     enabled: true,
   },
   {
@@ -177,7 +177,7 @@ const DEFAULT_QUICK_CARDS: QuickCard[] = [
     descEn: 'Verify physical stock vs recorded books',
     iconName: 'Boxes',
     color: 'sky',
-    tab: 'stock-count',
+    tab: 'inventory-check',
     enabled: true,
   },
   {
@@ -188,7 +188,7 @@ const DEFAULT_QUICK_CARDS: QuickCard[] = [
     descEn: 'Print thermal rolls & A4 price tags',
     iconName: 'Barcode',
     color: 'orange',
-    tab: 'barcode-print',
+    tab: 'barcode-printing',
     enabled: true,
   },
   {
@@ -199,7 +199,7 @@ const DEFAULT_QUICK_CARDS: QuickCard[] = [
     descEn: 'Record operational expenses from cash box',
     iconName: 'Receipt',
     color: 'rose',
-    tab: 'voucher-expenses',
+    tab: 'account-expenses',
     enabled: true,
   },
   {
@@ -210,7 +210,7 @@ const DEFAULT_QUICK_CARDS: QuickCard[] = [
     descEn: 'Deposit cash into bank ledger accounts',
     iconName: 'Landmark',
     color: 'emerald',
-    tab: 'bank-deposits',
+    tab: 'account-cheque-disbursements',
     enabled: false,
   },
 ];
@@ -324,10 +324,9 @@ function persistQuickCards(cards: QuickCard[]) {
 
 export const DashboardHome: React.FC = () => {
   const { isRtl } = useLanguage();
-  const { user } = useAuth();
-  const [shiftOpen, setShiftOpen] = useState(
-    () => localStorage.getItem('pos_shift_status') === 'open',
-  );
+  const { user, activeBranchId } = useAuth();
+  const [shiftOpen, setShiftOpen] = useState(false);
+  const [shiftBusy, setShiftBusy] = useState(false);
   const [shiftModalOpen, setShiftModalOpen] = useState(false);
   const [shiftReportOpen, setShiftReportOpen] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
@@ -339,6 +338,7 @@ export const DashboardHome: React.FC = () => {
   const [formError, setFormError] = useState('');
   const [toast, setToast] = useState('');
   const [printSize, setPrintSize] = useState<'a4' | 'a5' | 'thermal'>('a4');
+  const [catalog, setCatalog] = useState<HomeProductRow[]>([]);
   const openingRef = useRef<HTMLInputElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
 
@@ -362,58 +362,121 @@ export const DashboardHome: React.FC = () => {
 
   const shiftMeta = useMemo(
     () => ({
-      shiftNumbers: '1024',
+      shiftNumbers: '—',
       employees: displayName,
-      branches: isRtl ? 'فرع القاهرة الرئيسي' : 'Main Cairo Hub',
-      startDate: '2026-10-16 09:00 ص',
-      endDate: '2026-10-16 05:00 م',
+      branches: isRtl ? '—' : '—',
+      startDate: '—',
+      endDate: '—',
       status: 'pending_receipt' as const,
-      openingBalance: 1500,
-      bookBalance: 18450,
-      actualBalance: 18450,
+      openingBalance: 0,
+      bookBalance: 0,
+      actualBalance: 0,
       difference: 0,
-      count: 1,
+      count: 0,
     }),
     [displayName, isRtl],
   );
 
-  const topSelling = useMemo(
-    () =>
-      [...SAMPLE_PRODUCTS]
-        .sort(
-          (a, b) =>
-            (b.qty || 0) * 1.5 + (b.sellPrice || 0) - ((a.qty || 0) * 1.5 + (a.sellPrice || 0)),
-        )
-        .slice(0, 5)
-        .map((product, index) => {
-          const soldQty = 142 - index * 24;
-          return {
-            ...product,
-            rank: index + 1,
-            soldQty,
-            totalRevenue: soldQty * (product.sellPrice || 120),
-            demandPercent: Math.max(30, 95 - index * 14),
-          };
-        }),
-    [],
-  );
+  useEffect(() => {
+    let cancelled = false;
+    const n = (v: unknown) => {
+      const x = Number(v);
+      return Number.isFinite(x) ? x : 0;
+    };
+    void (async () => {
+      try {
+        const [products, balances, movement] = await Promise.all([
+          fetchProducts().catch(() => []),
+          fetchStockBalances().catch(() => []),
+          fetchGeneralItemMovementReport({}).catch(() => null),
+        ]);
+        if (cancelled) return;
+        const qtyByCode = new Map<string, number>();
+        for (const row of balances) {
+          const code = String(row.product_code || '');
+          if (!code) continue;
+          qtyByCode.set(code, (qtyByCode.get(code) || 0) + n(row.quantity));
+        }
+        const soldById = new Map<string, { soldQty: number; soldValue: number; balance: number }>();
+        for (const row of movement?.rows || []) {
+          soldById.set(row.product_id, {
+            soldQty: n(row.sold_qty),
+            soldValue: n(row.sold_value),
+            balance: n(row.balance_qty),
+          });
+        }
+        const rows: HomeProductRow[] = products
+          .filter((p) => p.is_active)
+          .map((p) => {
+            const sold = soldById.get(p.id);
+            return {
+              id: p.id,
+              code: p.code || p.barcode || '',
+              name: isRtl ? p.name_ar || p.name_en : p.name_en || p.name_ar,
+              qty: sold?.balance ?? qtyByCode.get(p.code) ?? 0,
+              costPrice: n(p.purchase_price),
+              sellPrice: n(p.offer_price || p.sale_price),
+              soldQty: sold?.soldQty ?? 0,
+              soldValue: sold?.soldValue ?? 0,
+            };
+          });
+        setCatalog(rows);
+      } catch {
+        if (!cancelled) setCatalog([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isRtl]);
+
+  const topSelling = useMemo(() => {
+    const ranked = catalog
+      .filter((p) => p.soldQty > 0)
+      .sort((a, b) => b.soldQty - a.soldQty || b.soldValue - a.soldValue)
+      .slice(0, 5);
+    const maxSold = ranked[0]?.soldQty || 1;
+    return ranked.map((product, index) => ({
+      ...product,
+      rank: index + 1,
+      totalRevenue: product.soldValue || product.soldQty * product.sellPrice,
+      demandPercent: Math.max(12, Math.round((product.soldQty / maxSold) * 100)),
+    }));
+  }, [catalog]);
 
   const deadStock = useMemo(
     () =>
-      [...SAMPLE_PRODUCTS]
-        .filter((_, index) => index % 2 === 1)
+      catalog
+        .filter((p) => p.qty > 0 && p.soldQty <= 0)
+        .sort((a, b) => b.qty * b.costPrice - a.qty * a.costPrice)
         .slice(0, 5)
-        .map((product, index) => {
-          const deadQty = product.qty || 25 + index * 15;
-          return {
-            ...product,
-            deadQty,
-            lockedCapital: deadQty * (product.costPrice || product.sellPrice * 0.65 || 85),
-            daysDormant: 120 + index * 45,
-          };
-        }),
-    [],
+        .map((product) => ({
+          ...product,
+          deadQty: product.qty,
+          lockedCapital: product.qty * (product.costPrice || product.sellPrice * 0.65),
+        })),
+    [catalog],
   );
+
+  const applyShiftState = (open: boolean) => {
+    setShiftOpen(open);
+    localStorage.setItem('pos_shift_status', open ? 'open' : 'closed');
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const open = await cashShiftsApi.myOpen();
+        if (!cancelled) applyShiftState(Boolean(open?.id));
+      } catch {
+        /* keep the last known home state if the shift API is unreachable */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const openShiftModal = () => {
     setPassword('');
@@ -423,8 +486,9 @@ export const DashboardHome: React.FC = () => {
     setShiftModalOpen(true);
   };
 
-  const handleShiftSubmit = (e: React.FormEvent) => {
+  const handleShiftSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (shiftBusy) return;
     if (!password.trim()) {
       setFormError(isRtl ? 'يرجى إدخال كلمة المرور' : 'Password is required');
       return;
@@ -447,18 +511,31 @@ export const DashboardHome: React.FC = () => {
         );
         return;
       }
-      setShiftOpen(false);
-      localStorage.setItem('pos_shift_status', 'closed');
-      localStorage.setItem('pos_shift_final_cash', String(amount));
-      setShiftModalOpen(false);
-      setPassword('');
-      setFinalCash('');
-      setFormError('');
-      showToast(
-        isRtl
-          ? `تم إغلاق الوردية الحالية بنجاح وتوريد الرصيد النهائي (${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م)`
-          : `Current shift closed successfully with final balance (${amount.toFixed(2)} EGP)`,
-      );
+      setShiftBusy(true);
+      try {
+        const mine = await cashShiftsApi.myOpen();
+        if (!mine?.id) {
+          applyShiftState(false);
+          setFormError(isRtl ? 'لا توجد وردية مفتوحة لإغلاقها' : 'There is no open shift to close');
+          return;
+        }
+        await cashShiftsApi.close(mine.id, { actual_balance: String(amount) });
+        applyShiftState(false);
+        localStorage.setItem('pos_shift_final_cash', String(amount));
+        setShiftModalOpen(false);
+        setPassword('');
+        setFinalCash('');
+        setFormError('');
+        showToast(
+          isRtl
+            ? `تم إغلاق الوردية الحالية بنجاح وتوريد الرصيد النهائي (${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م)`
+            : `Current shift closed successfully with final balance (${amount.toFixed(2)} EGP)`,
+        );
+      } catch (err) {
+        setFormError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setShiftBusy(false);
+      }
     } else {
       if (openingBalance === '' || openingBalance === undefined || openingBalance === null) {
         setFormError(
@@ -477,18 +554,62 @@ export const DashboardHome: React.FC = () => {
         );
         return;
       }
-      setShiftOpen(true);
-      localStorage.setItem('pos_shift_status', 'open');
-      localStorage.setItem('pos_shift_opening_balance', String(amount));
-      setShiftModalOpen(false);
-      setPassword('');
-      setOpeningBalance('0');
-      setFormError('');
-      showToast(
-        isRtl
-          ? `تم فتح وردية جديدة وتعيين الرصيد الافتتاحي (${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م)`
-          : `New shift opened successfully with opening balance (${amount.toFixed(2)} EGP)`,
-      );
+      setShiftBusy(true);
+      try {
+        const opts = await cashShiftsApi.openOptions();
+        if (opts.open_shift?.id) {
+          applyShiftState(true);
+          setShiftModalOpen(false);
+          setPassword('');
+          setFormError('');
+          showToast(isRtl ? 'الوردية مفتوحة بالفعل' : 'Shift is already open');
+          return;
+        }
+        if (!opts.can_open) {
+          setFormError(opts.block_reason || (isRtl ? 'لا يمكن فتح وردية الآن' : 'Cannot open a shift now'));
+          return;
+        }
+        const branch =
+          opts.branches?.find((row) => row.id === activeBranchId) || opts.branches?.[0];
+        const treasury = opts.treasuries?.[0];
+        if (!branch || !treasury) {
+          setFormError(isRtl ? 'لا يمكن فتح وردية — لا يوجد فرع أو خزينة' : 'Cannot open a shift — missing branch or treasury');
+          return;
+        }
+        const created = await cashShiftsApi.open({
+          branch: branch.id,
+          treasury: treasury.id,
+          opening_balance: String(amount),
+        });
+        const opened = created?.id ? created : await cashShiftsApi.myOpen();
+        if (!opened?.id) {
+          applyShiftState(false);
+          setFormError(isRtl ? 'تم طلب فتح الوردية لكنها لم تبقَ مفتوحة' : 'The shift did not stay open');
+          return;
+        }
+        const stillOpen = await cashShiftsApi.myOpen().catch(() => opened);
+        if (!stillOpen?.id) {
+          applyShiftState(false);
+          setFormError(isRtl ? 'الوردية أُغلقت مباشرة بعد الفتح' : 'The shift closed right after opening');
+          return;
+        }
+        applyShiftState(true);
+        localStorage.setItem('pos_shift_opening_balance', String(amount));
+        setShiftModalOpen(false);
+        setPassword('');
+        setOpeningBalance('0');
+        setFormError('');
+        showToast(
+          isRtl
+            ? `تم فتح وردية جديدة وتعيين الرصيد الافتتاحي (${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ج.م)`
+            : `New shift opened successfully with opening balance (${amount.toFixed(2)} EGP)`,
+        );
+      } catch (err) {
+        applyShiftState(false);
+        setFormError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setShiftBusy(false);
+      }
     }
   };
 
@@ -767,6 +888,11 @@ export const DashboardHome: React.FC = () => {
           </div>
 
           <div className="space-y-2.5">
+            {topSelling.length === 0 ? (
+              <div className="py-8 text-center text-[11px] font-bold text-slate-400">
+                {isRtl ? 'لا توجد مبيعات مسجّلة بعد' : 'No product sales recorded yet'}
+              </div>
+            ) : null}
             {topSelling.map((item) => (
               <div
                 key={item.id}
@@ -818,7 +944,7 @@ export const DashboardHome: React.FC = () => {
           <div className="pt-2">
             <button
               type="button"
-              onClick={() => navigateTab('products')}
+              onClick={() => navigateTab('products-list')}
               className="w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-gray-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <span>{isRtl ? 'عرض تقارير مبيعات كافة الأصناف' : 'View All Product Sales Reports'}</span>
@@ -848,6 +974,11 @@ export const DashboardHome: React.FC = () => {
           </div>
 
           <div className="space-y-2.5">
+            {deadStock.length === 0 ? (
+              <div className="py-8 text-center text-[11px] font-bold text-slate-400">
+                {isRtl ? 'لا توجد أصناف راكدة في المخزن' : 'No dead-stock items in inventory'}
+              </div>
+            ) : null}
             {deadStock.map((item) => (
               <div
                 key={item.id}
@@ -876,13 +1007,13 @@ export const DashboardHome: React.FC = () => {
                       {item.lockedCapital.toLocaleString()} {isRtl ? 'ج.م' : 'EGP'}
                     </span>
                     <span className="text-[9.5px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-xs border border-amber-200 block">
-                      {item.daysDormant} {isRtl ? 'يوم بدون بيع' : 'days idle'}
+                      {isRtl ? 'بدون حركة بيع' : 'zero sales'}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => {
-                      navigateTab('price-adjustments');
+                      navigateTab('product-offers');
                       showToast(
                         isRtl
                           ? `تطبيق عرض خاص على ${item.name}`
@@ -902,7 +1033,7 @@ export const DashboardHome: React.FC = () => {
           <div className="pt-2">
             <button
               type="button"
-              onClick={() => navigateTab('price-adjustments')}
+              onClick={() => navigateTab('product-offers')}
               className="w-full py-2 bg-orange-50/70 hover:bg-orange-100 text-[#FF6900] border border-orange-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Tag size={12} />
@@ -1085,7 +1216,12 @@ export const DashboardHome: React.FC = () => {
       <AnimatePresence>
         {shiftModalOpen && (
           <div
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+            className="studio-home-shift-overlay fixed inset-0 z-[100] flex items-center justify-center p-4"
+            style={{
+              backgroundColor: 'rgba(15, 23, 42, 0.18)',
+              backdropFilter: 'blur(8px) saturate(1.08)',
+              WebkitBackdropFilter: 'blur(8px) saturate(1.08)',
+            }}
             dir={isRtl ? 'rtl' : 'ltr'}
           >
             <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[85vh] border border-gray-200 animate-in fade-in zoom-in-95 duration-150">
@@ -1148,6 +1284,8 @@ export const DashboardHome: React.FC = () => {
                   </label>
                   <input
                     type="password"
+                    name="supervisor-password"
+                    autoComplete="current-password"
                     required
                     autoFocus
                     placeholder="••••••••"
@@ -1170,7 +1308,7 @@ export const DashboardHome: React.FC = () => {
                 {!shiftOpen && (
                   <div className="space-y-1.5">
                     <label className="text-xs font-black text-slate-700 flex items-center gap-1.5">
-                      <Wallet size={14} className="text-[#FF6900]" />
+                      <DollarSign size={14} className="text-[#FF6900]" />
                       <span>
                         {isRtl
                           ? 'الرصيد الافتتاحي للوردية (نقدية البداية بالدرج) *'
@@ -1197,7 +1335,7 @@ export const DashboardHome: React.FC = () => {
                             submitRef.current.focus();
                           }
                         }}
-                        className="w-full h-[40px] px-3.5 bg-slate-50 hover:bg-white focus:bg-white border border-gray-300 rounded-[6px] text-xs font-bold font-mono text-slate-800 outline-none focus:border-[#FF6900] transition"
+                        className="w-full h-[40px] ps-3.5 pe-10 bg-slate-50 hover:bg-white focus:bg-white border border-gray-300 rounded-[6px] text-xs font-bold font-mono text-slate-800 outline-none focus:border-[#FF6900] transition"
                       />
                       <span className="absolute left-3 rtl:left-3 ltr:right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
                         {isRtl ? 'ج.م' : 'EGP'}
@@ -1274,14 +1412,15 @@ export const DashboardHome: React.FC = () => {
                       setPassword('');
                       setFormError('');
                     }}
-                    className="px-4 h-[36px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-[6px] text-xs transition cursor-pointer flex items-center gap-1.5"
+                    className="px-4 h-[36px] bg-white hover:bg-slate-50 text-slate-600 font-bold rounded-[6px] text-xs transition cursor-pointer flex items-center gap-1.5 border border-gray-200"
                   >
-                    <ChevronLeft size={13} className={isRtl ? 'rotate-0' : 'rotate-180'} />
+                    <ArrowRight size={13} className={isRtl ? '' : 'rotate-180'} />
                     <span>{isRtl ? 'إلغاء ورجوع' : 'Cancel & Return'}</span>
                   </button>
                   <button
                     ref={submitRef}
                     type="submit"
+                    disabled={shiftBusy}
                     className={cn(
                       'px-5 h-[36px] text-white font-black rounded-[6px] text-xs transition flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95 focus:ring-2 focus:ring-[#FF6900] focus:ring-offset-1 outline-none',
                       shiftOpen
@@ -1322,7 +1461,7 @@ export const DashboardHome: React.FC = () => {
             >
               <div className="h-[56px] px-5 bg-[#FF6900] text-white flex justify-between items-center shrink-0">
                 <div className="flex items-center gap-2">
-                  <Settings2 size={20} />
+                  <Settings size={20} />
                   <h3 className="font-black text-sm sm:text-base">
                     {isRtl ? 'تخصيص الإجراءات السريعة' : 'Customize Quick Actions'}
                   </h3>

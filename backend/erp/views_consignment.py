@@ -1,3 +1,4 @@
+from erp.db import erp_alias
 """واجهات أمانات المحلات."""
 
 from rest_framework import status
@@ -16,8 +17,6 @@ class ConsignmentDashboardView(APIView):
     def get(self, request):
         from erp.consignment_models import ConsignmentBalance
 
-        if not ConsignmentBalance.objects.using("tenant").exists():
-            consignment_service.seed_consignment_demo()
         return Response(consignment_service.consignment_dashboard())
 
 
@@ -86,7 +85,7 @@ class ConsignmentCustomerBalanceView(APIView):
 
 class ConsignmentCustomerCountSheetView(APIView):
     permission_classes = [HasAnyCustomerModulePage]
-    customer_pages = ("customer-stock-count", "customer-consignment")
+    customer_pages = ("customer-stock-count", "customer-consignment", "customers")
 
     def get(self, request, customer_id):
         warehouse_id = request.query_params.get("warehouse")
@@ -113,9 +112,8 @@ class ConsignmentRealtimeSalesView(APIView):
 
 
 class ConsignmentReportsView(APIView):
-    permission_classes = [HasPageAction]
-    required_page = "customer-consignment"
-    required_action = "view"
+    permission_classes = [HasAnyCustomerModulePage]
+    customer_pages = ("customer-stock-count", "customer-consignment", "customers")
 
     def get(self, request):
         return Response(consignment_service.consignment_reports_summary())

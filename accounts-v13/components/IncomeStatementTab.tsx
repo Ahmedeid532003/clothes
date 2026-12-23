@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   TrendingUp,
   Download,
@@ -8,6 +8,9 @@ import {
   CircleCheck,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { fetchIncomeStatementReport } from '@/lib/canvas/accountingPersistence';
+import { fetchBranches } from '@/lib/api/branches';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 
 type Lang = 'ar' | 'en';
 
@@ -18,109 +21,94 @@ type NamedAmount = {
   amount: number;
 };
 
-const BRANCHES: string[] = [
-  'كل الفروع',
-  'المسرح الرومانى',
-  'فرع النزهة',
-  'فرع المعادي',
-  'فرع مصر الجديدة',
-];
+const REVENUES: NamedAmount[] = [];
 
-const REVENUES: NamedAmount[] = [
-  { code: '4101', nameAr: 'إيرادات المبيعات النقدية', nameEn: 'Cash Sales Revenue', amount: 245000 },
-  {
-    code: '4102',
-    nameAr: 'إيرادات المبيعات الآجلة (شيكات / آجل)',
-    nameEn: 'Credit Sales Revenue',
-    amount: 67000,
-  },
-  {
-    code: '4103',
-    nameAr: 'خصومات ومسموحات المبيعات',
-    nameEn: 'Sales Discounts & Allowances',
-    amount: -4500,
-  },
-];
+const COGS: NamedAmount[] = [];
 
-const COGS: NamedAmount[] = [
-  { nameAr: 'مخزون بضاعة أول المدة', nameEn: 'Beginning Inventory', amount: 520000 },
-  { nameAr: 'صافي مشتريات وتوريدات الفترة', nameEn: 'Purchases during period', amount: 145000 },
-  {
-    nameAr: 'يخصم: مخزون بضاعة آخر المدة (الجرد الفعلي)',
-    nameEn: 'Less: Ending Inventory',
-    amount: -487000,
-  },
-];
+const EXPENSES: NamedAmount[] = [];
 
-const EXPENSES: NamedAmount[] = [
-  { code: '5201', nameAr: 'مصروفات الإيجارات والمعارض', nameEn: 'Rent Expenses', amount: 35000 },
-  {
-    code: '5202',
-    nameAr: 'مصروفات الرواتب والأجور والمكافآت',
-    nameEn: 'Salaries & Wages',
-    amount: 32000,
-  },
-  {
-    code: '5203',
-    nameAr: 'مصروفات الكهرباء والمياه والإنترنت',
-    nameEn: 'Utilities Expenses',
-    amount: 4200,
-  },
-  {
-    code: '5204',
-    nameAr: 'مصروفات الدعاية والإعلانات والتسويق',
-    nameEn: 'Marketing & Advertising',
-    amount: 18500,
-  },
-  {
-    code: '5205',
-    nameAr: 'مصروفات النثريات والضيافة والنظافة',
-    nameEn: 'Office & Hospitality',
-    amount: 1450,
-  },
-  {
-    code: '5206',
-    nameAr: 'مصروفات الصيانة وقطع الغيار والتجهيزات',
-    nameEn: 'Maintenance',
-    amount: 2800,
-  },
-  {
-    code: '5207',
-    nameAr: 'مصروفات الوقود والانتقالات والشحن',
-    nameEn: 'Transportation & Fuel',
-    amount: 3200,
-  },
-  {
-    code: '5208',
-    nameAr: 'عمولات بنكية ومصروفات نقاط البيع POS',
-    nameEn: 'Bank & POS Fees',
-    amount: 1950,
-  },
-];
-
-const OTHER_ITEMS: NamedAmount[] = [
-  { nameAr: 'إيرادات متنوعة أخرى وعوائد', nameEn: 'Other Miscellaneous Income', amount: 2500 },
-  {
-    nameAr: 'مخصص ضريبة الدخل التقديرية (2.5%)',
-    nameEn: 'Estimated Income Tax Provision',
-    amount: -1500,
-  },
-];
+const OTHER_ITEMS: NamedAmount[] = [];
 
 export function IncomeStatementTab({ lang }: { lang: Lang }) {
   const isAr = lang === 'ar';
-  const [branch, setBranch] = useState('كل الفروع');
+  const allBranchesLabel = isAr ? 'كل الفروع' : 'All Branches';
+  const [branch, setBranch] = useState(allBranchesLabel);
+  const [branchNames, setBranchNames] = useState<string[]>([]);
   const [fromDate, setFromDate] = useState('2026-09-01');
   const [toDate, setToDate] = useState(new Date().toISOString().split('T')[0]);
+  const [revenues, setRevenues] = useState<NamedAmount[]>(REVENUES);
+  const [expenses, setExpenses] = useState<NamedAmount[]>(EXPENSES);
+  const [cogs] = useState<NamedAmount[]>(COGS);
+  const [otherItems] = useState<NamedAmount[]>(OTHER_ITEMS);
 
-  const totalRevenue = REVENUES.reduce((sum, row) => sum + row.amount, 0);
-  const totalCogs = COGS.reduce((sum, row) => sum + row.amount, 0);
+  const branchFilterOptions = useMemo(
+    () => [allBranchesLabel, ...branchNames],
+    [allBranchesLabel, branchNames],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const branches = await fetchBranches().catch(() => []);
+        if (cancelled) return;
+        const names = (Array.isArray(branches) ? branches : [])
+          .filter((b) => b.is_active !== false)
+          .map((b) => (isAr ? b.name_ar || b.name_en : b.name_en || b.name_ar) || b.code)
+          .filter(Boolean);
+        setBranchNames(names);
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const stop = whenCanvasAuthReady('mahaly-accounts-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [isAr]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await fetchIncomeStatementReport({ from_date: fromDate, to_date: toDate });
+        if (cancelled) return;
+        setRevenues(
+          ((data.revenues as any[]) || []).map((r) => ({
+            code: String(r.code || ''),
+            nameAr: String(r.name_ar || ''),
+            nameEn: String(r.name_ar || ''),
+            amount: Number(r.amount) || 0,
+          })),
+        );
+        setExpenses(
+          ((data.expenses as any[]) || []).map((r) => ({
+            code: String(r.code || ''),
+            nameAr: String(r.name_ar || ''),
+            nameEn: String(r.name_ar || ''),
+            amount: Number(r.amount) || 0,
+          })),
+        );
+      } catch (err) {
+        console.error(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [fromDate, toDate]);
+
+  const totalRevenue = revenues.reduce((sum, row) => sum + row.amount, 0);
+  const totalCogs = cogs.reduce((sum, row) => sum + row.amount, 0);
   const grossProfit = totalRevenue - totalCogs;
   const grossMarginPct = totalRevenue > 0 ? ((grossProfit / totalRevenue) * 100).toFixed(1) : '0';
-  const totalExpenses = EXPENSES.reduce((sum, row) => sum + row.amount, 0);
+  const totalExpenses = expenses.reduce((sum, row) => sum + row.amount, 0);
   const operatingProfit = grossProfit - totalExpenses;
   const netProfit =
-    operatingProfit + OTHER_ITEMS.reduce((sum, row) => sum + row.amount, 0);
+    operatingProfit + otherItems.reduce((sum, row) => sum + row.amount, 0);
   const netMarginPct = totalRevenue > 0 ? ((netProfit / totalRevenue) * 100).toFixed(1) : '0';
 
   const onPrint = () => {
@@ -198,7 +186,7 @@ export function IncomeStatementTab({ lang }: { lang: Lang }) {
               onChange={(e) => setBranch(e.target.value)}
               className="w-full bg-slate-50 border border-gray-300 rounded-[8px] p-2 text-xs font-bold text-slate-700 outline-none focus:border-[#FF6900]"
             >
-              {BRANCHES.map((b) => (
+              {branchFilterOptions.map((b) => (
                 <option key={b} value={b}>
                   {b}
                 </option>
@@ -305,7 +293,7 @@ export function IncomeStatementTab({ lang }: { lang: Lang }) {
               </span>
             </div>
             <div className="space-y-1 pr-4 rtl:pr-4 ltr:pl-4">
-              {REVENUES.map((row, idx) => (
+              {revenues.map((row, idx) => (
                 <div
                   key={idx}
                   className="flex items-center justify-between text-xs text-slate-700 py-0.5"
@@ -334,7 +322,7 @@ export function IncomeStatementTab({ lang }: { lang: Lang }) {
               </span>
             </div>
             <div className="space-y-1 pr-4 rtl:pr-4 ltr:pl-4">
-              {COGS.map((row, idx) => (
+              {cogs.map((row, idx) => (
                 <div
                   key={idx}
                   className="flex items-center justify-between text-xs text-slate-700 py-0.5"
@@ -371,7 +359,7 @@ export function IncomeStatementTab({ lang }: { lang: Lang }) {
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 pr-4 rtl:pr-4 ltr:pl-4">
-              {EXPENSES.map((row, idx) => (
+              {expenses.map((row, idx) => (
                 <div
                   key={idx}
                   className="flex items-center justify-between text-xs text-slate-700 py-0.5 border-b border-dashed border-gray-100"
@@ -401,7 +389,7 @@ export function IncomeStatementTab({ lang }: { lang: Lang }) {
               {isAr ? '4. بنود أخرى والضرائب:' : '4. Other Items & Taxes:'}
             </div>
             <div className="space-y-1 pr-4 rtl:pr-4 ltr:pl-4">
-              {OTHER_ITEMS.map((row, idx) => (
+              {otherItems.map((row, idx) => (
                 <div
                   key={idx}
                   className="flex items-center justify-between text-xs text-slate-700 py-0.5"

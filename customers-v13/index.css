@@ -35,7 +35,6 @@
     font-family: 'Cairo', sans-serif !important;
     font-size: 11px !important;
     font-weight: 700 !important;
-    color: #0b0b0b !important;
     line-height: 16.5px !important;
   }
 }
@@ -63,9 +62,14 @@
     padding-top: 8px !important;
     padding-bottom: 8px !important;
     height: auto !important;
-    white-space: normal !important;
-    word-break: break-word !important;
+    white-space: nowrap !important;
+    word-break: normal !important;
   }
+}
+
+/* Prevent accidental double-mount of payment systems screen */
+[data-payment-systems-root] ~ [data-payment-systems-root] {
+  display: none !important;
 }
 
 /* Focus Mode Adjustments */

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from django.db.models import Sum
@@ -11,7 +13,7 @@ from erp.receivable_models import ReceivableInvoice, ReceivablePayment
 from erp.sale_models import Sale
 from erp.supplier_models import Supplier, SupplierAccountEntry
 
-_USING = "tenant"
+_USING = erp_alias()
 
 
 def _branch_label(branch, warehouse=None) -> str:

@@ -6,7 +6,61 @@ from erp.db import erp_alias
 
 from decimal import Decimal
 
-from django.db import transaction
+from django.db import connections, transaction
+
+_COMPOSITE_COL_READY = False
+_PRICE_ADJ_COLS_READY = False
+
+
+def ensure_composite_classification_column() -> None:
+    """Turso can mark 0080 applied without adding the column."""
+    global _COMPOSITE_COL_READY
+    if _COMPOSITE_COL_READY:
+        return
+    alias = erp_alias()
+    try:
+        with connections[alias].cursor() as cursor:
+            cursor.execute("PRAGMA table_info(erp_compositeproduct)")
+            names = {row[1] for row in cursor.fetchall()}
+            if names and "classification_id" not in names:
+                cursor.execute(
+                    "ALTER TABLE erp_compositeproduct ADD COLUMN classification_id char(32) NULL"
+                )
+    except Exception:
+        return
+    _COMPOSITE_COL_READY = True
+
+
+def ensure_price_adjustment_extra_columns() -> None:
+    """Turso can mark 0081 applied without adding columns."""
+    global _PRICE_ADJ_COLS_READY
+    if _PRICE_ADJ_COLS_READY:
+        return
+    alias = erp_alias()
+    try:
+        with connections[alias].cursor() as cursor:
+            cursor.execute("PRAGMA table_info(erp_priceadjustment)")
+            names = {row[1] for row in cursor.fetchall()}
+            if not names:
+                return
+            if "notes" not in names:
+                cursor.execute(
+                    "ALTER TABLE erp_priceadjustment ADD COLUMN notes text DEFAULT ''"
+                )
+            if "is_bulk" not in names:
+                cursor.execute(
+                    "ALTER TABLE erp_priceadjustment ADD COLUMN is_bulk integer DEFAULT 0"
+                )
+            cursor.execute("PRAGMA table_info(erp_priceadjustment)")
+            names2 = {row[1] for row in cursor.fetchall()}
+            if "notes" in names2 and "is_bulk" in names2:
+                _PRICE_ADJ_COLS_READY = True
+            else:
+                _PRICE_ADJ_COLS_READY = False
+    except Exception:
+        _PRICE_ADJ_COLS_READY = False
+        return
+
 from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -49,6 +103,9 @@ def stock_valuation_report(
         .select_related(
             "warehouse",
             "variant__product__season",
+            "variant__product__supplier",
+            "variant__product__section",
+            "variant__product__brand",
             "variant__size",
             "variant__color",
         )
@@ -78,6 +135,9 @@ def stock_valuation_report(
                     "product_name": p.name_ar,
                     "warehouse_code": bal.warehouse.code if warehouse_id else "",
                     "warehouse_name": bal.warehouse.name_ar if warehouse_id else "",
+                    "supplier_name": getattr(p.supplier, "name_ar", "") or "",
+                    "section_name": getattr(p.section, "name_ar", "") or "",
+                    "brand_name": getattr(p.brand, "name_ar", "") or "",
                     "quantity": Decimal("0"),
                     "purchase_price": _variant_unit_price(bal.variant, "purchase_price"),
                     "sale_price": _variant_unit_price(bal.variant, "sale_price"),
@@ -103,14 +163,18 @@ def stock_valuation_report(
             sale = _variant_unit_price(v, "sale_price")
             offer = _variant_unit_price(v, "offer_price") or sale
             qty = bal.quantity or Decimal("0")
+            p = v.product
             row = {
                 "balance_id": str(bal.id),
                 "warehouse_code": bal.warehouse.code,
                 "warehouse_name": bal.warehouse.name_ar,
-                "product_code": v.product.code,
-                "product_name": v.product.name_ar,
-                "size_name": v.size.name_ar,
-                "color_name": v.color.name_ar,
+                "product_code": p.code,
+                "product_name": p.name_ar,
+                "supplier_name": getattr(p.supplier, "name_ar", "") or "",
+                "section_name": getattr(p.section, "name_ar", "") or "",
+                "brand_name": getattr(p.brand, "name_ar", "") or "",
+                "size_name": v.size.name_ar if v.size_id else "",
+                "color_name": v.color.name_ar if v.color_id else "",
                 "quantity": qty,
                 "purchase_price": purchase,
                 "sale_price": sale,
@@ -703,6 +767,7 @@ def create_composite(*, data: dict) -> CompositeProduct:
             else None
         ),
         is_active=bool(data.get("is_active", True)),
+        classification_id=data.get("classification") or None,
     )
     for row in lines:
         CompositeProductLine.objects.using(erp_alias()).create(
@@ -725,6 +790,8 @@ def update_composite(composite_id, *, data: dict) -> CompositeProduct:
         composite.offer_price = (
             Decimal(str(data["offer_price"])) if data["offer_price"] not in (None, "") else None
         )
+    if "classification" in data:
+        composite.classification_id = data.get("classification") or None
     composite.save(using=erp_alias())
 
     if "lines" in data:
@@ -768,6 +835,9 @@ def _adjustment_product_queryset(data: dict):
             | Q(name_en__icontains=q)
             | Q(barcode__icontains=q)
         )
+    product_ids = data.get("product_ids") or []
+    if product_ids:
+        qs = qs.filter(id__in=list(product_ids))
     return qs
 
 
@@ -943,6 +1013,20 @@ def apply_price_adjustment(*, data: dict, user) -> PriceAdjustment:
             setattr(variant, price_field, v_new)
             variant.save(using=erp_alias(), update_fields=[price_field])
 
+    product_ids = data.get("product_ids") or []
+    is_bulk = bool(data.get("is_bulk"))
+    if not is_bulk and not product_ids and len(products) > 1:
+        is_bulk = True
+    if product_ids and len(product_ids) == 1:
+        is_bulk = False
+    notes = (data.get("notes") or "").strip()
+    if not notes:
+        notes = (
+            "تعديل أسعار جماعي حسب الفلاتر المحددة"
+            if is_bulk
+            else "تعديل سعر صنف منفرد"
+        )
+
     code = catalog_service._next_code("PA", PriceAdjustment)
     adjustment = PriceAdjustment.objects.using(erp_alias()).create(
         code=code,
@@ -963,6 +1047,8 @@ def apply_price_adjustment(*, data: dict, user) -> PriceAdjustment:
             if scope == PriceAdjustment.Scope.SUPPLIER
             else None
         ),
+        notes=notes,
+        is_bulk=is_bulk,
         created_by=user,
     )
 

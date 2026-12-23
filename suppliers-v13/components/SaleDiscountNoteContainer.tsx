@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import { 
   Search, 
   Filter, 
@@ -13,8 +14,9 @@ import {
   ChevronRight,
   ChevronLeft,
   AlertTriangle,
-  MessageCircle
-, GripVertical} from 'lucide-react';
+  MessageCircle,
+  GripVertical,
+} from 'lucide-react';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -352,8 +354,8 @@ export const SaleDiscountNoteContainer: React.FC<SaleDiscountNoteContainerProps>
                               <Edit2 size={13} strokeWidth={2.5} />
                             </button>
                             <button 
-                              onClick={() => {
-                                if (confirm(lang === 'ar' ? 'هل أنت متأكد من حذف هذا المورد؟' : 'Are you sure you want to delete this?')) {
+                              onClick={async () => {
+                                if (await confirmDelete(lang === 'ar' ? 'هل أنت متأكد من حذف هذا المورد؟' : 'Are you sure you want to delete this?')) {
                                   handleDeleteSupplier(s.id);
                                 }
                               }} 

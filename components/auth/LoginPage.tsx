@@ -12,6 +12,7 @@ import {
   User,
   UserCheck,
   X,
+  Icon,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { isTenantFrozenError } from '@/lib/api/errors';

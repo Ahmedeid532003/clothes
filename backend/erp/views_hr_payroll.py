@@ -1,3 +1,4 @@
+from erp.db import erp_alias
 """API views — HR payroll & attendance."""
 
 from datetime import date
@@ -10,8 +11,10 @@ from rest_framework.views import APIView
 
 from erp.hr_payroll_models import (
     AllowanceItem,
+    AttendancePermitType,
     BonusItem,
     DeductionItem,
+    IdentityDocumentType,
     LeaveType,
     PayrollPaymentType,
 )
@@ -27,7 +30,9 @@ def _catalog_list_create(model, prefix, page_key):
 
         def get(self, request):
             try:
-                payroll_service.ensure_payroll_seeded()
+                # Seed core leave/payment catalogs once if empty so HR screens aren't blocked.
+                if model is LeaveType or model is PayrollPaymentType:
+                    payroll_service.ensure_payroll_seeded()
                 return Response(payroll_service.list_catalog(model))
             except ConnectionDoesNotExist:
                 return Response(
@@ -64,7 +69,7 @@ def _catalog_detail(model, page_key):
         required_action = "update"
 
         def patch(self, request, pk):
-            if not model.objects.using("tenant").filter(pk=pk, is_active=True).exists():
+            if not model.objects.using(erp_alias()).filter(pk=pk, is_active=True).exists():
                 return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
             extra = {}
             if hasattr(model, "default_amount") and "default_amount" in request.data:
@@ -94,8 +99,100 @@ AllowanceItemListCreateView = _catalog_list_create(AllowanceItem, "AL", "allowan
 AllowanceItemDetailView = _catalog_detail(AllowanceItem, "allowance-items")
 LeaveTypeListCreateView = _catalog_list_create(LeaveType, "LV", "leave-types")
 LeaveTypeDetailView = _catalog_detail(LeaveType, "leave-types")
-PaymentTypeListCreateView = _catalog_list_create(PayrollPaymentType, "PT", "payment-auth-types")
+IdentityDocumentTypeListCreateView = _catalog_list_create(
+    IdentityDocumentType, "IDT", "hr-job-structure"
+)
+IdentityDocumentTypeDetailView = _catalog_detail(IdentityDocumentType, "hr-job-structure")
+class PaymentTypeListCreateView(APIView):
+    """Payment types are seeded on first read — required for salary disbursal vouchers."""
+
+    permission_classes = [HasPageAction]
+    required_page = "payment-auth-types"
+    required_action = "view"
+
+    def get(self, request):
+        try:
+            payroll_service.ensure_payment_types_seeded()
+            return Response(payroll_service.list_catalog(PayrollPaymentType))
+        except ConnectionDoesNotExist:
+            return Response(
+                {"detail": "تعذر الاتصال بقاعدة بيانات المنشأة. أعد تسجيل الدخول أو حدّث الصفحة."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except Exception as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    def post(self, request):
+        self.required_action = "update"
+        try:
+            row = payroll_service.create_catalog(
+                PayrollPaymentType,
+                name=request.data.get("name", ""),
+                code=request.data.get("code") or None,
+                prefix="PT",
+            )
+            return Response(row, status=status.HTTP_201_CREATED)
+        except ValidationError as exc:
+            return Response({"detail": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
+
+
 PaymentTypeDetailView = _catalog_detail(PayrollPaymentType, "payment-auth-types")
+
+
+class AttendancePermitTypeListCreateView(APIView):
+    permission_classes = [HasPageAction]
+    required_page = "hr-job-structure"
+    required_action = "view"
+
+    def get(self, request):
+        try:
+            return Response(payroll_service.list_catalog(AttendancePermitType))
+        except ConnectionDoesNotExist:
+            return Response(
+                {"detail": "تعذر الاتصال بقاعدة بيانات المنشأة. أعد تسجيل الدخول أو حدّث الصفحة."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except Exception as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    def post(self, request):
+        self.required_action = "update"
+        try:
+            row = payroll_service.create_attendance_permit_type(
+                name=request.data.get("name", ""),
+                code=request.data.get("code") or None,
+                pay_mode=request.data.get("pay_mode") or "full",
+                custom_pay_label=request.data.get("custom_pay_label") or "",
+            )
+            return Response(row, status=status.HTTP_201_CREATED)
+        except ValidationError as exc:
+            return Response({"detail": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class AttendancePermitTypeDetailView(APIView):
+    permission_classes = [HasPageAction]
+    required_page = "hr-job-structure"
+    required_action = "update"
+
+    def patch(self, request, pk):
+        if not AttendancePermitType.objects.using(erp_alias()).filter(pk=pk, is_active=True).exists():
+            return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            return Response(
+                payroll_service.update_attendance_permit_type(
+                    pk,
+                    name=request.data.get("name", ""),
+                    pay_mode=request.data.get("pay_mode"),
+                    custom_pay_label=request.data.get("custom_pay_label"),
+                )
+            )
+        except ValidationError as exc:
+            return Response({"detail": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
+
+    def delete(self, request, pk):
+        self.required_action = "delete"
+        payroll_service.deactivate_catalog(AttendancePermitType, pk)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class OfficialHolidayListCreateView(APIView):
@@ -104,7 +201,6 @@ class OfficialHolidayListCreateView(APIView):
     required_action = "view"
 
     def get(self, request):
-        payroll_service.ensure_payroll_seeded()
         return Response(payroll_service.list_official_holidays())
 
     def post(self, request):
@@ -152,6 +248,19 @@ class BonusListCreateView(APIView):
         return Response(payroll_service.create_bonus(request.data), status=status.HTTP_201_CREATED)
 
 
+class BonusDetailView(APIView):
+    permission_classes = [HasPageAction]
+    required_page = "bonuses"
+    required_action = "delete"
+
+    def delete(self, request, pk):
+        try:
+            payroll_service.delete_bonus(pk)
+        except ValidationError as exc:
+            return Response({"detail": exc.detail}, status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class DeductionListCreateView(APIView):
     permission_classes = [HasPageAction]
     required_page = "deductions"
@@ -171,13 +280,25 @@ class DeductionListCreateView(APIView):
         return Response(payroll_service.create_deduction(request.data), status=status.HTTP_201_CREATED)
 
 
+class DeductionDetailView(APIView):
+    permission_classes = [HasPageAction]
+    required_page = "deductions"
+    required_action = "delete"
+
+    def delete(self, request, pk):
+        try:
+            payroll_service.delete_deduction(pk)
+        except ValidationError as exc:
+            return Response({"detail": exc.detail}, status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class AllowanceAssignmentListCreateView(APIView):
     permission_classes = [HasPageAction]
     required_page = "allowances"
     required_action = "view"
 
     def get(self, request):
-        payroll_service.ensure_payroll_seeded()
         return Response(payroll_service.list_allowance_assignments())
 
     def post(self, request):
@@ -366,6 +487,16 @@ class PayrollPaymentListCreateView(APIView):
         )
 
 
+class PayrollPaymentDetailView(APIView):
+    permission_classes = [HasPageAction]
+    required_page = "payroll-payments"
+    required_action = "delete"
+
+    def delete(self, request, pk):
+        payroll_service.delete_payroll_payment(pk)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class EmployeeAdvanceListCreateView(APIView):
     permission_classes = [HasPageAction]
     required_page = "payroll-payments"
@@ -380,3 +511,13 @@ class EmployeeAdvanceListCreateView(APIView):
             payroll_service.create_advance(request.user, request.data),
             status=status.HTTP_201_CREATED,
         )
+
+
+class EmployeeAdvanceDetailView(APIView):
+    permission_classes = [HasPageAction]
+    required_page = "payroll-payments"
+    required_action = "delete"
+
+    def delete(self, request, pk):
+        payroll_service.deactivate_advance(pk)
+        return Response(status=status.HTTP_204_NO_CONTENT)

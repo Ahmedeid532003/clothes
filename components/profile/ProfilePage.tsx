@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ArrowLeft, Camera, Trash2 } from 'lucide-react';
+import { ArrowLeft, Camera, LogOut, Trash2, File } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,8 +14,9 @@ type ProfilePageProps = {
 
 export function ProfilePage({ onBack }: ProfilePageProps) {
   const { t } = useLanguage();
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, logout } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const [fullName, setFullName] = useState(user?.full_name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
@@ -163,6 +164,28 @@ export function ProfilePage({ onBack }: ProfilePageProps) {
             {saving ? t('profile.saving') : t('profile.save')}
           </Button>
         </div>
+      </div>
+
+      <div className="rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
+        <h2 className="text-base font-bold text-slate-900">{t('profile.sessionTitle')}</h2>
+        <p className="mt-1 text-sm text-slate-500">{t('profile.sessionHint')}</p>
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-4 border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
+          disabled={loggingOut}
+          onClick={async () => {
+            setLoggingOut(true);
+            try {
+              await logout();
+            } finally {
+              setLoggingOut(false);
+            }
+          }}
+        >
+          <LogOut className="h-4 w-4 me-2" />
+          {loggingOut ? t('profile.loggingOut') : t('profile.logout')}
+        </Button>
       </div>
     </div>
   );

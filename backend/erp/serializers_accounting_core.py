@@ -16,12 +16,13 @@ class ChartAccountWriteSerializer(serializers.Serializer):
 
 
 class CurrencyWriteSerializer(serializers.Serializer):
-    code = serializers.CharField(max_length=3)
-    name_ar = serializers.CharField()
+    code = serializers.CharField(max_length=3, required=False)
+    name_ar = serializers.CharField(required=False)
     name_en = serializers.CharField(required=False, allow_blank=True)
     symbol = serializers.CharField(required=False, allow_blank=True, max_length=8)
-    rate_to_base = serializers.DecimalField(max_digits=14, decimal_places=6)
+    rate_to_base = serializers.DecimalField(max_digits=14, decimal_places=6, required=False)
     is_base = serializers.BooleanField(required=False, default=False)
+    is_active = serializers.BooleanField(required=False)
 
 
 class CurrencyConvertSerializer(serializers.Serializer):

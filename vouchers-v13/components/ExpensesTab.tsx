@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import {
   Receipt,
   Plus,
@@ -19,6 +20,15 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { ExportDataButton } from './ui/ExportDataButton';
+import {
+  loadExpenseVouchers,
+  persistExpenseVoucher,
+  removeCanvasExpenseVoucher,
+} from '@/lib/canvas/accountingPersistence';
+import { expenseTypesApi } from '@/lib/api/accounting';
+import { eWalletsApi } from '@/lib/api/banking';
+import { resolveDisplayUserName, useOptionalAuth } from '@/lib/auth/AuthContext';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 
 type Lang = 'ar' | 'en';
 
@@ -33,109 +43,96 @@ type Expense = {
   notes?: string;
 };
 
-const EXPENSE_TYPE_OPTIONS = [
-  'مصروفات كهرباء ومياه',
-  'إيجار فرع',
-  'أدوات ومهمات نظافة',
-  'صيانة وإصلاحات وتجهيزات',
-  'ضيافة وبوفيه',
-  'مصاريف نقل وشحن',
-  'دعاية وإعلان وتسويق',
-  'مستلزمات مكتبية ومطبوعات',
-  'مصروفات إدارية ونثرية',
-  'انتقالات ومواصلات',
-  'اشتراكات وخدمات إنترنت',
-  'رسوم وتراخيص حكومية',
-  'توالف وهوالك تشغيل',
-];
-
-const INITIAL_EXPENSES: Expense[] = [
-  {
-    id: 'EXP-101',
-    documentNo: '12401',
-    expenseType: 'مصروفات كهرباء ومياه',
-    branch: 'المسرح الرومانى',
-    expenseDate: '2026-08-28',
-    documentValue: 1450,
-    user: 'أحمد علي',
-    notes: 'فاتورة استهلاك الكهرباء لشهر أغسطس',
-  },
-  {
-    id: 'EXP-102',
-    documentNo: '12402',
-    expenseType: 'أدوات ومهمات نظافة',
-    branch: 'المسرح الرومانى',
-    expenseDate: '2026-08-27',
-    documentValue: 620,
-    user: 'محمد هاني',
-    notes: 'شراء منظفات ومطهرات للفرع',
-  },
-  {
-    id: 'EXP-103',
-    documentNo: '12403',
-    expenseType: 'صيانة وإصلاحات وتجهيزات',
-    branch: 'المسرح الرومانى',
-    expenseDate: '2026-08-26',
-    documentValue: 2300,
-    user: 'أحمد علي',
-    notes: 'صيانة وحدات التكييف والإنارة',
-  },
-  {
-    id: 'EXP-104',
-    documentNo: '12404',
-    expenseType: 'ضيافة وبوفيه',
-    branch: 'المسرح الرومانى',
-    expenseDate: '2026-08-25',
-    documentValue: 480,
-    user: 'كريم حسن',
-    notes: 'مستلزمات البوفيه والشاي والقهوة',
-  },
-  {
-    id: 'EXP-105',
-    documentNo: '12405',
-    expenseType: 'مستلزمات مكتبية ومطبوعات',
-    branch: 'المسرح الرومانى',
-    expenseDate: '2026-08-24',
-    documentValue: 850,
-    user: 'أحمد علي',
-    notes: 'طباعة فواتير رول حراري وأقلام',
-  },
-  {
-    id: 'EXP-106',
-    documentNo: '12406',
-    expenseType: 'مصاريف نقل وشحن',
-    branch: 'المسرح الرومانى',
-    expenseDate: '2026-08-22',
-    documentValue: 750,
-    user: 'محمود كمال',
-    notes: 'نقل بضاعة من المخزن الرئيسي',
-  },
-  {
-    id: 'EXP-107',
-    documentNo: '12407',
-    expenseType: 'اشتراكات وخدمات إنترنت',
-    branch: 'المسرح الرومانى',
-    expenseDate: '2026-08-20',
-    documentValue: 550,
-    user: 'أحمد علي',
-    notes: 'اشتراك باقة الإنترنت لربط الكاشير',
-  },
-];
-
-const WALLET_OPTIONS = [
-  { id: 'w1', labelAr: 'محفظة فودافون كاش - 01011112222', labelEn: 'Vodafone Cash - 01011112222' },
-  { id: 'w2', labelAr: 'انستا باي - 01122223333', labelEn: 'InstaPay - 01122223333' },
-  { id: 'w3', labelAr: 'محفظة أورنج كاش - 01233334444', labelEn: 'Orange Cash - 01233334444' },
-];
+const INITIAL_EXPENSES: Expense[] = [];
 
 type ColKey = 'documentNo' | 'expenseType' | 'expenseDate' | 'documentValue' | 'user';
 
 export function ExpensesTab({ lang }: { lang: Lang }) {
   const isAr = lang === 'ar';
-  const branchLabel = isAr ? 'المسرح الرومانى' : 'Roman Theatre Branch';
+  const auth = useOptionalAuth();
+  const activeBranch =
+    auth?.branches?.find((b) => b.id === auth.activeBranchId) || auth?.branches?.[0];
+  const branchLabel =
+    (isAr ? activeBranch?.name_ar : activeBranch?.name_en) ||
+    activeBranch?.name_ar ||
+    activeBranch?.name_en ||
+    (isAr ? 'الفرع الرئيسي' : 'Main Branch');
+  const branchId = activeBranch?.id || auth?.activeBranchId || '';
+  const sessionUserName = resolveDisplayUserName({
+    isAr,
+    fullName: auth?.user?.full_name,
+    username: auth?.user?.username,
+  });
 
   const [rows, setRows] = useState<Expense[]>(INITIAL_EXPENSES);
+  const [expenseTypeOptions, setExpenseTypeOptions] = useState<string[]>([]);
+  const [expenseTypeIds, setExpenseTypeIds] = useState<Record<string, string>>({});
+  const [walletOptions, setWalletOptions] = useState<
+    { id: string; labelAr: string; labelEn: string }[]
+  >([]);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const [vouchers, types, wallets] = await Promise.all([
+          loadExpenseVouchers(),
+          expenseTypesApi.list().catch(() => []),
+          eWalletsApi.list().catch(() => [] as any[]),
+        ]);
+        if (cancelled) return;
+        setRows(
+          vouchers.map((v: any) => ({
+            id: v.id,
+            documentNo: v.docNo,
+            expenseType: v.type,
+            branch: v.branchName || branchLabel,
+            expenseDate: v.date,
+            documentValue: v.amount,
+            user: v.user || sessionUserName,
+            notes: v.notes,
+            expenseTypeId: v.expenseTypeId,
+            treasuryId: v.treasuryId,
+          })),
+        );
+        {
+          const map: Record<string, string> = {};
+          const names = (Array.isArray(types) ? types : [])
+            .filter((t: any) => t?.is_active !== false)
+            .map((t: any) => {
+              const name = String(t.name_ar || t.name_en || '').trim();
+              if (name) map[name] = String(t.id);
+              return name;
+            })
+            .filter(Boolean);
+          setExpenseTypeOptions(names);
+          setExpenseTypeIds(map);
+        }
+        setWalletOptions(
+          (Array.isArray(wallets) ? wallets : []).map((w: any) => ({
+            id: String(w.id),
+            labelAr: String(w.name_ar || w.wallet_number || w.code || w.id),
+            labelEn: String(w.name_en || w.name_ar || w.wallet_number || w.code || w.id),
+          })),
+        );
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const stopAccounts = whenCanvasAuthReady('mahaly-accounts-auth-ready', () => {
+      void run();
+    });
+    const stopVouchers = whenCanvasAuthReady('mahaly-vouchers-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stopAccounts();
+      stopVouchers();
+    };
+  }, [branchLabel, sessionUserName]);
   const [viewing, setViewing] = useState<Expense | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -193,7 +190,8 @@ export function ExpensesTab({ lang }: { lang: Lang }) {
     setModalOpen(true);
   };
 
-  const onSave = () => {
+  const onSave = async () => {
+    if (saving) return;
     if (!expenseType) {
       alert(isAr ? 'يرجى اختيار نوع المنصرف.' : 'Please select expense type.');
       return;
@@ -202,45 +200,61 @@ export function ExpensesTab({ lang }: { lang: Lang }) {
       alert(isAr ? 'يرجى إدخال قيمة المنصرف بشكل صحيح.' : 'Please enter a valid expense value.');
       return;
     }
-    if (editingId) {
-      setRows((prev) =>
-        prev.map((r) =>
-          r.id === editingId
-            ? {
-                ...r,
-                expenseType,
-                documentValue: Number(amount),
-                expenseDate,
-                notes,
-              }
-            : r,
-        ),
-      );
-      notify(isAr ? 'تم تحديث المنصرف بنجاح' : 'Expense updated successfully');
-    } else {
-      const documentNo = String(12400 + rows.length + 1);
-      const next: Expense = {
-        id: `EXP-${Date.now()}`,
-        documentNo,
-        expenseType,
-        branch: 'المسرح الرومانى',
-        expenseDate,
-        documentValue: Number(amount),
-        user: isAr ? 'أحمد علي' : 'Ahmed Ali',
-        notes,
-      };
-      setRows((prev) => [next, ...prev]);
-      notify(isAr ? 'تم حفظ المنصرف بنجاح' : 'Expense saved successfully');
-    }
-    resetForm();
-  };
-
-  const onDelete = (id: string) => {
-    if (!window.confirm(isAr ? 'هل أنت متأكد من حذف هذا المنصرف؟' : 'Are you sure you want to delete this expense?')) {
+    if (walletTransfer && !walletId) {
+      alert(isAr ? 'يرجى اختيار المحفظة' : 'Please select a wallet');
       return;
     }
-    setRows((prev) => prev.filter((r) => r.id !== id));
-    notify(isAr ? 'تم حذف المنصرف بنجاح' : 'Expense deleted successfully');
+    setSaving(true);
+    try {
+      if (editingId) {
+        alert(isAr ? 'تعديل سند مصروف مرحّل غير متاح — أنشئ سنداً جديداً' : 'Editing posted expenses is not supported');
+        return;
+      }
+      const saved: any = await persistExpenseVoucher({
+        type: expenseType,
+        expenseTypeId: expenseTypeIds[expenseType],
+        amount: Number(amount),
+        date: expenseDate,
+        notes:
+          notes ||
+          (walletTransfer
+            ? `${isAr ? 'تحويل محفظة' : 'Wallet transfer'}: ${walletId}`
+            : ''),
+        branchId: branchId || undefined,
+      });
+      const next: Expense = {
+        id: saved.id,
+        documentNo: saved.docNo,
+        expenseType: saved.type || expenseType,
+        branch: saved.branchName || branchLabel,
+        expenseDate: saved.date || expenseDate,
+        documentValue: Number(saved.amount) || Number(amount),
+        user: saved.user || sessionUserName,
+        notes: saved.notes || notes,
+      };
+      setRows((prev) => [next, ...prev.filter((r) => r.id !== next.id)]);
+      notify(isAr ? 'تم حفظ المنصرف بنجاح' : 'Expense saved successfully');
+      resetForm();
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message || (isAr ? 'فشل حفظ المنصرف' : 'Failed to save expense'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const onDelete = async (id: string) => {
+    if (!await confirmDelete(isAr ? 'هل أنت متأكد من حذف هذا المنصرف؟' : 'Are you sure you want to delete this expense?')) {
+      return;
+    }
+    try {
+      await removeCanvasExpenseVoucher(id);
+      setRows((prev) => prev.filter((r) => r.id !== id));
+      notify(isAr ? 'تم حذف المنصرف بنجاح' : 'Expense deleted successfully');
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message || (isAr ? 'فشل الحذف' : 'Delete failed'));
+    }
   };
 
   const filtered = useMemo(
@@ -795,7 +809,7 @@ export function ExpensesTab({ lang }: { lang: Lang }) {
                       className="w-full h-[35px] border border-gray-300 rounded-lg py-1 px-3 text-xs focus:border-orange-500 outline-none bg-slate-50 focus:bg-white font-bold"
                     >
                       <option value="">{isAr ? 'اختر نوع المنصرف...' : 'Select Expense Type...'}</option>
-                      {EXPENSE_TYPE_OPTIONS.map((opt) => (
+                      {expenseTypeOptions.map((opt) => (
                         <option key={opt} value={opt}>
                           {opt}
                         </option>
@@ -861,7 +875,7 @@ export function ExpensesTab({ lang }: { lang: Lang }) {
                           className="w-full h-[35px] border border-gray-300 rounded-lg px-3 text-xs font-bold bg-white"
                         >
                           <option value="">{isAr ? 'اختر المحفظة' : 'Select Wallet'}</option>
-                          {WALLET_OPTIONS.map((w) => (
+                          {walletOptions.map((w) => (
                             <option key={w.id} value={w.id}>
                               {isAr ? w.labelAr : w.labelEn}
                             </option>
@@ -911,11 +925,15 @@ export function ExpensesTab({ lang }: { lang: Lang }) {
                 </button>
                 <button
                   type="button"
-                  onClick={onSave}
-                  className="px-8 py-1 rounded-lg text-white bg-orange-500 font-extrabold hover:bg-orange-600 transition-all shadow-lg shadow-orange-200 active:scale-95 flex items-center justify-center gap-2 text-[12px] h-[32px] cursor-pointer"
+                  disabled={saving}
+                  onClick={() => void onSave()}
+                  className={cn(
+                    'px-8 py-1 rounded-lg text-white bg-orange-500 font-extrabold hover:bg-orange-600 transition-all shadow-lg shadow-orange-200 active:scale-95 flex items-center justify-center gap-2 text-[12px] h-[32px]',
+                    saving ? 'opacity-60 cursor-not-allowed pointer-events-none' : 'cursor-pointer',
+                  )}
                 >
                   <Save className="w-4 h-4" />
-                  {isAr ? 'حفظ' : 'Save'}
+                  {saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ' : 'Save'}
                 </button>
               </div>
             </motion.div>

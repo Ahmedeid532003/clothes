@@ -10,9 +10,11 @@ alwaysApply: true
 
 **Detailed index:** `docs/MAHALY-ERP-SPEC.md`
 
+**UI design ownership:** `docs/UI-DESIGN-OWNERSHIP.md` — visual design reference is Ma7aly Studio; implementation ships in Kipu.
+
 ## What we are building
 
-Multi-tenant **SaaS ERP for clothing retailers** (Egypt/MENA), branded **Ma7alyErp** / `mahalyerp.com`.
+Multi-tenant **SaaS ERP for clothing retailers** (Egypt/MENA), branded **Ma7alyErp** / `mahalyerp.com` (product) with user-facing UI brand **Kipu**.
 
 Three layers:
 1. **SaaS Super Admin** — programming company: subscriptions, plans, tenant DBs, billing (Fawry/Paymob/etc.), freeze on late pay, support tickets.
@@ -25,7 +27,7 @@ Three layers:
 - **Branch vs warehouse:** **Branch** = only sales/purchase/POS outlet. **Warehouses** = storage/transfers only; never appear on sales/purchase screens.
 - **Season** flows through purchases, sales, reports, reorder logic (active season from admin).
 - **Concurrent users:** unlimited user records; login limited by subscription count with clear Arabic message.
-- **UI:** black gradient sidebar, Cairo + table font Times New Roman bold, RTL Arabic + LTR English, ~80% screens = standard CRUD pattern (drawer, export, columns, advanced filter). References: Stockifly, CoreUI, AdminLTE. Two dashboards: owner metrics + user quick-access home.
+- **UI:** Match **Ma7aly Studio** visual design (`https://ma7aly-erp.ai.studio/`) when implementing/parity-checking screens; ship in this repo’s Kipu UI (dark sidebar, orange accent `#FF6900` / `#f06424`, Cairo, RTL Arabic + LTR English, ~80% screens = standard CRUD: drawer, export, columns, advanced filter). Live Kipu: `https://kipu-web-seven.vercel.app`.
 
 ## Clothing-specific modules (priority custom logic)
 
@@ -41,11 +43,18 @@ Three layers:
 
 ## Current codebase vs spec
 
-Frontend prototype only (React/Vite): partial UI (Home, Dashboard, Departments, Purchases mock). **No backend, no SaaS, no real DB, no Android.** Extend UI toward spec; new backend/tenant model is separate work.
+React/Vite frontend (Kipu) with Django/Turso backend in progress. Extend UI and data wiring toward the PDF functional spec; SaaS multi-DB and Android remain separate workstreams.
+
+## UI authority (Studio restored by product owner)
+
+- **Visual design reference:** `https://ma7aly-erp.ai.studio/` (and related AI Studio app URLs when the user points to them).
+- **Open and match** Studio screens when the user asks for design parity.
+- Implementation lives in this repo; production frontend remains Vercel (`npm run deploy:vercel` only).
+- Kipu production URL is the deployed result to verify after shipping — Studio is the look-and-feel target.
 
 ## When implementing
 
-1. Read relevant PDF section + `docs/MAHALY-ERP-SPEC.md` before new features.
-2. Match existing UI patterns (sidebar, i18n ar/en, CRUD shell).
+1. Read relevant PDF section + `docs/MAHALY-ERP-SPEC.md` before new features (product behavior).
+2. For UI parity: open Studio, capture the target screen, then match in Kipu code — see `docs/UI-DESIGN-OWNERSHIP.md`.
 3. Do not assume Gemini/API — not required for ERP.
-4. Ask user if PDF and implementation conflict; PDF is product authority unless user overrides.
+4. Ask user if PDF (functional) and Studio UI conflict; PDF is product-behavior authority unless user overrides; Studio is visual authority for screen layout/look.

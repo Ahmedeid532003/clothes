@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from django.db import transaction
@@ -17,7 +19,7 @@ from erp.services import catalog as catalog_service
 from erp.services.stock import _adjust_balance
 from erp.supplier_models import SupplierAccountEntry
 
-_USING = "tenant"
+_USING = erp_alias()
 
 
 def _line_amounts(

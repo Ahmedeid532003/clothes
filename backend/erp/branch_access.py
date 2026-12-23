@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 import uuid
 
 from erp.models import Branch, User
@@ -30,7 +32,7 @@ def user_branch_ids(user: User) -> list[uuid.UUID] | None:
 
 
 def branches_for_user(user: User):
-    qs = Branch.objects.using("tenant").filter(is_active=True)
+    qs = Branch.objects.using(erp_alias()).filter(is_active=True)
     ids = user_branch_ids(user)
     if ids is not None:
         qs = qs.filter(id__in=ids)
@@ -55,7 +57,7 @@ def apply_branch_access(
     user.default_branch = None
 
     if mode == User.BranchAccessMode.ALL:
-        user.save(using="tenant", update_fields=["branch_access_mode", "default_branch", "updated_at"])
+        user.save(using=erp_alias(), update_fields=["branch_access_mode", "default_branch", "updated_at"])
         user.allowed_branches.set([], clear=True)
         return
 
@@ -64,7 +66,7 @@ def apply_branch_access(
             raise ValueError("الفرع مطلوب عند اختيار فرع واحد.")
         user.default_branch_id = default_branch_id
         user.save(
-            using="tenant",
+            using=erp_alias(),
             update_fields=["branch_access_mode", "default_branch", "updated_at"],
         )
         user.allowed_branches.set([default_branch_id])
@@ -76,7 +78,7 @@ def apply_branch_access(
         raise ValueError("اختر فرعاً واحداً على الأقل.")
     user.default_branch_id = default_branch_id or ids[0]
     user.save(
-        using="tenant",
+        using=erp_alias(),
         update_fields=["branch_access_mode", "default_branch", "updated_at"],
     )
     user.allowed_branches.set(ids)

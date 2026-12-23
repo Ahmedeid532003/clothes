@@ -3,7 +3,12 @@ import { createRoot } from 'react-dom/client';
 import EmployeesCanvasApp, {
   EMPLOYEES_SUBTABS,
 } from '../employees-v13/EmployeesCanvasApp';
+import { ConfirmDialogHost } from '@/components/ui/confirm-dialog';
+import { installSystemFieldRules } from '@/lib/systemFieldRules';
+
+installSystemFieldRules();
 import '../employees-v13/index.css';
+import './font-scale-text.css';
 import '../employees-v13/host-spacing.css';
 import {
   applyAccentColor,
@@ -30,12 +35,28 @@ else applyFontScale(getStoredFontScale());
 listenForAccentMessages();
 listenForFontScaleMessages();
 
-const VALID = new Set<string>(EMPLOYEES_SUBTABS);
+const VALID = new Set<string>([...EMPLOYEES_SUBTABS, 'commissions']);
+
+function applyAuthPayload(data: {
+  access?: string | null;
+  refresh?: string | null;
+  tenant?: string | null;
+  branchId?: string | null;
+}) {
+  try {
+    if (data.access) localStorage.setItem('access_token', data.access);
+    if (data.refresh) localStorage.setItem('refresh_token', data.refresh);
+    if (data.tenant) localStorage.setItem('tenant_slug', data.tenant);
+    if (data.branchId) localStorage.setItem('active_branch_id', data.branchId);
+  } catch {
+    /* ignore */
+  }
+}
 
 function readQuery() {
   const params = new URLSearchParams(window.location.search);
-  const raw = params.get('tab') || 'directory';
-  const tab = VALID.has(raw) ? raw : 'directory';
+  const raw = params.get('tab') || 'org';
+  const tab = VALID.has(raw) ? raw : 'org';
   const lang = (params.get('lang') === 'en' ? 'en' : 'ar') as 'en' | 'ar';
   return { tab, lang };
 }
@@ -52,8 +73,14 @@ function Root() {
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
       const data = event.data;
       if (!data || typeof data !== 'object') return;
+      if (data.type === 'mahaly-auth-sync') {
+        applyAuthPayload(data);
+        window.dispatchEvent(new Event('mahaly-hr-auth-ready'));
+        return;
+      }
       if (
         data.type === 'employees-v13-set-tab' &&
         typeof data.tab === 'string' &&
@@ -66,6 +93,8 @@ function Root() {
       }
     };
     window.addEventListener('message', onMessage);
+    // Tell parent we are ready for auth + tab sync
+    window.parent?.postMessage({ type: 'employees-v13-ready' }, window.location.origin);
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
@@ -78,7 +107,10 @@ function Root() {
         const url = new URL(window.location.href);
         url.searchParams.set('tab', next);
         window.history.replaceState({}, '', url.toString());
-        window.parent?.postMessage({ type: 'employees-v13-tab', tab: next }, '*');
+        window.parent?.postMessage(
+          { type: 'employees-v13-tab', tab: next },
+          window.location.origin,
+        );
       }}
     />
   );
@@ -86,6 +118,7 @@ function Root() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <ConfirmDialogHost />
     <Root />
   </StrictMode>,
 );

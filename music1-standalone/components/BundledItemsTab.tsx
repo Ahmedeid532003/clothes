@@ -5,6 +5,11 @@ import { ProductsListContainer } from './ProductsListContainer';
 import { useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ExportDataButton } from './ui/ExportDataButton';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
+import {
+  persistCanvasComposite,
+  removeCanvasComposite,
+} from '@/lib/canvas/productPersistence';
 
 interface BundledComponent {
   productId: string;
@@ -60,11 +65,10 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
   useEffect(() => {
     const total = components.reduce((sum, comp) => {
       const product = products.find(p => p.id === comp.productId);
-      const price = product?.costPrice || 0;
-      return sum + price; // Quantity is always 1 for bundled items
+      const price = Number(product?.costPrice) || 0;
+      return sum + price * Math.max(1, Number(comp.qty) || 1);
     }, 0);
-    const average = components.length > 0 ? Number((total / components.length).toFixed(2)) : 0;
-    setCostPrice(average);
+    setCostPrice(Number(total.toFixed(2)));
     if (profitMargin !== "" && profitMargin !== undefined && typeof profitMargin === "number") {
       setSellPrice(Number((average * (1 + profitMargin / 100)).toFixed(2)));
     } else if (sellPrice !== "" && sellPrice !== undefined && typeof sellPrice === "number" && average > 0) {
@@ -119,9 +123,12 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
   }, [products, productSearchQuery]);
 
   const handleSelectProduct = (prod: any) => {
+    const qty = Math.max(1, Number(selectedProductQty) || 1);
     const existing = components.find(c => c.productId === prod.id);
-    if (!existing) {
-      setComponents([...components, { productId: prod.id, qty: 1 }]);
+    if (existing) {
+      setComponents(components.map(c => c.productId === prod.id ? { ...c, qty: c.qty + qty } : c));
+    } else {
+      setComponents([...components, { productId: prod.id, qty }]);
     }
     setSelectedProductId("");
     setProductSearchQuery("");
@@ -181,19 +188,17 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
         ? (isAr ? groupObj.nameAr : groupObj.nameEn) 
         : (isAr ? "غير محدد" : "Unassigned");
 
-      let stockQty = 25;
+      let stockQty = 0;
       if (item.components?.length) {
         const ratios = item.components.map((comp) => {
           const prod = products.find((p) => p.id === comp.productId);
           const avail = prod
-            ? (prod.allBranchesStock !== undefined ? prod.allBranchesStock : prod.qty || 40)
+            ? Number(prod.allBranchesStock ?? prod.qty ?? 0)
             : 0;
           return Math.floor(avail / Math.max(1, comp.qty || 1));
         });
-        stockQty = Math.min(...ratios);
-        if (stockQty === Infinity || isNaN(stockQty)) stockQty = 25;
-      } else {
-        stockQty = 30;
+        stockQty = ratios.length ? Math.min(...ratios) : 0;
+        if (!Number.isFinite(stockQty) || stockQty < 0) stockQty = 0;
       }
       
       return {
@@ -201,7 +206,7 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
         nameAr: item.name,
         nameEn: item.name,
         qty: stockQty,
-        initialQty: Math.round(stockQty * 1.6),
+        initialQty: stockQty,
         allBranchesStock: stockQty,
         costPrice: item.costPrice || 0,
         brandId: '',
@@ -238,12 +243,12 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
   }, [mappedBundledItems, prodSearchQuery, advCode, advBarcode, advSellMin, advSellMax]);
 
 
-  const handleAddBundled = () => {
+  const handleAddBundled = async () => {
     if (!name || !code || components.length === 0 || sellPrice === "") {
       alert(isAr ? "يرجى تعبئة جميع الحقول وإضافة صنف واحد على الأقل للمكونات." : "Please fill all fields and add at least one component.");
       return;
     }
-    const newItem: BundledItem = {
+    const draft: BundledItem = {
       id: "BNDL-" + Date.now(),
       name,
       code,
@@ -254,27 +259,68 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
       image: image || undefined,
       components
     };
-    setBundledItems([...bundledItems, newItem]);
-    resetForm();
-    setIsModalOpen(false);
-    triggerToast(isAr ? "تمت إضافة الصنف المجمع بنجاح" : "Bundled item added successfully");
+    try {
+      const saved = await persistCanvasComposite(draft, products, true);
+      setBundledItems([...bundledItems, { ...draft, ...saved, image: draft.image }]);
+      resetForm();
+      setIsModalOpen(false);
+      triggerToast(isAr ? "تم الاضافة بنجاح" : "Added successfully");
+    } catch (err) {
+      console.error(err);
+      triggerToast(
+        isAr
+          ? `تعذر الحفظ: ${err instanceof Error ? err.message : String(err)}`
+          : `Save failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   };
 
-  const handleUpdateBundled = () => {
-    if (!name || !code || components.length === 0 || sellPrice === "") return;
-    setBundledItems(bundledItems.map(item => 
-      item.id === editingId 
-        ? { ...item, name, code, barcode, sellPrice: Number(sellPrice), costPrice, groupId, image: image || undefined, components }
-        : item
-    ));
-    resetForm();
-    setIsModalOpen(false);
-    triggerToast(isAr ? "تم تحديث الصنف المجمع بنجاح" : "Bundled item updated successfully");
+  const handleUpdateBundled = async () => {
+    if (!name || !code || components.length === 0 || sellPrice === "" || !editingId) return;
+    const draft: BundledItem = {
+      id: editingId,
+      name,
+      code,
+      barcode,
+      sellPrice: Number(sellPrice),
+      costPrice,
+      groupId,
+      image: image || undefined,
+      components
+    };
+    try {
+      const saved = await persistCanvasComposite(draft, products, false);
+      setBundledItems(
+        bundledItems.map((item) =>
+          item.id === editingId ? { ...item, ...saved, image: draft.image } : item,
+        ),
+      );
+      resetForm();
+      setIsModalOpen(false);
+      triggerToast(isAr ? "تم الحفظ بنجاح" : "Saved successfully");
+    } catch (err) {
+      console.error(err);
+      triggerToast(
+        isAr
+          ? `تعذر التحديث: ${err instanceof Error ? err.message : String(err)}`
+          : `Update failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   };
 
-  const handleDeleteBundled = (id: string) => {
-    if (confirm(isAr ? "هل أنت متأكد من الحذف؟" : "Are you sure you want to delete?")) {
-      setBundledItems(bundledItems.filter(item => item.id !== id));
+  const handleDeleteBundled = async (id: string) => {
+    if (!(await confirmDelete(isAr ? "هل أنت متأكد من الحذف؟" : "Are you sure you want to delete?"))) return;
+    try {
+      await removeCanvasComposite(id);
+      setBundledItems(bundledItems.filter((item) => item.id !== id));
+      triggerToast(isAr ? "تم الحذف بنجاح" : "Deleted successfully");
+    } catch (err) {
+      console.error(err);
+      triggerToast(
+        isAr
+          ? `تعذر الحذف: ${err instanceof Error ? err.message : String(err)}`
+          : `Delete failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   };
 
@@ -499,7 +545,12 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
   };
 
   const handleAddComponent = () => {
-    if (!selectedProductId || selectedProductQty === "") return;
+    if (!selectedProductId) {
+      const highlighted = filteredProductsList[productHighlightedIndex];
+      if (highlighted) handleSelectProduct(highlighted);
+      return;
+    }
+    if (selectedProductQty === "") return;
     const existing = components.find(c => c.productId === selectedProductId);
     if (existing) {
       setComponents(components.map(c => c.productId === selectedProductId ? { ...c, qty: c.qty + Number(selectedProductQty) } : c));
@@ -530,14 +581,21 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
           <div className="space-y-0.5 overflow-hidden">
             <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate">
               <Package className="w-5 h-5 text-orange-500 shrink-0" />
-              <span className="truncate">{isAr ? "الأصناف المجمعة" : "Bundled Items"}</span>
+              <span className="truncate">{isAr ? "صنف مجمع" : "Bundled Item"}</span>
             </h2>
             <p className="text-[10px] sm:text-xs text-slate-500 truncate">
-              {isAr ? "إنشاء كود موحد لأصناف متعددة" : "Create a unified code for multiple items"}
+              {isAr ? "إنشاء كود واحد لبيع عدة أصناف معاً وخصم مكوّناتها من المخزون" : "One code that sells several items and deducts their stock"}
             </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <div
+              className="hidden sm:flex flex-col items-center justify-center min-w-[72px] h-[32px] px-3 rounded-[5px] border border-orange-300 bg-orange-50 text-[#FF6900] leading-tight"
+              title={isAr ? "عدد الأصناف المجمعة من قاعدة البيانات" : "Bundled item count from the database"}
+            >
+              <span className="text-sm font-black tabular-nums">{bundledItems.length}</span>
+              <span className="text-[9px] font-bold">{isAr ? "صنف" : "items"}</span>
+            </div>
             <button
               onClick={() => {
                 resetForm();
@@ -581,7 +639,7 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
                       <h3 className="text-[14px] font-black tracking-tight text-white leading-tight">
                         {editingId 
                           ? (isAr ? "تعديل صنف مجمع" : "Edit Bundled Item")
-                          : (isAr ? "إضافة صنف مجمع جديد" : "Add New Bundled Item")
+                          : (isAr ? "إنشاء صنف مجمع" : "Create Bundled Item")
                         }
                       </h3>
                       <span className="text-[11px] text-orange-100 font-bold">
@@ -651,12 +709,12 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
                       </div>
                       <div className="grid grid-cols-3 gap-2.5">
                         <div className="space-y-1">
-                          <label className="block text-[10.5px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "متوسط سعر التكلفة" : "Average Cost"}</label>
+                          <label className="block text-[10.5px] font-extrabold text-slate-500 uppercase tracking-wider">{isAr ? "إجمالي التكلفة" : "Total Cost"}</label>
                           <input 
                             type="number" 
                             value={costPrice} 
                             readOnly
-                            title={isAr ? "متوسط سعر التكلفة محسوب آلياً من متوسط مكونات الصنف" : "Average cost price is auto-calculated from bundled components"}
+                            title={isAr ? "مجموع سعر شراء المكوّنات × الكمية" : "Sum of component purchase prices times quantity"}
                             className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-2.5 text-xs outline-none bg-slate-100 transition-all shadow-2xs font-mono font-bold text-slate-700 cursor-not-allowed select-none" 
                           />
                         </div>
@@ -816,7 +874,25 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
                           )}
                         </div>
                       </div>
-
+                      <div className="w-full md:w-28 space-y-1">
+                        <label className="block text-[10px] font-extrabold text-slate-500">{isAr ? "الكمية" : "Qty"}</label>
+                        <input
+                          ref={qtyInputRef}
+                          type="number"
+                          min={1}
+                          value={selectedProductQty}
+                          onChange={(e) => setSelectedProductQty(e.target.value === "" ? "" : Number(e.target.value))}
+                          placeholder="1"
+                          className="w-full h-[38px] border border-slate-200 rounded-lg px-3 text-sm font-bold text-slate-700 outline-none focus:border-orange-500"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleAddComponent}
+                        className="h-[38px] px-4 rounded-[5px] bg-[#FF6900] text-white text-xs font-black"
+                      >
+                        {isAr ? "إضافة" : "Add"}
+                      </button>
                     </div>
 
                     {components.length > 0 ? (
@@ -826,6 +902,7 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
                           <thead className="bg-slate-50 text-slate-500 border-b border-slate-100">
                             <tr>
                               <th className="p-3 text-start font-bold uppercase text-[10px] tracking-wider">{isAr ? "الصنف" : "Item"}</th>
+                              <th className="p-3 w-24 text-center font-bold uppercase text-[10px] tracking-wider">{isAr ? "الكمية" : "Qty"}</th>
                               <th className="p-3 w-32 text-center font-bold uppercase text-[10px] tracking-wider">{isAr ? "سعر الشراء" : "Purchase Price"}</th>
 
                               <th className="p-3 w-16 text-center"></th>
@@ -837,7 +914,8 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
                               return (
                                 <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
                                   <td className="p-3 font-medium text-slate-700">{prod ? (isAr ? prod.nameAr || prod.name : prod.nameEn || prod.name) : "Unknown"}</td>
-                                  <td className="p-3 text-center font-black text-orange-600">{prod?.costPrice || 0}</td>
+                                  <td className="p-3 text-center font-bold text-slate-700">{c.qty}</td>
+                                  <td className="p-3 text-center font-black text-orange-600">{prod?.costPrice || 0} {isAr ? "ج.م" : "EGP"}</td>
 
                                   <td className="p-3 text-center">
                                     <button 
@@ -907,7 +985,7 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
                     className="h-[32px] px-6 rounded-[5px] text-white bg-[#FF6900] hover:bg-orange-600 font-black text-[12px] transition-all shadow-sm active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Save size={14} />
-                    <span>{isAr ? "حفظ" : "Save"}</span>
+                    <span>{isAr ? "حفظ الصنف المجمع" : "Save bundled item"}</span>
                   </button>
                 </div>
               </motion.div>
@@ -956,12 +1034,12 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
                       </div>
                       <div className="grid grid-cols-2 gap-4">
                         <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
-                          <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">{isAr ? "متوسط سعر التكلفة" : "Average Cost Price"}</span>
-                          <span className="text-lg font-black text-slate-700">${viewingItem.costPrice}</span>
+                          <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">{isAr ? "إجمالي التكلفة" : "Total Cost"}</span>
+                          <span className="text-lg font-black text-slate-700">{viewingItem.costPrice} {isAr ? "ج.م" : "EGP"}</span>
                         </div>
                         <div className="bg-orange-50 p-3 rounded-xl border border-orange-100">
                           <span className="block text-[10px] font-bold text-orange-400 uppercase tracking-wider">{isAr ? "سعر البيع" : "Sell Price"}</span>
-                          <span className="text-lg font-black text-orange-600">${viewingItem.sellPrice}</span>
+                          <span className="text-lg font-black text-orange-600">{viewingItem.sellPrice} {isAr ? "ج.م" : "EGP"}</span>
                         </div>
                       </div>
                     </div>
@@ -1121,7 +1199,7 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
               name: { en: 'Item Name', ar: 'اسم الصنف' },
               group: { en: 'Group Collection', ar: 'مجموعة الصنف' },
               allBranchesStock: { en: 'Stock (All Branches)', ar: 'رصيد بكل الفروع' },
-              costPrice: { en: 'Average Cost Price', ar: 'متوسط سعر التكلفة' },
+              costPrice: { en: 'Total Cost', ar: 'إجمالي التكلفة' },
               sellPrice: { en: 'Selling Price', ar: 'سعر البيع' }
             }}
             defaultVisibleColumns={{
@@ -1162,11 +1240,11 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
                   <div className="flex justify-between items-center">
                     <div className="flex flex-col">
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{isAr ? "التكلفة" : "Cost"}</span>
-                      <span className="text-sm font-black text-slate-700">${item.costPrice}</span>
+                      <span className="text-sm font-black text-slate-700">{item.costPrice} {isAr ? "ج.م" : "EGP"}</span>
                     </div>
                     <div className="flex flex-col items-end">
                       <span className="text-[10px] font-bold text-orange-400 uppercase tracking-wider">{isAr ? "البيع" : "Sell"}</span>
-                      <span className="text-lg font-black text-orange-600">${item.sellPrice}</span>
+                      <span className="text-lg font-black text-orange-600">{item.sellPrice} {isAr ? "ج.م" : "EGP"}</span>
                     </div>
                   </div>
                 </div>

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import {
   Layers,
   Boxes,
@@ -51,10 +52,10 @@ import { ProductTablePagination } from "./ProductTablePagination";
 import { CompositeItemsTab, CompositeItem } from "./CompositeItemsTab";
 import { BundledItemsTab, BundledItem } from "./BundledItemsTab";
 import { BarcodePrintingTab } from "./BarcodePrintingTab";
-import { PriceModificationApiTab as PriceModificationTab } from "../../../../music1-standalone/components/PriceModificationApiTab";
-import { InventoryCheckApiTab as InventoryCheckTab } from "../../../../music1-standalone/components/InventoryCheckApiTab";
+import { PriceModificationTab } from "../../../../music1-standalone/components/PriceModificationTab";
+import { InventoryCheckTab } from "../../../../music1-standalone/components/InventoryCheckTab";
 import { ProductReportsTab } from "./ProductReportsTab";
-import { ProductOffersApiTab as ProductOffersTab } from "../../../../music1-standalone/components/ProductOffersApiTab";
+import { ProductOffersTab } from "../../../../music1-standalone/components/ProductOffersTab";
 
 interface ProductsTabProps {
   lang: "ar" | "en";
@@ -192,6 +193,7 @@ export function ProductsTab({
 
   // View & Edit product state
   const [editingProduct, setEditingProduct] = useState<any | null>(null);
+  const [productFormReadOnly, setProductFormReadOnly] = useState(false);
   const [viewingProduct, setViewingProduct] = useState<any | null>(null);
   const [viewingTab, setViewingTab] = useState<
     "specs" | "movement" | "promotions"
@@ -536,6 +538,7 @@ export function ProductsTab({
 
   // --- Product Forms Handlers ---
   const openAddProductModal = () => {
+    setProductFormReadOnly(false);
     setEditingProduct("NEW"); // Indicator for modal open
     setFormCode(`PROD-${Math.floor(1000 + Math.random() * 9000)}`);
     setFormBarcode(`2026${Math.floor(10000000 + Math.random() * 90000000)}`);
@@ -573,7 +576,8 @@ export function ProductsTab({
     ]);
   };
 
-  const openEditProductModal = (p: any) => {
+  const openEditProductModal = (p: any, readOnly = false) => {
+    setProductFormReadOnly(!!readOnly);
     setEditingProduct(p);
     setFormCode(p.code);
     setFormBarcode(p.barcode);
@@ -687,6 +691,7 @@ export function ProductsTab({
 
   const handleSaveProductForm = (e: React.FormEvent) => {
     e.preventDefault();
+    if (productFormReadOnly) return;
     if (!formNameAr.trim() && !formNameEn.trim()) {
       triggerToast(
         lang === "ar"
@@ -1146,15 +1151,12 @@ export function ProductsTab({
   };
 
   // Delete Handlers
-  const handleDelete = (type: string, id: string) => {
-    if (
-      !confirm(
+  const handleDelete = async (type: string, id: string) => {
+    if(!(await confirmDelete(
         lang === "ar"
           ? "هل أنت متأكد من الحذف؟"
           : "Are you sure you want to delete this classification?",
-      )
-    )
-      return;
+      )))return;
 
     if (type === "division") {
       setDivisions(divisions.filter((d) => d.id !== id));
@@ -2615,9 +2617,9 @@ export function ProductsTab({
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => {
+                                      onClick={async () => {
                                         if (
-                                          confirm(
+                                          await confirmDelete(
                                             lang === "ar"
                                               ? isAdditionMode
                                                 ? "هل أنت متأكد من حذف إذن الإضافة هذا؟"
@@ -2810,9 +2812,9 @@ export function ProductsTab({
                                   <Edit2 size={12} />
                                 </button>
                                 <button
-                                  onClick={() => {
+                                  onClick={async () => {
                                     if (
-                                      confirm(
+                                      await confirmDelete(
                                         lang === "ar"
                                           ? "هل أنت متأكد من حذف هذا الإذن؟"
                                           : "Are you sure?",
@@ -2992,9 +2994,9 @@ export function ProductsTab({
                                 <Edit2 size={12} />
                               </button>
                               <button
-                                onClick={() => {
+                                onClick={async () => {
                                   if (
-                                    confirm(
+                                    await confirmDelete(
                                       lang === "ar"
                                         ? "هل أنت متأكد من حذف هذا الإذن؟"
                                         : "Are you sure?",
@@ -3056,7 +3058,7 @@ export function ProductsTab({
             sizes={sizes}
             divisions={divisions}
             items={items}
-            setViewingProduct={setViewingProduct}
+            setViewingProduct={(p) => openEditProductModal(p, true)}
             openEditProductModal={openEditProductModal}
             handleDeleteProduct={handleDeleteProduct}
             triggerToast={triggerToast}
@@ -4275,12 +4277,19 @@ export function ProductsTab({
                           ? lang === "ar"
                             ? `تعديل إذن الاهلاك: ${editingProduct.code}`
                             : `Edit Destruction Voucher: ${editingProduct.code}`
-                          : lang === "ar"
-                            ? `تعديل بيانات الصنف: ${editingProduct.code}`
-                            : `Edit Product Style: ${editingProduct.code}`}
+                          : productFormReadOnly
+                            ? lang === "ar"
+                              ? `عرض بيانات الصنف: ${editingProduct.code}`
+                              : `View Product: ${editingProduct.code}`
+                            : lang === "ar"
+                              ? `تعديل بيانات الصنف: ${editingProduct.code}`
+                              : `Edit Product Style: ${editingProduct.code}`}
                   </h3>
                   <button
-                    onClick={() => setEditingProduct(null)}
+                    onClick={() => {
+                      setProductFormReadOnly(false);
+                      setEditingProduct(null);
+                    }}
                     className="p-1.5 hover:bg-black/10 text-[#eceff5] rounded-lg transition cursor-pointer shrink-0"
                   >
                     <X size={15} />
@@ -4290,7 +4299,7 @@ export function ProductsTab({
                 {/* Form body */}
                 <form
                   onSubmit={handleSaveProductForm}
-                  className="overflow-y-auto flex-1 p-6 text-xs font-bold text-slate-700 w-full md:w-[772px] flex flex-col md:flex-row md:flex-wrap gap-4 md:gap-x-2 md:gap-y-4 md:rtl:flex-row-reverse content-start"
+                  className={`overflow-y-auto flex-1 p-6 text-xs font-bold text-slate-700 w-full md:w-[772px] flex flex-col md:flex-row md:flex-wrap gap-4 md:gap-x-2 md:gap-y-4 md:rtl:flex-row-reverse content-start ${productFormReadOnly ? "pointer-events-none select-text" : ""}`}
                   style={{ paddingLeft: "3px", paddingRight: "41px" }}
                 >
                   {/* Images Section */}
@@ -4550,7 +4559,7 @@ export function ProductsTab({
                             <input
                               type="text"
                               required
-                              disabled={formAutoBarcode}
+                              disabled={false}
                               value={formBarcode}
                               onChange={(e) => setFormBarcode(e.target.value)}
                               className={cn(
@@ -5187,7 +5196,7 @@ export function ProductsTab({
                                 <div className="col-span-3 flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-1.5 h-8">
                                   <input
                                     type="text"
-                                    disabled={item.autoBarcode}
+                                    disabled={false}
                                     value={item.barcode}
                                     onKeyDown={(e) =>
                                       handleVariantKeyDown(e, idx)
@@ -5259,10 +5268,13 @@ export function ProductsTab({
                   </div>
 
                   {/* Submit / Cancel */}
-                  <div className="flex gap-3 pt-4 border-t border-slate-100 max-md:order-4 max-md:mt-6 mt-auto">
+                  <div className="flex gap-3 pt-4 border-t border-slate-100 max-md:order-4 max-md:mt-6 mt-auto pointer-events-auto">
                     <button
                       type="button"
-                      onClick={() => setEditingProduct(null)}
+                      onClick={() => {
+                        setProductFormReadOnly(false);
+                        setEditingProduct(null);
+                      }}
                       className="py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-lg text-xs transition cursor-pointer"
                       style={{
                         width: "103px",
@@ -5273,6 +5285,16 @@ export function ProductsTab({
                     >
                       {lang === "ar" ? "إلغاء" : "Cancel"}
                     </button>
+                    {productFormReadOnly ? (
+                      <button
+                        type="button"
+                        onClick={() => setProductFormReadOnly(false)}
+                        className="flex-1 py-2.5 bg-white border border-orange-300 text-[#FF6900] font-black rounded-lg text-xs transition cursor-pointer"
+                        style={{ width: "170px", borderRadius: "8px" }}
+                      >
+                        {lang === "ar" ? "تعديل بيانات الصنف" : "Edit Product"}
+                      </button>
+                    ) : (
                     <button
                       type="submit"
                       className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-black rounded-lg text-xs transition cursor-pointer shadow-md"
@@ -5294,6 +5316,7 @@ export function ProductsTab({
                             ? "حفظ الصنف بالكامل"
                             : "Save style details"}
                     </button>
+                    )}
                   </div>
                 </form>
               </motion.div>

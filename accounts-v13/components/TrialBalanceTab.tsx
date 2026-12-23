@@ -1,6 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Scale, Download, Printer, Search, CircleCheck } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { fetchTrialBalanceReport } from '@/lib/canvas/accountingPersistence';
+import { fetchBranches } from '@/lib/api/branches';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 
 type Lang = 'ar' | 'en';
 
@@ -21,350 +24,83 @@ type TrialRow = {
 
 type ColumnMode = '6_columns' | '4_columns';
 
-const TRIAL_BALANCE: TrialRow[] = [
-  {
-    code: '1',
-    nameAr: 'الأصول',
-    nameEn: 'Assets',
-    level: 1,
-    isParent: true,
-    type: 'asset',
-    openingDebit: 1125000,
-    openingCredit: 0,
-    periodDebit: 320000,
-    periodCredit: 45000,
-    endingDebit: 1400000,
-    endingCredit: 0,
-  },
-  {
-    code: '11',
-    nameAr: 'الأصول غير المتداولة',
-    nameEn: 'Non-Current Assets',
-    level: 2,
-    isParent: true,
-    type: 'asset',
-    openingDebit: 650000,
-    openingCredit: 0,
-    periodDebit: 0,
-    periodCredit: 0,
-    endingDebit: 650000,
-    endingCredit: 0,
-  },
-  {
-    code: '1101',
-    nameAr: 'الأصول الثابتة (سيارات / مباني)',
-    nameEn: 'Fixed Assets',
-    level: 3,
-    isParent: false,
-    type: 'asset',
-    openingDebit: 650000,
-    openingCredit: 0,
-    periodDebit: 0,
-    periodCredit: 0,
-    endingDebit: 650000,
-    endingCredit: 0,
-  },
-  {
-    code: '12',
-    nameAr: 'الأصول المتداولة',
-    nameEn: 'Current Assets',
-    level: 2,
-    isParent: true,
-    type: 'asset',
-    openingDebit: 475000,
-    openingCredit: 0,
-    periodDebit: 320000,
-    periodCredit: 45000,
-    endingDebit: 750000,
-    endingCredit: 0,
-  },
-  {
-    code: '1201',
-    nameAr: 'الصندوق والخزائن النقدية الرئيسية',
-    nameEn: 'Main Cash Drawer',
-    level: 3,
-    isParent: false,
-    type: 'asset',
-    openingDebit: 45000,
-    openingCredit: 0,
-    periodDebit: 63400,
-    periodCredit: 13400,
-    endingDebit: 95000,
-    endingCredit: 0,
-  },
-  {
-    code: '1202',
-    nameAr: 'البنك الأهلي المصري - حساب جاري',
-    nameEn: 'NBE Bank Account',
-    level: 3,
-    isParent: false,
-    type: 'asset',
-    openingDebit: 280000,
-    openingCredit: 0,
-    periodDebit: 50000,
-    periodCredit: 32000,
-    endingDebit: 298000,
-    endingCredit: 0,
-  },
-  {
-    code: '1203',
-    nameAr: 'بنك CIB - حساب الشركات',
-    nameEn: 'CIB Bank Account',
-    level: 3,
-    isParent: false,
-    type: 'asset',
-    openingDebit: 195000,
-    openingCredit: 0,
-    periodDebit: 24700,
-    periodCredit: 0,
-    endingDebit: 219700,
-    endingCredit: 0,
-  },
-  {
-    code: '1204',
-    nameAr: 'العملاء والمدينون',
-    nameEn: 'Accounts Receivable',
-    level: 3,
-    isParent: false,
-    type: 'asset',
-    openingDebit: 85000,
-    openingCredit: 0,
-    periodDebit: 18000,
-    periodCredit: 5000,
-    endingDebit: 98000,
-    endingCredit: 0,
-  },
-  {
-    code: '1206',
-    nameAr: 'مخزون البضاعة بالمستودعات والمعارض',
-    nameEn: 'Inventory',
-    level: 3,
-    isParent: false,
-    type: 'asset',
-    openingDebit: 520000,
-    openingCredit: 0,
-    periodDebit: 58000,
-    periodCredit: 0,
-    endingDebit: 578000,
-    endingCredit: 0,
-  },
-  {
-    code: '2',
-    nameAr: 'الخصوم والالتزامات',
-    nameEn: 'Liabilities',
-    level: 1,
-    isParent: true,
-    type: 'liability',
-    openingDebit: 0,
-    openingCredit: 195000,
-    periodDebit: 25000,
-    periodCredit: 58000,
-    endingDebit: 0,
-    endingCredit: 228000,
-  },
-  {
-    code: '21',
-    nameAr: 'الالتزامات المتداولة قصيرة الأجل',
-    nameEn: 'Current Liabilities',
-    level: 2,
-    isParent: true,
-    type: 'liability',
-    openingDebit: 0,
-    openingCredit: 195000,
-    periodDebit: 25000,
-    periodCredit: 58000,
-    endingDebit: 0,
-    endingCredit: 228000,
-  },
-  {
-    code: '2101',
-    nameAr: 'الموردون والدائنون',
-    nameEn: 'Accounts Payable',
-    level: 3,
-    isParent: false,
-    type: 'liability',
-    openingDebit: 0,
-    openingCredit: 140000,
-    periodDebit: 25000,
-    periodCredit: 58000,
-    endingDebit: 0,
-    endingCredit: 173000,
-  },
-  {
-    code: '2102',
-    nameAr: 'أوراق الدفع والشيكات المصدرة',
-    nameEn: 'Notes Payable',
-    level: 3,
-    isParent: false,
-    type: 'liability',
-    openingDebit: 0,
-    openingCredit: 55000,
-    periodDebit: 0,
-    periodCredit: 0,
-    endingDebit: 0,
-    endingCredit: 55000,
-  },
-  {
-    code: '3',
-    nameAr: 'حقوق الملكية',
-    nameEn: 'Equity',
-    level: 1,
-    isParent: true,
-    type: 'equity',
-    openingDebit: 0,
-    openingCredit: 930000,
-    periodDebit: 0,
-    periodCredit: 0,
-    endingDebit: 0,
-    endingCredit: 930000,
-  },
-  {
-    code: '3101',
-    nameAr: 'رأس المال المدفوع',
-    nameEn: 'Paid-in Capital',
-    level: 2,
-    isParent: false,
-    type: 'equity',
-    openingDebit: 0,
-    openingCredit: 800000,
-    periodDebit: 0,
-    periodCredit: 0,
-    endingDebit: 0,
-    endingCredit: 800000,
-  },
-  {
-    code: '3102',
-    nameAr: 'الأرباح والخسائر المرحلة',
-    nameEn: 'Retained Earnings',
-    level: 2,
-    isParent: false,
-    type: 'equity',
-    openingDebit: 0,
-    openingCredit: 130000,
-    periodDebit: 0,
-    periodCredit: 0,
-    endingDebit: 0,
-    endingCredit: 130000,
-  },
-  {
-    code: '4',
-    nameAr: 'الإيرادات والمبيعات',
-    nameEn: 'Revenues',
-    level: 1,
-    isParent: true,
-    type: 'revenue',
-    openingDebit: 0,
-    openingCredit: 0,
-    periodDebit: 0,
-    periodCredit: 312000,
-    endingDebit: 0,
-    endingCredit: 312000,
-  },
-  {
-    code: '4101',
-    nameAr: 'إيرادات المبيعات النقدية',
-    nameEn: 'Cash Sales Revenue',
-    level: 2,
-    isParent: false,
-    type: 'revenue',
-    openingDebit: 0,
-    openingCredit: 0,
-    periodDebit: 0,
-    periodCredit: 245000,
-    endingDebit: 0,
-    endingCredit: 245000,
-  },
-  {
-    code: '4102',
-    nameAr: 'إيرادات المبيعات الآجلة',
-    nameEn: 'Credit Sales Revenue',
-    level: 2,
-    isParent: false,
-    type: 'revenue',
-    openingDebit: 0,
-    openingCredit: 0,
-    periodDebit: 0,
-    periodCredit: 67000,
-    endingDebit: 0,
-    endingCredit: 67000,
-  },
-  {
-    code: '5',
-    nameAr: 'المصروفات والتكاليف',
-    nameEn: 'Expenses',
-    level: 1,
-    isParent: true,
-    type: 'expense',
-    openingDebit: 0,
-    openingCredit: 0,
-    periodDebit: 70000,
-    periodCredit: 0,
-    endingDebit: 70000,
-    endingCredit: 0,
-  },
-  {
-    code: '5201',
-    nameAr: 'مصروفات الإيجار',
-    nameEn: 'Rent Expense',
-    level: 2,
-    isParent: false,
-    type: 'expense',
-    openingDebit: 0,
-    openingCredit: 0,
-    periodDebit: 35000,
-    periodCredit: 0,
-    endingDebit: 35000,
-    endingCredit: 0,
-  },
-  {
-    code: '5202',
-    nameAr: 'مصروفات الرواتب والأجور',
-    nameEn: 'Salaries Expense',
-    level: 2,
-    isParent: false,
-    type: 'expense',
-    openingDebit: 0,
-    openingCredit: 0,
-    periodDebit: 32000,
-    periodCredit: 0,
-    endingDebit: 32000,
-    endingCredit: 0,
-  },
-  {
-    code: '5203',
-    nameAr: 'مصروفات الكهرباء والمرافق',
-    nameEn: 'Utilities Expense',
-    level: 2,
-    isParent: false,
-    type: 'expense',
-    openingDebit: 0,
-    openingCredit: 0,
-    periodDebit: 3000,
-    periodCredit: 0,
-    endingDebit: 3000,
-    endingCredit: 0,
-  },
-];
-
-const BRANCHES: string[] = [
-  'كل الفروع',
-  'المسرح الرومانى',
-  'فرع النزهة',
-  'فرع المعادي',
-  'فرع مصر الجديدة',
-];
+const TRIAL_BALANCE: TrialRow[] = [];
 
 export function TrialBalanceTab({ lang }: { lang: Lang }) {
   const isAr = lang === 'ar';
+  const allBranchesLabel = isAr ? 'كل الفروع' : 'All Branches';
   const [search, setSearch] = useState('');
-  const [branch, setBranch] = useState('كل الفروع');
+  const [branch, setBranch] = useState(allBranchesLabel);
+  const [branchNames, setBranchNames] = useState<string[]>([]);
   const [level, setLevel] = useState<'all' | number>('all');
   const [columnMode, setColumnMode] = useState<ColumnMode>('6_columns');
   const [hideZero] = useState(false);
+  const [apiRows, setApiRows] = useState<TrialRow[]>(TRIAL_BALANCE);
+  const [apiTotals, setApiTotals] = useState({
+    endingDebit: 0,
+    endingCredit: 0,
+    isBalanced: true,
+  });
+
+  const branchFilterOptions = useMemo(
+    () => [allBranchesLabel, ...branchNames],
+    [allBranchesLabel, branchNames],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const [data, branches] = await Promise.all([
+          fetchTrialBalanceReport({}),
+          fetchBranches().catch(() => []),
+        ]);
+        if (cancelled) return;
+        const names = (Array.isArray(branches) ? branches : [])
+          .filter((b) => b.is_active !== false)
+          .map((b) => (isAr ? b.name_ar || b.name_en : b.name_en || b.name_ar) || b.code)
+          .filter(Boolean);
+        setBranchNames(names);
+        const mapped: TrialRow[] = ((data.rows as any[]) || []).map((r) => {
+          const debit = Number(r.debit) || 0;
+          const credit = Number(r.credit) || 0;
+          return {
+            code: String(r.code || ''),
+            nameAr: String(r.name_ar || ''),
+            nameEn: String(r.name_ar || ''),
+            level: 1,
+            isParent: false,
+            type: String(r.account_type || ''),
+            openingDebit: 0,
+            openingCredit: 0,
+            periodDebit: debit,
+            periodCredit: credit,
+            endingDebit: debit,
+            endingCredit: credit,
+          };
+        });
+        setApiRows(mapped);
+        setApiTotals({
+          endingDebit: Number(data.total_debit) || 0,
+          endingCredit: Number(data.total_credit) || 0,
+          isBalanced: Boolean(data.is_balanced),
+        });
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const stop = whenCanvasAuthReady('mahaly-accounts-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [isAr]);
 
   const rows = useMemo(
     () =>
-      TRIAL_BALANCE.filter((row) => {
+      apiRows.filter((row) => {
         if ((level !== 'all' && row.level !== level) ||
           (hideZero &&
             !(
@@ -387,28 +123,22 @@ export function TrialBalanceTab({ lang }: { lang: Lang }) {
         }
         return true;
       }),
-    [level, hideZero, search],
+    [apiRows, level, hideZero, search],
   );
 
   const totals = useMemo(() => {
-    const mains = TRIAL_BALANCE.filter((row) => row.level === 1);
-    const openingDebit = mains.reduce((sum, row) => sum + row.openingDebit, 0);
-    const openingCredit = mains.reduce((sum, row) => sum + row.openingCredit, 0);
-    const periodDebit = mains.reduce((sum, row) => sum + row.periodDebit, 0);
-    const periodCredit = mains.reduce((sum, row) => sum + row.periodCredit, 0);
-    const endingDebit = mains.reduce((sum, row) => sum + row.endingDebit, 0);
-    const endingCredit = mains.reduce((sum, row) => sum + row.endingCredit, 0);
-    const isBalanced = Math.abs(endingDebit - endingCredit) < 1;
+    const periodDebit = rows.reduce((sum, row) => sum + row.periodDebit, 0);
+    const periodCredit = rows.reduce((sum, row) => sum + row.periodCredit, 0);
     return {
-      openingDebit,
-      openingCredit,
+      openingDebit: 0,
+      openingCredit: 0,
       periodDebit,
       periodCredit,
-      endingDebit,
-      endingCredit,
-      isBalanced,
+      endingDebit: apiTotals.endingDebit || periodDebit,
+      endingCredit: apiTotals.endingCredit || periodCredit,
+      isBalanced: apiTotals.isBalanced,
     };
-  }, []);
+  }, [rows, apiTotals]);
 
   const onPrint = () => {
     window.print();
@@ -494,7 +224,7 @@ export function TrialBalanceTab({ lang }: { lang: Lang }) {
               onChange={(e) => setBranch(e.target.value)}
               className="w-full bg-slate-50 border border-gray-300 rounded-[8px] py-1.5 px-2.5 text-xs font-bold text-slate-700 outline-none focus:border-[#FF6900]"
             >
-              {BRANCHES.map((b) => (
+              {branchFilterOptions.map((b) => (
                 <option key={b} value={b}>
                   {b}
                 </option>

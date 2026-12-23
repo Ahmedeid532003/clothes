@@ -1,4 +1,4 @@
-/** ERP accounting tabs ↔ accounts-v13 sub-tabs (AI Studio الحسابات). */
+/** ERP accounting tabs ↔ accounts-v13 sub-tabs (Kipu الحسابات). */
 
 export const ACCOUNTS_CANVAS_TABS = [
   'account-categories',
@@ -19,7 +19,7 @@ export const ACCOUNTS_CANVAS_TABS = [
 
 export type AccountsCanvasTab = (typeof ACCOUNTS_CANVAS_TABS)[number];
 
-/** Map ERP tab → internal v13 submenu id (matches AI Studio). */
+/** Map ERP tab → internal v13 submenu id (Kipu accounts menus). */
 const ERP_TO_SUB: Record<string, string> = {
   'account-categories': 'account-categories',
   'bank-accounts-category': 'bank-accounts-category',

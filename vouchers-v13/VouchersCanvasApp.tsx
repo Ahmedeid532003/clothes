@@ -5,7 +5,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Wallet } from 'lucide-react';
 import { DisbursalsTab } from './components/DisbursalsTab';
 import { SupplierPaymentsTab } from './components/SupplierPaymentsTab';
-import { ChequeCreateApiPanel } from '../accounts-v13/components/ChequeCreateApiPanel';
 import { AccountChequesTab as ChequeDisbursementsTab } from '../accounts-v13/components/ChequeDisbursementsTab';
 import { ExpensesTab } from './components/ExpensesTab';
 import { OwnerWithdrawalsTab } from './components/OwnerWithdrawalsTab';
@@ -13,6 +12,7 @@ import { OwnerDepositsTab } from './components/OwnerDepositsTab';
 import { BankDepositsTab } from './components/BankDepositsTab';
 import { CustomerInstallmentsTab } from './components/CustomerInstallmentsTab';
 import { CustomerPaymentsTab } from './components/CustomerPaymentsTab';
+import { CustomerPaymentSystemsApiTab } from '../customers-v13/components/CustomerPaymentSystemsApiTab';
 
 export const VOUCHERS_SUBMENUS = [
   {
@@ -49,6 +49,11 @@ export const VOUCHERS_SUBMENUS = [
     id: 'bank-deposits',
     labelEn: 'Bank Deposits',
     labelAr: 'ايداع بنكى',
+  },
+  {
+    id: 'customer-payment-systems',
+    labelEn: 'Customer Payment Systems - Individual',
+    labelAr: 'انظمه سداد عملاء - فرد',
   },
   {
     id: 'customer-installments',
@@ -95,12 +100,7 @@ export default function VouchersCanvasApp({
       case 'supplier-payments':
         return <SupplierPaymentsTab lang={lang} />;
       case 'cheque-disbursements':
-        return (
-          <div>
-            <ChequeCreateApiPanel lang={lang} />
-            <ChequeDisbursementsTab lang={lang} />
-          </div>
-        );
+        return <ChequeDisbursementsTab lang={lang} />;
       case 'expenses':
         return <ExpensesTab lang={lang} />;
       case 'owner-withdrawals':
@@ -109,6 +109,8 @@ export default function VouchersCanvasApp({
         return <OwnerDepositsTab lang={lang} />;
       case 'bank-deposits':
         return <BankDepositsTab lang={lang} />;
+      case 'customer-payment-systems':
+        return <CustomerPaymentSystemsApiTab lang={lang} />;
       case 'customer-installments':
         return <CustomerInstallmentsTab lang={lang} />;
       case 'customer-payments':

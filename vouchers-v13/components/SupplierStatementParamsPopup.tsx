@@ -98,10 +98,7 @@ export function SupplierStatementParamsPopup({
   const [toDate, setToDate] = useState(today);
 
   const seasons = [isAr ? 'كل المواسم' : 'All Seasons', 'موسم الصيف 2026', 'موسم الشتاء 2026', 'موسم الربيع 2026', 'موسم خريف 2026'];
-  const suppliers =
-    supplierOptions && supplierOptions.length > 0
-      ? supplierOptions
-      : ['الشركة العربية للمنسوجات', 'المصرية للتجارة', 'مصنع النور', 'شركة الامل', 'مكتب الروان للملابس', 'مكتب سارة للأزياء'];
+  const suppliers = supplierOptions && supplierOptions.length > 0 ? supplierOptions : [];
 
   const handleSubmit = () => {
     onSubmit({

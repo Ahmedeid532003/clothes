@@ -9,6 +9,7 @@ import { AlertBanner } from '@/components/accounting/AccountingUi';
 import { ErpSearchBar } from '@/components/erp/ErpSearchBar';
 import { ErpTablePagination } from '@/components/erp/ErpTablePagination';
 import { useTablePagination } from '@/components/erp/useTablePagination';
+import { ExportShareModal } from '@/lib/studioExportShare';
 
 function defaultMonthRange() {
   const now = new Date();
@@ -28,6 +29,7 @@ export function AttendanceReportPanel() {
   const [query, setQuery] = useState('');
   const [branchId, setBranchId] = useState('');
   const [{ from: dateFrom, to: dateTo }, setRange] = useState(defaultMonthRange);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -122,10 +124,17 @@ export function AttendanceReportPanel() {
               onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))}
             />
           </div>
-          <button type="button" className="emp-rep-export-btn">
+          <button type="button" className="emp-rep-export-btn" onClick={() => setExportOpen(true)}>
             <Download className="h-4 w-4" />
             {isRtl ? 'تصدير البيانات' : 'Export data'}
           </button>
+          <ExportShareModal
+            isOpen={exportOpen}
+            onClose={() => setExportOpen(false)}
+            title={isRtl ? 'تقرير الحضور' : 'Attendance report'}
+            data={filtered as any}
+            lang={isRtl ? 'ar' : 'en'}
+          />
           <div className="emp-rep-branch-wrap">
             <select value={branchId} onChange={(e) => setBranchId(e.target.value)}>
               <option value="">{isRtl ? 'كل الفروع' : 'All branches'}</option>

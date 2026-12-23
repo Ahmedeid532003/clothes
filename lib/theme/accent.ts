@@ -1,4 +1,4 @@
-/** System accent (replaces hardcoded Ma7aly orange across UI). */
+/** System accent — replaces every Ma7aly/Tailwind orange from login → sidebar → canvases. */
 
 export const ACCENT_STORAGE_KEY = 'mahaly_accent_color';
 /** Ma7aly brand orange used across V13 UIs (#f06424). */
@@ -21,9 +21,9 @@ export const ORIGINAL_ORANGE_SCALE: Record<string, string> = {
 };
 
 const ORIGINAL_SHELL_BRAND = {
-  brand: '#4f46e5',
-  hover: '#4338ca',
-  soft: '#eef2ff',
+  brand: '#f06424',
+  hover: '#ea580c',
+  soft: '#fff7ed',
 };
 
 export const ACCENT_PRESETS: { id: string; hex: string; labelAr: string; labelEn: string }[] = [
@@ -120,47 +120,276 @@ function clearHexBridgeStyle(doc: Document) {
   doc.getElementById(HEX_BRIDGE_STYLE_ID)?.remove();
 }
 
-function ensureHexBridgeStyle(doc: Document, accent500: string, accent600: string) {
+function setShellAccentVars(
+  root: HTMLElement,
+  scale: Record<string, string>,
+) {
+  const accent500 = scale['500'];
+  const accent600 = scale['600'];
+  const accentSoft = scale['50'];
+  const accent700 = scale['700'];
+  root.style.setProperty('--mahaly-accent', accent500);
+  root.style.setProperty('--mahaly-accent-hover', accent600);
+  root.style.setProperty('--mahaly-accent-soft', accentSoft);
+  for (const [step, value] of Object.entries(scale)) {
+    root.style.setProperty(`--mahaly-accent-${step}`, value);
+    root.style.setProperty(`--color-orange-${step}`, value);
+  }
+  root.style.setProperty('--theme-brand', accent500);
+  root.style.setProperty('--theme-brand-hover', accent600);
+  root.style.setProperty('--theme-brand-soft', accentSoft);
+  root.style.setProperty('--primary', accent500);
+  root.style.setProperty('--accent', accentSoft);
+  root.style.setProperty('--accent-foreground', accent700);
+  root.style.setProperty('--ring', accent500);
+  root.style.setProperty('--sidebar-primary', accent500);
+  root.style.setProperty('--sidebar-ring', accent500);
+  root.style.setProperty('--sidebar-accent', `color-mix(in srgb, ${accent500} 12%, transparent)`);
+  root.style.setProperty('--color-sidebar-primary', accent500);
+  root.style.setProperty('--color-sidebar-ring', accent500);
+  root.style.setProperty('--color-brand', accent500);
+  root.style.setProperty('--color-brand-hover', accent600);
+  root.style.setProperty('--color-brand-soft', accentSoft);
+  root.style.setProperty('--color-primary', accent500);
+  root.style.setProperty('--departments-blue', accent500);
+  root.style.setProperty('--million-blue', accent500);
+  root.style.setProperty('--ds-brand-600', accent500);
+  root.style.setProperty('--ui-brand', accent500);
+  root.style.setProperty('--ui-brand-hover', accent600);
+  root.style.setProperty('--ui-brand-soft', accentSoft);
+  root.style.setProperty('--erp-sidebar-active', `color-mix(in srgb, ${accent500} 24%, transparent)`);
+  root.style.setProperty('--theme-focus-ring', `color-mix(in srgb, ${accent500} 22%, transparent)`);
+  root.dataset.accent = accent500;
+}
+
+function ensureHexBridgeStyle(
+  doc: Document,
+  accent500: string,
+  accent600: string,
+  accentSoft: string,
+  scale: Record<string, string>,
+) {
   let el = doc.getElementById(HEX_BRIDGE_STYLE_ID) as HTMLStyleElement | null;
   if (!el) {
     el = doc.createElement('style');
     el.id = HEX_BRIDGE_STYLE_ID;
     doc.head.appendChild(el);
   }
+  // Remap every leftover orange class / login / sidebar chrome to the chosen accent.
   el.textContent = `
+    :root, html, body, #root {
+      --mahaly-accent: ${accent500} !important;
+      --mahaly-accent-hover: ${accent600} !important;
+      --mahaly-accent-soft: ${accentSoft} !important;
+      --theme-brand: ${accent500} !important;
+      --theme-brand-hover: ${accent600} !important;
+      --theme-brand-soft: ${accentSoft} !important;
+      --primary: ${accent500} !important;
+      --ring: ${accent500} !important;
+      --sidebar-primary: ${accent500} !important;
+      --sidebar-ring: ${accent500} !important;
+      --sidebar-accent: color-mix(in srgb, ${accent500} 12%, transparent) !important;
+      --color-sidebar-primary: ${accent500} !important;
+      --color-sidebar-ring: ${accent500} !important;
+      --color-orange-50: ${scale['50']} !important;
+      --color-orange-100: ${scale['100']} !important;
+      --color-orange-200: ${scale['200']} !important;
+      --color-orange-300: ${scale['300']} !important;
+      --color-orange-400: ${scale['400']} !important;
+      --color-orange-500: ${scale['500']} !important;
+      --color-orange-600: ${scale['600']} !important;
+      --color-orange-700: ${scale['700']} !important;
+      --color-orange-800: ${scale['800']} !important;
+      --color-orange-900: ${scale['900']} !important;
+      --color-orange-950: ${scale['950']} !important;
+      --departments-blue: ${accent500} !important;
+      --million-blue: ${accent500} !important;
+      --ds-brand-600: ${accent500} !important;
+      --ui-brand: ${accent500} !important;
+      --ui-brand-hover: ${accent600} !important;
+      --ui-brand-soft: ${accentSoft} !important;
+    }
+
+    /* Tailwind arbitrary + named orange utilities */
     [class*="bg-[#f06424]"], [class*="bg-[#F06424]"],
-    [class*="bg-[#ff6900]" i], [class*="bg-[#FF6900]"],
-    [class*="bg-[#f97316]" i], [class*="bg-[#F97316]"],
-    [class*="bg-[#ea580c]" i] {
+    [class*="bg-[#ff6900]"], [class*="bg-[#FF6900]"],
+    [class*="bg-[#f97316]"], [class*="bg-[#F97316]"],
+    [class*="bg-[#ea580c]"], [class*="bg-[#EA580C]"],
+    [class*="bg-[#fb923c]"], [class*="bg-[#c2410c]"],
+    [class*="bg-orange-400"], [class*="bg-orange-500"], [class*="bg-orange-600"], [class*="bg-orange-700"] {
       background-color: ${accent500} !important;
     }
     [class*="hover:bg-[#f06424]"]:hover, [class*="hover:bg-[#FF6900]"]:hover,
-    [class*="hover:bg-[#f97316]"]:hover {
+    [class*="hover:bg-[#f97316]"]:hover, [class*="hover:bg-[#ea580c]"]:hover,
+    [class*="hover:bg-orange-500"]:hover, [class*="hover:bg-orange-600"]:hover {
       background-color: ${accent600} !important;
     }
     [class*="text-[#f06424]"], [class*="text-[#F06424]"],
-    [class*="text-[#ff6900]" i], [class*="text-[#FF6900]"],
-    [class*="text-[#f97316]" i] {
+    [class*="text-[#ff6900]"], [class*="text-[#FF6900]"],
+    [class*="text-[#f97316]"], [class*="text-[#ea580c]"],
+    [class*="text-orange-400"], [class*="text-orange-500"], [class*="text-orange-600"], [class*="text-orange-700"] {
       color: ${accent500} !important;
     }
     [class*="border-[#f06424]"], [class*="border-[#F06424]"],
-    [class*="border-[#ff6900]" i], [class*="border-[#FF6900]"],
-    [class*="border-[#f97316]" i] {
+    [class*="border-[#ff6900]"], [class*="border-[#FF6900]"],
+    [class*="border-[#f97316]"], [class*="border-[#ea580c]"],
+    [class*="border-orange-400"], [class*="border-orange-500"], [class*="border-orange-600"], [class*="border-orange-700"] {
       border-color: ${accent500} !important;
     }
-    [class*="from-[#f06424]"], [class*="from-[#FF6900]"], [class*="from-[#f97316]"] {
-      --tw-gradient-from: ${accent500} !important;
+    [class*="ring-orange-"], [class*="ring-[#FF6900]"], [class*="ring-[#f06424]"], [class*="ring-[#f97316]"] {
+      --tw-ring-color: ${accent500} !important;
     }
-    [class*="to-[#f06424]"], [class*="to-[#FF6900]"], [class*="to-[#f97316]"] {
+    [class*="from-[#f06424]"], [class*="from-[#FF6900]"], [class*="from-[#f97316]"], [class*="from-[#ea580c]"],
+    [class*="from-orange-500"], [class*="from-orange-600"], [class*="from-orange-400"] {
+      --tw-gradient-from: ${accent500} !important;
+      --tw-gradient-to: ${accent600} !important;
+    }
+    [class*="to-[#f06424]"], [class*="to-[#FF6900]"], [class*="to-[#f97316]"], [class*="to-[#ea580c]"],
+    [class*="to-orange-500"], [class*="to-orange-600"], [class*="via-orange-500"] {
       --tw-gradient-to: ${accent500} !important;
     }
+    [class*="accent-[#FF6900]"], [class*="accent-[#f06424]"], [class*="accent-orange-500"] {
+      accent-color: ${accent500} !important;
+    }
+    [class*="fill-[#f06424]"], [class*="fill-[#FF6900]"], [class*="fill-orange-500"],
+    [class*="stroke-[#f06424]"], [class*="stroke-[#FF6900]"], [class*="stroke-orange-500"] {
+      fill: ${accent500} !important;
+      stroke: ${accent500} !important;
+    }
+    /* Soft washes ONLY — never match bg-orange-500 (substring trap made solid buttons look transparent). */
+    [class*="bg-orange-50"]:not([class*="bg-orange-500"]):not([class*="bg-orange-600"]):not([class*="bg-orange-400"]),
+    [class*="bg-orange-100"]:not([class*="bg-orange-500"]) {
+      background-color: ${accentSoft} !important;
+    }
+    [class*="hover:text-orange-500"]:hover, [class*="hover:text-orange-600"]:hover {
+      color: ${accent500} !important;
+    }
+    [class*="border-orange-100"], [class*="border-orange-200"], [class*="border-orange-300"] {
+      border-color: ${scale['200']} !important;
+    }
+    /* Re-assert solid fills AFTER soft rules so primary orange buttons stay opaque */
+    [class*="bg-orange-500"], [class*="bg-orange-600"], [class*="bg-orange-400"], [class*="bg-orange-700"],
+    [class*="bg-[#f06424]"], [class*="bg-[#FF6900]"], [class*="bg-[#f97316]"], [class*="bg-[#ea580c]"] {
+      background-color: ${accent500} !important;
+      background-image: none !important;
+      opacity: 1 !important;
+      color: #ffffff !important;
+    }
+    [class*="hover:bg-orange-500"]:hover, [class*="hover:bg-orange-600"]:hover {
+      background-color: ${accent600} !important;
+      opacity: 1 !important;
+    }
+
+    /* Sidebar active chrome + ALL nav icons */
+    [data-sidebar="menu-button"][data-active="true"],
+    [data-sidebar="menu-sub-button"][data-active="true"],
+    [data-slot="sidebar"] [data-active="true"] {
+      border-color: ${accent500} !important;
+      --tw-border-opacity: 1;
+    }
+    [data-sidebar="menu-button"][data-active="true"],
+    [data-side="left"] [data-sidebar="menu-button"][data-active="true"],
+    [data-side="right"] [data-sidebar="menu-button"][data-active="true"] {
+      box-shadow: inset 4px 0 0 ${accent500} !important;
+    }
+    [data-side="right"] [data-sidebar="menu-button"][data-active="true"] {
+      box-shadow: inset -4px 0 0 ${accent500} !important;
+    }
+    .sidebar-collapsed-flyout-list a[data-active="true"],
+    .sidebar-collapsed-flyout-single button[data-active="true"] {
+      background: color-mix(in srgb, ${accent500} 18%, transparent) !important;
+      color: ${accent500} !important;
+    }
+    .app-sidebar-aistudio .kipu-nav-row[data-active],
+    .app-sidebar-aistudio .kipu-nav-row[data-active="true"],
+    .app-sidebar-aistudio .kipu-nav-row[data-state="open"],
+    .app-sidebar-aistudio [data-sidebar="menu-button"][data-active="true"],
+    .app-sidebar-aistudio [data-sidebar="menu-button"][data-state="open"] {
+      color: ${scale['400']} !important;
+      border-color: ${accent500} !important;
+    }
+    .app-sidebar-aistudio .kipu-nav-icon svg,
+    .app-sidebar-aistudio .kipu-nav-row[data-active] .kipu-nav-icon svg,
+    .app-sidebar-aistudio .kipu-nav-row[data-active="true"] .kipu-nav-icon svg,
+    .app-sidebar-aistudio .kipu-nav-row[data-state="open"] .kipu-nav-icon svg,
+    .app-sidebar-aistudio .kipu-nav-row[data-active] .kipu-nav-label,
+    .app-sidebar-aistudio .kipu-nav-row[data-active="true"] .kipu-nav-label,
+    .app-sidebar-aistudio .kipu-nav-row[data-state="open"] .kipu-nav-label,
+    .app-sidebar-aistudio .kipu-nav-row[data-active] .kipu-nav-chevron,
+    .app-sidebar-aistudio .kipu-nav-row[data-active="true"] .kipu-nav-chevron,
+    .app-sidebar-aistudio .kipu-nav-row[data-state="open"] .kipu-nav-chevron,
+    .app-sidebar-aistudio [data-sidebar="menu-button"][data-state="open"] svg,
+    .app-sidebar-aistudio [data-sidebar="menu-button"][data-active="true"] svg,
+    .app-sidebar-aistudio .app-sidebar-user-avatar {
+      color: ${scale['400']} !important;
+    }
+    .app-sidebar-aistudio .kipu-nav-row[data-active] .kipu-nav-icon svg,
+    .app-sidebar-aistudio .kipu-nav-row[data-active="true"] .kipu-nav-icon svg,
+    .app-sidebar-aistudio .kipu-nav-row[data-state="open"] .kipu-nav-icon svg {
+      color: ${accent500} !important;
+      stroke: ${accent500} !important;
+    }
+    .app-sidebar-aistudio i.kipu-sub-dot.is-active,
+    .app-sidebar-aistudio .app-sidebar-sub-dot.is-active {
+      background: ${accent500} !important;
+      background-color: ${accent500} !important;
+    }
+    .app-sidebar-aistudio .app-sidebar-brand-mark {
+      background: ${accent500} !important;
+    }
+
     table thead[class*="bg-[#FF6900]"] th,
     table thead[class*="bg-[#ff6900]"] th,
     table thead[class*="bg-[#f06424]"] th,
+    table thead[class*="bg-orange-500"] th,
     table th[class*="bg-[#FF6900]"],
-    table th[class*="bg-[#f06424]"] {
+    table th[class*="bg-[#f06424]"],
+    table th[class*="bg-orange-500"] {
       background-color: ${accent500} !important;
       color: #fff !important;
+    }
+
+    /* Login page brand surfaces */
+    .login-submit {
+      background: linear-gradient(135deg, #0f172a, ${accent600}) !important;
+      box-shadow: 0 18px 42px color-mix(in srgb, ${accent500} 25%, transparent) !important;
+    }
+    .login-submit:hover {
+      box-shadow: 0 22px 54px color-mix(in srgb, ${accent500} 32%, transparent) !important;
+    }
+    .login-ambient-orb-b {
+      background: color-mix(in srgb, ${accent500} 22%, transparent) !important;
+    }
+    .login-form-panel-glow {
+      background:
+        radial-gradient(circle at 70% 0%, color-mix(in srgb, ${accent500} 12%, transparent), transparent 42%),
+        linear-gradient(180deg, rgb(255 255 255 / 72%), rgb(248 250 252 / 38%)) !important;
+    }
+    .login-brand-mark,
+    .login-eyebrow,
+    .login-card-header h1 span,
+    .login-support-head-title,
+    .login-support-row-text {
+      color: ${accent500} !important;
+    }
+    .login-support-row.is-whatsapp,
+    .login-lang-pill[aria-pressed="true"],
+    .login-dot.is-active {
+      background: ${accent500} !important;
+      border-color: ${accent500} !important;
+    }
+    .accent-original-btn {
+      background: ${accent500} !important;
+      background-color: ${accent500} !important;
+    }
+
+    /* Generic focus / selection tint */
+    ::selection {
+      background: color-mix(in srgb, ${accent500} 28%, transparent);
+    }
+    input:focus, textarea:focus, select:focus {
+      border-color: ${accent500} !important;
+      outline-color: ${accent500};
     }
   `;
 }
@@ -177,6 +406,23 @@ function clearInlineAccent(root: HTMLElement) {
     '--accent',
     '--accent-foreground',
     '--ring',
+    '--sidebar-primary',
+    '--sidebar-ring',
+    '--sidebar-accent',
+    '--color-sidebar-primary',
+    '--color-sidebar-ring',
+    '--color-brand',
+    '--color-brand-hover',
+    '--color-brand-soft',
+    '--color-primary',
+    '--departments-blue',
+    '--million-blue',
+    '--ds-brand-600',
+    '--ui-brand',
+    '--ui-brand-hover',
+    '--ui-brand-soft',
+    '--erp-sidebar-active',
+    '--theme-focus-ring',
   ];
   for (const step of Object.keys(ORIGINAL_ORANGE_SCALE)) {
     keys.push(`--color-orange-${step}`, `--mahaly-accent-${step}`);
@@ -190,25 +436,15 @@ function applyDefaultAccent(doc: Document) {
   clearInlineAccent(root);
   clearHexBridgeStyle(doc);
 
-  // Pin Tailwind orange back to the exact original shades
   for (const [step, value] of Object.entries(ORIGINAL_ORANGE_SCALE)) {
     root.style.setProperty(`--color-orange-${step}`, value);
     root.style.setProperty(`--mahaly-accent-${step}`, value);
   }
 
-  root.style.setProperty('--mahaly-accent', DEFAULT_ACCENT);
-  root.style.setProperty('--mahaly-accent-hover', ORIGINAL_ORANGE_SCALE['600']);
-  root.style.setProperty('--mahaly-accent-soft', ORIGINAL_ORANGE_SCALE['50']);
-  root.dataset.accent = DEFAULT_ACCENT;
-
-  // Shell brand back to original indigo
-  root.style.setProperty('--theme-brand', ORIGINAL_SHELL_BRAND.brand);
-  root.style.setProperty('--theme-brand-hover', ORIGINAL_SHELL_BRAND.hover);
-  root.style.setProperty('--theme-brand-soft', ORIGINAL_SHELL_BRAND.soft);
-  root.style.setProperty('--primary', ORIGINAL_SHELL_BRAND.brand);
-  root.style.setProperty('--accent', ORIGINAL_SHELL_BRAND.soft);
-  root.style.setProperty('--accent-foreground', ORIGINAL_SHELL_BRAND.hover);
-  root.style.removeProperty('--ring');
+  setShellAccentVars(root, {
+    ...ORIGINAL_ORANGE_SCALE,
+    '500': DEFAULT_ACCENT,
+  });
 
   return DEFAULT_ACCENT;
 }
@@ -222,26 +458,8 @@ export function applyAccentColor(hex: string, doc: Document = document) {
 
   const scale = buildAccentScale(normalized);
   const root = doc.documentElement;
-
-  root.style.setProperty('--mahaly-accent', scale['500']);
-  root.style.setProperty('--mahaly-accent-hover', scale['600']);
-  root.style.setProperty('--mahaly-accent-soft', scale['50']);
-  root.dataset.accent = scale['500'];
-
-  for (const [step, value] of Object.entries(scale)) {
-    root.style.setProperty(`--color-orange-${step}`, value);
-    root.style.setProperty(`--mahaly-accent-${step}`, value);
-  }
-
-  root.style.setProperty('--theme-brand', scale['500']);
-  root.style.setProperty('--theme-brand-hover', scale['600']);
-  root.style.setProperty('--theme-brand-soft', scale['50']);
-  root.style.setProperty('--primary', scale['500']);
-  root.style.setProperty('--accent', scale['50']);
-  root.style.setProperty('--accent-foreground', scale['700']);
-  root.style.setProperty('--ring', scale['500']);
-
-  ensureHexBridgeStyle(doc, scale['500'], scale['600']);
+  setShellAccentVars(root, scale);
+  ensureHexBridgeStyle(doc, scale['500'], scale['600'], scale['50'], scale);
   return scale['500'];
 }
 
@@ -269,17 +487,8 @@ export function saveAndApplyAccent(hex: string): string {
   return applied;
 }
 
-/** Boot: apply saved accent (one-time restore to original orange if needed). */
+/** Boot: apply saved accent across the whole app (login included). */
 export function initAccentFromStorage(doc: Document = document) {
-  const RESTORE_FLAG = 'mahaly_accent_restored_original_v1';
-  try {
-    if (!localStorage.getItem(RESTORE_FLAG)) {
-      localStorage.setItem(ACCENT_STORAGE_KEY, DEFAULT_ACCENT);
-      localStorage.setItem(RESTORE_FLAG, '1');
-    }
-  } catch {
-    /* ignore */
-  }
   return applyAccentColor(getStoredAccent(), doc);
 }
 

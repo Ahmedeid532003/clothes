@@ -158,7 +158,7 @@ export function SupplierDetailsModal({ isOpen, onClose, supplier, lang, groups =
                   </div>
                   <div className="space-y-1.5 w-full">
                     <label className="block text-[11px] font-extrabold text-[#0b0b0b] uppercase tracking-wider">{isAr ? 'هاتف ارسال الجرود والمتابعه' : 'Phone for Inventory & Follow-up'}</label>
-                    <input type="text" value={n.whatsapp || n.phone || ''} readOnly dir="ltr" className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs bg-slate-50 font-bold text-emerald-700 outline-none shadow-sm font-mono cursor-default" />
+                    <input type="text" value={n.whatsapp || ''} readOnly dir="ltr" className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs bg-slate-50 font-bold text-emerald-700 outline-none shadow-sm font-mono cursor-default" />
                   </div>
                   <div className="space-y-1.5 w-full">
                     <div className="flex items-center justify-between mb-1">
@@ -168,11 +168,11 @@ export function SupplierDetailsModal({ isOpen, onClose, supplier, lang, groups =
                         <span className={cn('text-[10px] font-black', autoSend ? 'text-orange-600' : 'text-slate-400')}>{isAr ? 'ارسال الجرود آلياً' : 'Auto Send'}</span>
                       </label>
                     </div>
-                    <input type="text" value={n.inventoryDay || (isAr ? 'السبت' : 'Saturday')} readOnly className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs bg-slate-50 font-bold text-slate-800 outline-none shadow-sm cursor-default" />
+                    <input type="text" value={n.inventoryDay || '—'} readOnly className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs bg-slate-50 font-bold text-slate-800 outline-none shadow-sm cursor-default" />
                   </div>
                   <div className="space-y-1.5 w-full md:col-span-2">
                     <label className="block text-[11px] font-extrabold text-[#0b0b0b] uppercase tracking-wider">{isAr ? 'عنوان المورد' : 'Supplier Address'}</label>
-                    <input type="text" value={n.address || (isAr ? 'القاهرة - مصر' : 'Cairo, Egypt')} readOnly className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs bg-slate-50 font-bold text-slate-800 outline-none shadow-sm cursor-default" />
+                    <input type="text" value={n.address || '—'} readOnly className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs bg-slate-50 font-bold text-slate-800 outline-none shadow-sm cursor-default" />
                   </div>
                   <div className="space-y-1.5 w-full">
                     <label className="block text-[11px] font-extrabold text-[#0b0b0b] uppercase tracking-wider">{isAr ? 'الشخص المسئول' : 'Contact Person'}</label>
@@ -186,17 +186,17 @@ export function SupplierDetailsModal({ isOpen, onClose, supplier, lang, groups =
                         <span className={cn('text-[10px] font-black', printShort ? 'text-orange-600' : 'text-slate-400')}>{isAr ? 'طباعه الاسم على الباركود' : 'Print on Barcode'}</span>
                       </label>
                     </div>
-                    <input type="text" value={n.shortName || n.name || '—'} readOnly className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs bg-slate-50 font-bold text-slate-800 outline-none shadow-sm cursor-default" />
+                    <input type="text" value={n.shortName || '—'} readOnly className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs bg-slate-50 font-bold text-slate-800 outline-none shadow-sm cursor-default" />
                   </div>
                   <div className="space-y-1.5 w-full">
                     <label className="block text-[11px] font-extrabold text-[#0b0b0b] uppercase tracking-wider">{isAr ? 'الاسم المستخدم لكتابه الشيكات' : 'Name for Checks'}</label>
-                    <input type="text" value={n.checkName || n.name || '—'} readOnly className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs bg-slate-50 font-bold text-slate-800 outline-none shadow-sm cursor-default" />
+                    <input type="text" value={n.checkName || '—'} readOnly className="w-full h-[35px] border border-gray-300 rounded-[5px] py-1 px-3 text-xs bg-slate-50 font-bold text-slate-800 outline-none shadow-sm cursor-default" />
                   </div>
                   <div className="space-y-1.5 w-full">
                     <label className="block text-[11px] font-extrabold text-[#0b0b0b] uppercase tracking-wider truncate">{isAr ? 'نسبه هامش الربح لاصناف المورد' : 'Profit Margin %'}</label>
                     <div className="w-full h-[35px] border-2 border-emerald-500 rounded-[5px] bg-slate-50 shadow-sm flex items-center justify-center gap-[20px] px-3" dir="ltr">
                       <span className="text-emerald-600 font-black text-xs select-none">%</span>
-                      <span className="text-emerald-600 font-black text-xs">{n.profitMargin !== undefined ? n.profitMargin : 40}</span>
+                      <span className="text-emerald-600 font-black text-xs">{n.profitMargin !== undefined && n.profitMargin !== null ? n.profitMargin : '—'}</span>
                     </div>
                   </div>
                   <div className="space-y-1.5 w-full col-span-full">

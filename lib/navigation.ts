@@ -16,9 +16,20 @@ export const ANALYTICS_NAV = [
   { id: 'home', tab: 'home' },
 ] as const;
 
-export const SETTINGS_NAV = [
-  { id: 'settings', tab: 'settings' },
-] as const;
+/** الإعدادات — الضبط أولاً ثم عناصر Studio (ma7aly-erp.ai.studio) */
+export const SETTINGS_NAV: NavItem[] = [
+  {
+    id: 'settings',
+    items: [
+      { id: 'control', tab: 'interface-settings' },
+      { id: 'generalSettings', tab: 'general-settings' },
+      { id: 'settingsUsers', tab: 'settings-users' },
+      { id: 'permissionGroups', tab: 'permission-groups' },
+      { id: 'userPermissions', tab: 'user-permissions' },
+      { id: 'userActivity', tab: 'user-activity' },
+    ],
+  },
+];
 
 /** التقارير — AI Studio hub + report category screens */
 export const REPORTS_NAV: NavItem[] = [
@@ -36,10 +47,11 @@ export const REPORTS_NAV: NavItem[] = [
   },
 ];
 
-/** مساعدة — يفتح الإعدادات / واجهة المساعدة */
-export const HELP_NAV = [
-  { id: 'help', tab: 'settings' },
-] as const;
+export const SETTINGS_TABS = SETTINGS_NAV[0].items.map((i) => i.tab);
+
+export function isSettingsRoute(tab: string): boolean {
+  return tab === 'settings' || tab === 'control' || SETTINGS_TABS.includes(tab);
+}
 
 /** 10 V13 employees branches — same order as Studio الموظفين submenus */
 export const HR_NAV: NavItem[] = [
@@ -62,8 +74,8 @@ export const HR_NAV: NavItem[] = [
 
 /** عناصر إدارة المنتجات — تظهر تحت «المنتجات» في الشريط الجانبي (مثل المبيعات) */
 export const MANAGEMENT_NAV: NavSubItem[] = [
-  { id: 'pmCategories', tab: 'product-categories' },
   { id: 'pmProducts', tab: 'products-list' },
+  { id: 'pmCategories', tab: 'product-categories' },
   { id: 'pmComposite', tab: 'composite-items' },
   { id: 'pmBundled', tab: 'bundled-items' },
   { id: 'pmTransfer', tab: 'item-transfer' },
@@ -160,6 +172,7 @@ export const VOUCHERS_NAV: NavItem[] = [
       { id: 'ownerWithdrawals', tab: 'owner-withdrawals' },
       { id: 'ownerDeposits', tab: 'owner-deposits' },
       { id: 'bankDeposits', tab: 'bank-deposits' },
+      { id: 'voucherPaymentSystems', tab: 'voucher-payment-systems' },
       { id: 'voucherInstallments', tab: 'voucher-installments' },
       { id: 'voucherCustomerPayments', tab: 'voucher-customer-payments' },
     ],

@@ -56,6 +56,7 @@ export type ExpenseTypePayload = {
   branch?: string | null;
   department?: string | null;
   notes?: string;
+  is_active?: boolean;
 };
 
 export const expenseTypesApi = {
@@ -304,7 +305,14 @@ export const cashShiftsApi = {
   activeUsers: () => apiFetch<ActiveShiftUser[]>('/accounting/cash-shifts/active/'),
   posGate: () => apiFetch<PosShiftGate>('/accounting/cash-shifts/pos-gate/'),
   openOptions: () => apiFetch<ShiftOpenOptions>('/accounting/cash-shifts/open-options/'),
-  myOpen: () => apiFetch<CashShiftDto | null>('/accounting/cash-shifts/my-open/'),
+  myOpen: async () => {
+    const row = await apiFetch<CashShiftDto | null | Record<string, never>>(
+      '/accounting/cash-shifts/my-open/',
+    );
+    // Empty HTTP body is parsed as {} — treat as no open shift.
+    if (!row || typeof row !== 'object' || !('id' in row) || !row.id) return null;
+    return row as CashShiftDto;
+  },
   detail: (id: string) => apiFetch<CashShiftDto>(`/accounting/cash-shifts/${id}/`),
   dailyReport: (id: string) =>
     apiFetch<CashierDailyReportDto>(`/accounting/cash-shifts/${id}/daily-report/`),
@@ -556,6 +564,32 @@ export const chartOfAccountsApi = {
     const sp = new URLSearchParams(params);
     return apiFetch<{ code: string }>(`/accounting/chart-of-accounts/next-code/?${sp}`);
   },
+};
+
+export type EstablishmentOwnerDto = {
+  id: string;
+  code?: string;
+  name_ar: string;
+  name_en: string;
+  phone: string;
+  notes: string;
+  is_active: boolean;
+};
+
+export const establishmentOwnersApi = {
+  list: () => apiFetch<EstablishmentOwnerDto[]>('/accounting/establishment-owners/'),
+  create: (payload: Record<string, unknown>) =>
+    apiFetch<EstablishmentOwnerDto>('/accounting/establishment-owners/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  update: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<EstablishmentOwnerDto>(`/accounting/establishment-owners/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  remove: (id: string) =>
+    apiFetch<void>(`/accounting/establishment-owners/${id}/`, { method: 'DELETE' }),
 };
 
 export const currenciesApi = {

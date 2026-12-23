@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   Search,
@@ -19,6 +19,7 @@ import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
 import { ExportDataButton } from './ui/ExportDataButton';
 import { AccountMovementModal, type Movement } from './AccountMovementModal';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 
 export type Lang = 'ar' | 'en';
 
@@ -82,6 +83,12 @@ export type StudioLedgerConfig<T extends { id: string; balance?: number; [key: s
   buildMovements: (row: T, isAr: boolean) => Movement[];
   newRowDefaults?: Partial<T>;
   renderCellExtra?: (row: T, key: string, isAr: boolean) => React.ReactNode | null;
+  /** Optional Turso/API hooks — when set, add/edit/delete wait for backend success. */
+  loadRows?: () => Promise<T[]>;
+  persistRow?: (row: T, isNew: boolean) => Promise<T>;
+  deleteRow?: (id: string) => Promise<void>;
+  /** عند الإضافة: املأ حقل code تلقائياً (قابل للتعديل). */
+  suggestCode?: () => Promise<string>;
 };
 
 function money(n: number) {
@@ -104,6 +111,9 @@ export function StudioLedgerTab<T extends { id: string; balance?: number; [key: 
     idPrefix,
     buildMovements,
     newRowDefaults,
+    loadRows,
+    persistRow,
+    deleteRow,
   } = config;
 
   const tableFields = fields.filter((f) => !f.formOnly);
@@ -111,6 +121,7 @@ export function StudioLedgerTab<T extends { id: string; balance?: number; [key: 
 
   const [toast, setToast] = useState<string | null>(null);
   const [rows, setRows] = useState<T[]>(initialRows);
+  const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
   const [movementFor, setMovementFor] = useState<T | null>(null);
@@ -132,6 +143,52 @@ export function StudioLedgerTab<T extends { id: string; balance?: number; [key: 
   const notify = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
+  };
+
+  useEffect(() => {
+    if (!loadRows) return;
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const data = await loadRows();
+        if (!cancelled) setRows(data);
+      } catch (err) {
+        console.error(err);
+        if (!cancelled) {
+          notify(
+            isAr ? 'تعذر تحميل البيانات من الخادم' : 'Failed to load data from server',
+          );
+        }
+      }
+    };
+    // انتظر JWT من الصفحة الأم قبل التحميل (iframe) — وإلا تبقى القائمة فارغة
+    const stop = whenCanvasAuthReady('mahaly-accounts-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadRows]);
+
+  const ensureCanvasAuth = async (): Promise<boolean> => {
+    try {
+      if (localStorage.getItem('access_token')) return true;
+    } catch {
+      /* ignore */
+    }
+    try {
+      window.parent?.postMessage({ type: 'accounts-v13-ready' }, window.location.origin);
+    } catch {
+      /* ignore */
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    try {
+      return Boolean(localStorage.getItem('access_token'));
+    } catch {
+      return false;
+    }
   };
 
   const resetHeaderFilters = () => {
@@ -177,6 +234,17 @@ export function StudioLedgerTab<T extends { id: string; balance?: number; [key: 
     }
     setForm(next);
     setModalOpen(true);
+    if (config.suggestCode && formFields.some((f) => f.key === 'code')) {
+      void config
+        .suggestCode()
+        .then((code) => {
+          if (!code) return;
+          setForm((prev) => ({ ...prev, code: prev.code?.trim() ? prev.code : code }));
+        })
+        .catch(() => {
+          /* keep empty — backend can still auto-assign */
+        });
+    }
   };
 
   const openEdit = (row: T) => {
@@ -189,38 +257,66 @@ export function StudioLedgerTab<T extends { id: string; balance?: number; [key: 
     setModalOpen(true);
   };
 
-  const onSubmit = (e: React.FormEvent) => {
+  const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     for (const f of formFields) {
       if (f.required && !String(form[f.key] ?? '').trim()) return;
     }
-    if (editing) {
-      setRows((prev) =>
-        prev.map((r) => {
-          if (r.id !== editing.id) return r;
-          const patch: Record<string, unknown> = {};
-          formFields.forEach((f) => {
-            patch[f.key] = f.kind === 'number' ? Number(form[f.key] || 0) : form[f.key];
-          });
-          return { ...r, ...patch };
-        }),
+    if (saving) return;
+    const isNew = !editing;
+    const patch: Record<string, unknown> = editing
+      ? { ...editing }
+      : { id: `${idPrefix}${Date.now()}`, balance: 0 };
+    formFields.forEach((f) => {
+      patch[f.key] = f.kind === 'number' ? Number(form[f.key] || 0) : form[f.key];
+    });
+    const draft = patch as T;
+    setSaving(true);
+    try {
+      if (persistRow && !(await ensureCanvasAuth())) {
+        throw new Error(
+          isAr
+            ? 'انتهت الجلسة أو لم يُحفظ توكن الدخول. أعد تسجيل الدخول ثم حاول الحفظ.'
+            : 'Session expired or auth token missing. Sign in again and retry.',
+        );
+      }
+      const saved = persistRow ? await persistRow(draft, isNew) : draft;
+      if (isNew) {
+        setRows((prev) => [...prev.filter((r) => r.id !== saved.id), saved]);
+        notify(isAr ? config.savedAddAr : config.savedAddEn);
+      } else {
+        setRows((prev) => prev.map((r) => (r.id === editing!.id || r.id === saved.id ? saved : r)));
+        notify(isAr ? config.savedEditAr : config.savedEditEn);
+      }
+      setModalOpen(false);
+    } catch (err) {
+      console.error(err);
+      notify(
+        isAr
+          ? `تعذر الحفظ: ${err instanceof Error ? err.message : String(err)}`
+          : `Save failed: ${err instanceof Error ? err.message : String(err)}`,
       );
-      notify(isAr ? config.savedEditAr : config.savedEditEn);
-    } else {
-      const patch: Record<string, unknown> = { id: `${idPrefix}${Date.now()}`, balance: 0 };
-      formFields.forEach((f) => {
-        patch[f.key] = f.kind === 'number' ? Number(form[f.key] || 0) : form[f.key];
-      });
-      setRows((prev) => [{ ...(patch as T) }, ...prev]);
-      notify(isAr ? config.savedAddAr : config.savedAddEn);
+    } finally {
+      setSaving(false);
     }
-    setModalOpen(false);
   };
 
-  const onDelete = (id: string) => {
-    if (!window.confirm(isAr ? config.deleteConfirmAr : config.deleteConfirmEn)) return;
-    setRows((prev) => prev.filter((r) => r.id !== id));
-    notify(isAr ? 'تم الحذف بنجاح' : 'Deleted successfully');
+  const onDelete = async (id: string) => {
+    const { confirmDelete } = await import('@/components/ui/confirm-dialog');
+    const ok = await confirmDelete(isAr ? config.deleteConfirmAr : config.deleteConfirmEn, { isAr });
+    if (!ok) return;
+    try {
+      if (deleteRow) await deleteRow(id);
+      setRows((prev) => prev.filter((r) => r.id !== id));
+      notify(isAr ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (err) {
+      console.error(err);
+      notify(
+        isAr
+          ? `تعذر الحذف: ${err instanceof Error ? err.message : String(err)}`
+          : `Delete failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   };
 
   const renderCell = (row: T, key: string) => {
@@ -679,10 +775,14 @@ export function StudioLedgerTab<T extends { id: string; balance?: number; [key: 
               <div className="px-4 py-3 bg-[#f3f4f6] border-t border-slate-200 flex justify-between items-center shrink-0">
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-[#FF6900] hover:bg-orange-600 text-white font-bold text-xs rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                  disabled={saving}
+                  className={cn(
+                    'px-5 py-2 bg-[#FF6900] hover:bg-orange-600 text-white font-bold text-xs rounded-lg transition-all flex items-center gap-1.5 shadow-2xs',
+                    saving ? 'opacity-60 cursor-not-allowed pointer-events-none' : 'cursor-pointer',
+                  )}
                 >
                   <Save size={16} />
-                  <span>{isAr ? 'حفظ البيانات' : 'Save Data'}</span>
+                  <span>{saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ البيانات' : 'Save Data'}</span>
                 </button>
                 <button
                   type="button"

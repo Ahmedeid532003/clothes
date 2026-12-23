@@ -34,6 +34,13 @@ class Product(models.Model):
         blank=True,
         related_name="products",
     )
+    item = models.ForeignKey(
+        "ProductItem",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="products",
+    )
     supplier = models.ForeignKey(
         "Supplier",
         on_delete=models.SET_NULL,
@@ -62,6 +69,32 @@ class Product(models.Model):
         max_digits=6, decimal_places=2, default=Decimal("0"),
         help_text="نسبة حد الطلب من المبيعات",
     )
+    reorder_qty = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0"),
+        help_text="حد الطلب بالكمية (قطعة)",
+    )
+    show_in_store = models.BooleanField(default=True)
+    COMMISSION_NONE = "none"
+    COMMISSION_FIXED = "fixed"
+    COMMISSION_PERCENT = "percent"
+    COMMISSION_CHOICES = (
+        (COMMISSION_NONE, "بدون"),
+        (COMMISSION_FIXED, "مبلغ ثابت"),
+        (COMMISSION_PERCENT, "نسبة مئوية"),
+    )
+    commission_type = models.CharField(
+        max_length=16, choices=COMMISSION_CHOICES, default=COMMISSION_NONE
+    )
+    commission_value = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0")
+    )
+    main_image = models.ImageField(
+        upload_to="products/%Y/%m/", blank=True, null=True
+    )
+    gallery = models.JSONField(default=list, blank=True)
+    extra_units = models.JSONField(default=list, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -461,6 +494,13 @@ class CompositeProduct(models.Model):
     offer_price = models.DecimalField(
         max_digits=12, decimal_places=2, null=True, blank=True
     )
+    classification = models.ForeignKey(
+        "ProductClassification",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="composite_products",
+    )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -528,6 +568,8 @@ class PriceAdjustment(models.Model):
         blank=True,
         help_text="صافي أثر التعديل على حساب المورد (موجب = زيادة المديونية)",
     )
+    notes = models.TextField(blank=True, default="")
+    is_bulk = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         "User", on_delete=models.SET_NULL, null=True, related_name="price_adjustments"
     )

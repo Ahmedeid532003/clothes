@@ -4,6 +4,8 @@ backend/__pycache__/
 backend/**/__pycache__/
 backend/staticfiles/
 backend/media/
+backend/turso_bootstrap.sqlite3
+backend/turso_bootstrap.sql
 *.pyc
 build/
 dist/
@@ -36,3 +38,4 @@ release/mahalyerp-*.zip
 deploy-log.txt
 
 .cf-deploy-env.ps1
+.vercel

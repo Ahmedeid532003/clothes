@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db.models import Sum
 from django.utils import timezone
 
-_USING = "tenant"
+_USING = erp_alias()
 _MONEY = Decimal("0.01")
 _POSTED_VOUCHER = ("posted", "approved")
 

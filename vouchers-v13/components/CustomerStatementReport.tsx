@@ -42,56 +42,8 @@ type LedgerRow = {
   notes: string;
 };
 
-function buildLedger(customer: StatementCustomer): LedgerRow[] {
-  const opening = customer.previousBalance ?? customer.currentBalance + (customer.installmentValue ?? 0);
-  const inst = customer.installmentValue ?? 500;
-  const rows: LedgerRow[] = [
-    {
-      id: '1',
-      date: '01/01/2026',
-      docNo: 'OPEN',
-      descAr: 'رصيد افتتاحي',
-      descEn: 'Opening Balance',
-      debit: opening,
-      credit: null,
-      balance: opening,
-      notes: '',
-    },
-    {
-      id: '2',
-      date: '15/01/2026',
-      docNo: 'INV-8801',
-      descAr: 'فاتورة بيع بالتقسيط',
-      descEn: 'Installment Sale Invoice',
-      debit: inst * 2,
-      credit: null,
-      balance: opening + inst * 2,
-      notes: customer.code,
-    },
-    {
-      id: '3',
-      date: '01/02/2026',
-      docNo: 'COL-1001',
-      descAr: 'تحصيل قسط',
-      descEn: 'Installment Collection',
-      debit: null,
-      credit: inst,
-      balance: opening + inst,
-      notes: 'يناير-25',
-    },
-    {
-      id: '4',
-      date: '01/03/2026',
-      docNo: 'COL-1002',
-      descAr: 'تحصيل قسط',
-      descEn: 'Installment Collection',
-      debit: null,
-      credit: Math.min(inst, customer.currentBalance || inst),
-      balance: customer.currentBalance,
-      notes: 'فبراير-25',
-    },
-  ];
-  return rows;
+function buildLedger(_customer: StatementCustomer): LedgerRow[] {
+  return [];
 }
 
 type Props = {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Landmark,
   Plus,
@@ -22,10 +22,19 @@ import {
 import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
 import { ExportDataButton } from './ui/ExportDataButton';
+import {
+  loadCanvasBankAccounts,
+  persistCanvasBankAccount,
+  removeCanvasBankAccount,
+  type CanvasBankAccount,
+} from '@/lib/canvas/bankAccountPersistence';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 
 type Lang = 'ar' | 'en';
 type BankAccount = {
   id: string;
+  apiId?: string;
+  bankId?: string;
   bankName: string;
   accountNumber: string;
   iban: string;
@@ -47,100 +56,25 @@ type Movement = {
   branch: string;
 };
 
-const INITIAL_ACCOUNTS: BankAccount[] = [
-  {
-    id: 'BNK1',
-    bankName: 'البنك الأهلي المصري',
-    accountNumber: '1029384756101',
-    iban: 'EG3800020001029384756101001',
-    employeeName: 'أحمد محمود',
-    balance: 154000,
-  },
-  {
-    id: 'BNK2',
-    bankName: 'بنك مصر',
-    accountNumber: '5678123499002',
-    iban: 'EG1900030005678123499002001',
-    employeeName: 'سارة خالد',
-    balance: 82850.5,
-  },
-  {
-    id: 'BNK3',
-    bankName: 'بنك QNB الأهلي',
-    accountNumber: '9988776633003',
-    iban: 'EG5400100009988776633003001',
-    employeeName: 'محمد عادل',
-    balance: 45000,
-  },
-  {
-    id: 'BNK4',
-    bankName: 'بنك CIB التجاري الدولي',
-    accountNumber: '4433221100004',
-    iban: 'EG1200050004433221100004001',
-    employeeName: 'منى عبد الرحمن',
-    balance: 29520,
-  },
-];
+function bankAccountFromCanvas(c: CanvasBankAccount): BankAccount {
+  return {
+    id: c.id,
+    apiId: c.apiId,
+    bankId: c.bankId,
+    bankName: c.bankName,
+    accountNumber: c.accountNumber,
+    iban: c.iban,
+    employeeName: c.employeeName,
+    balance: c.balance,
+  };
+}
 
 function money(n: number) {
   return `${n.toLocaleString('ar-EG', { minimumFractionDigits: 2 })} ج.م`;
 }
 
 function buildMovements(bank: BankAccount, isAr: boolean): Movement[] {
-  return [
-    {
-      id: 'bm1',
-      date: '2026-10-01',
-      docNo: 'DEP-2026-001',
-      docType: isAr ? 'إيداع بنكي' : 'Bank Deposit',
-      statement: isAr
-        ? `إيداع نقدي بالحساب البنكي (${bank.bankName})`
-        : `Cash deposit to bank account (${bank.bankName})`,
-      party: isAr ? 'إيداع خزينة الشركة' : 'Treasury Deposit',
-      type: 'in',
-      amount: 50000,
-      branch: 'cairo',
-    },
-    {
-      id: 'bm2',
-      date: '2026-10-03',
-      docNo: 'CHK-2026-012',
-      docType: isAr ? 'تحصيل شيك عميل' : 'Cheque Collection',
-      statement: isAr
-        ? 'تحصيل شيك مقبول الدفع رقم #CHK-012 من شركة المستقبل'
-        : 'Collected Cheque #CHK-012 from Al-Mustaqbal Co.',
-      party: isAr ? 'شركة المستقبل' : 'Al-Mustaqbal Co.',
-      type: 'in',
-      amount: 25000,
-      branch: 'cairo',
-    },
-    {
-      id: 'bm3',
-      date: '2026-10-05',
-      docNo: 'TRF-2026-088',
-      docType: isAr ? 'تحويل بنكي صادرة' : 'Bank Wire Transfer',
-      statement: isAr
-        ? 'تحويل بنكي لسداد مستحقات توريد خامات للمورد (شركة المصرية للصناعات)'
-        : 'Wire transfer payment for raw material supplier',
-      party: isAr ? 'شركة المصرية للصناعات' : 'Egyptian Industries Co.',
-      type: 'out',
-      amount: 18000,
-      branch: 'giza',
-    },
-    {
-      id: 'bm4',
-      date: '2026-10-07',
-      docNo: 'WDR-2026-104',
-      docType: isAr ? 'سحب نقدي للخرينة' : 'Cash Withdrawal',
-      statement: isAr
-        ? 'سحب نقدي لتغذية خزينة الفرع الرئيسي'
-        : 'Cash withdrawal for main branch treasury',
-      party: isAr ? 'خزينة الفرع الرئيسي' : 'Main Branch Treasury',
-      type: 'out',
-      amount: 10000,
-      branch: 'cairo',
-    },
-  ];
+  return [];
 }
 
 function BankMovementModal({
@@ -493,12 +427,13 @@ function BankMovementModal({
 export function BankAccountsTab({ lang }: { lang: Lang }) {
   const isAr = lang === 'ar';
   const [toast, setToast] = useState<string | null>(null);
-  const [rows, setRows] = useState<BankAccount[]>(INITIAL_ACCOUNTS);
+  const [rows, setRows] = useState<BankAccount[]>([]);
   const [search, setSearch] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
   const [movementFor, setMovementFor] = useState<BankAccount | null>(null);
   const [editing, setEditing] = useState<BankAccount | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [bankName, setBankName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
@@ -522,6 +457,26 @@ export function BankAccountsTab({ lang }: { lang: Lang }) {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const list = await loadCanvasBankAccounts();
+        if (cancelled) return;
+        setRows(list.map(bankAccountFromCanvas));
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const stop = whenCanvasAuthReady('mahaly-accounts-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, []);
 
   const resetHeaderFilters = () => {
     setFBank('');
@@ -573,41 +528,69 @@ export function BankAccountsTab({ lang }: { lang: Lang }) {
     setModalOpen(true);
   };
 
-  const onSubmit = (e: React.FormEvent) => {
+  const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!bankName.trim() || !accountNumber.trim()) return;
-    if (editing) {
-      setRows((prev) =>
-        prev.map((r) =>
-          r.id === editing.id
-            ? { ...r, bankName, accountNumber, iban, employeeName }
-            : r,
-        ),
-      );
-      notify(isAr ? 'تم تعديل حساب البنك بنجاح' : 'Bank account updated successfully');
-    } else {
-      setRows((prev) => [
-        {
-          id: `BNK${Date.now()}`,
-          bankName,
-          accountNumber,
-          iban,
-          employeeName,
-          balance: 0,
-        },
-        ...prev,
-      ]);
-      notify(isAr ? 'تم إضافة حساب بنكي جديد بنجاح' : 'New bank account added successfully');
+    const canvasRow: CanvasBankAccount = {
+      id: editing?.id || `tmp-${Date.now()}`,
+      apiId: editing?.apiId,
+      bankId: editing?.bankId,
+      bankName: bankName.trim(),
+      accountNumber: accountNumber.trim(),
+      iban: iban.trim(),
+      employeeName: employeeName.trim(),
+      balance: editing?.balance ?? 0,
+    };
+    setSaving(true);
+    try {
+      const saved = await persistCanvasBankAccount(canvasRow, { isNew: !editing?.apiId });
+      const next = bankAccountFromCanvas(saved);
+      if (editing) {
+        setRows((prev) => prev.map((r) => (r.id === editing.id ? { ...next, iban: iban.trim() } : r)));
+        notify(isAr ? 'تم تعديل حساب البنك بنجاح' : 'Bank account updated successfully');
+      } else {
+        setRows((prev) => [{ ...next, iban: iban.trim() }, ...prev]);
+        notify(isAr ? 'تم إضافة حساب بنكي جديد بنجاح' : 'New bank account added successfully');
+      }
+      setModalOpen(false);
+    } catch (err: unknown) {
+      console.error(err);
+      const message = err instanceof Error ? err.message : '';
+      alert(message || (isAr ? 'فشل حفظ الحساب البنكي' : 'Failed to save bank account'));
+    } finally {
+      setSaving(false);
     }
-    setModalOpen(false);
   };
 
-  const onDelete = (id: string) => {
-    if (!window.confirm(isAr ? 'هل أنت متأكد من حذف الحساب البنكي؟' : 'Are you sure you want to delete this bank account?')) {
-      return;
+  const onDelete = async (id: string) => {
+    const { confirmDelete } = await import('@/components/ui/confirm-dialog');
+    const ok = await confirmDelete(
+      isAr ? 'هل أنت متأكد من حذف الحساب البنكي؟' : 'Are you sure you want to delete this bank account?',
+      { isAr },
+    );
+    if (!ok) return;
+    const row = rows.find((r) => r.id === id);
+    if (!row) return;
+    try {
+      const canvasRow: CanvasBankAccount = {
+        id: row.id,
+        apiId: row.apiId,
+        bankId: row.bankId,
+        bankName: row.bankName,
+        accountNumber: row.accountNumber,
+        iban: row.iban,
+        employeeName: row.employeeName,
+        balance: row.balance,
+      };
+      await removeCanvasBankAccount(canvasRow);
+      setRows((prev) => prev.filter((r) => r.id !== id));
+      notify(isAr ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (err: unknown) {
+      console.error(err);
+      const message = err instanceof Error ? err.message : '';
+      alert(message || (isAr ? 'فشل الحذف' : 'Delete failed'));
     }
-    setRows((prev) => prev.filter((r) => r.id !== id));
-    notify(isAr ? 'تم الحذف بنجاح' : 'Deleted successfully');
   };
 
   const actionMenu = (row: BankAccount) =>
@@ -1074,10 +1057,14 @@ export function BankAccountsTab({ lang }: { lang: Lang }) {
               <div className="px-4 py-3 bg-[#f3f4f6] border-t border-slate-200 flex justify-between items-center shrink-0">
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-[#FF6900] hover:bg-orange-600 text-white font-bold text-xs rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                  disabled={saving}
+                  className={cn(
+                    'px-5 py-2 bg-[#FF6900] hover:bg-orange-600 text-white font-bold text-xs rounded-lg transition-all flex items-center gap-1.5 shadow-2xs',
+                    saving ? 'opacity-60 cursor-not-allowed pointer-events-none' : 'cursor-pointer',
+                  )}
                 >
                   <Save size={16} />
-                  <span>{isAr ? 'حفظ البيانات' : 'Save Data'}</span>
+                  <span>{saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ البيانات' : 'Save Data'}</span>
                 </button>
                 <button
                   type="button"

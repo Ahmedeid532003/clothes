@@ -1,3 +1,4 @@
+from erp.db import erp_alias
 """واجهات الموردين — أنواع، مجموعات، دفع، بيانات مساعدة."""
 
 from rest_framework import status
@@ -26,6 +27,7 @@ from erp.supplier_models import (
     SupplierCategory,
     SupplierDepartment,
     SupplierGroup,
+    SupplierPayment,
     SupplierType,
     SupplierWeeklyInventoryReport,
 )
@@ -41,13 +43,6 @@ class SupplierMetaView(APIView):
 
     @guard_supplier_db
     def get(self, request):
-        if (
-            SupplierType.objects.using("tenant").filter(is_active=True).count() == 0
-            or SupplierGroup.objects.using("tenant").filter(is_active=True).count() == 0
-            or SupplierCategory.objects.using("tenant").filter(is_active=True).count() == 0
-            or SupplierDepartment.objects.using("tenant").filter(is_active=True).count() == 0
-        ):
-            supplier_service.seed_supplier_defaults()
         return Response(supplier_service.supplier_meta())
 
 
@@ -58,9 +53,7 @@ class SupplierTypeListCreateView(APIView):
 
     @guard_supplier_db
     def get(self, request):
-        if SupplierType.objects.using("tenant").filter(is_active=True).count() == 0:
-            supplier_service.seed_supplier_defaults()
-        qs = SupplierType.objects.using("tenant").filter(is_active=True).order_by("code")
+        qs = SupplierType.objects.using(erp_alias()).filter(is_active=True).order_by("code")
         return Response(SupplierTypeSerializer(qs, many=True).data)
 
     @guard_supplier_db
@@ -69,7 +62,7 @@ class SupplierTypeListCreateView(APIView):
         code = (request.data.get("code") or "").strip() or catalog_service._next_code(
             "ST", SupplierType
         )
-        item = SupplierType.objects.using("tenant").create(
+        item = SupplierType.objects.using(erp_alias()).create(
             code=code,
             name_ar=request.data["name_ar"],
             name_en=request.data.get("name_en", ""),
@@ -89,7 +82,7 @@ class SupplierTypeDetailView(APIView):
 
     def patch(self, request, pk):
         try:
-            item = SupplierType.objects.using("tenant").get(pk=pk, is_active=True)
+            item = SupplierType.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except SupplierType.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         for field in ("name_ar", "name_en", "description"):
@@ -97,16 +90,18 @@ class SupplierTypeDetailView(APIView):
                 setattr(item, field, request.data[field])
         if "entity_kind" in request.data and not item.is_system:
             item.entity_kind = request.data["entity_kind"]
-        item.save(using="tenant")
+        item.save(using=erp_alias())
         return Response(SupplierTypeSerializer(item).data)
 
     def delete(self, request, pk):
         try:
-            item = SupplierType.objects.using("tenant").get(pk=pk, is_active=True)
+            item = SupplierType.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except SupplierType.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
+        # Soft-delete even for seeded system rows so tenants can hide unused defaults.
         if item.is_system:
-            raise ValidationError("لا يمكن حذف نوع مورد افتراضي من النظام.")
+            item.is_system = False
+            item.save(using=erp_alias(), update_fields=["is_system"])
         catalog_service.soft_delete(item)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -123,9 +118,7 @@ class SupplierGroupListCreateView(APIView):
 
     @guard_supplier_db
     def get(self, request):
-        if SupplierGroup.objects.using("tenant").filter(is_active=True).count() == 0:
-            supplier_service.seed_supplier_defaults()
-        qs = SupplierGroup.objects.using("tenant").filter(is_active=True).order_by("code")
+        qs = SupplierGroup.objects.using(erp_alias()).filter(is_active=True).order_by("code")
         return Response(SupplierGroupSerializer(qs, many=True).data)
 
     @guard_supplier_db
@@ -134,7 +127,7 @@ class SupplierGroupListCreateView(APIView):
         code = (request.data.get("code") or "").strip() or catalog_service._next_code(
             "SG", SupplierGroup
         )
-        item = SupplierGroup.objects.using("tenant").create(
+        item = SupplierGroup.objects.using(erp_alias()).create(
             code=code,
             name_ar=request.data["name_ar"],
             name_en=request.data.get("name_en", ""),
@@ -154,7 +147,7 @@ class SupplierGroupDetailView(APIView):
 
     def patch(self, request, pk):
         try:
-            item = SupplierGroup.objects.using("tenant").get(pk=pk, is_active=True)
+            item = SupplierGroup.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except SupplierGroup.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         for field in ("name_ar", "name_en", "description"):
@@ -162,16 +155,17 @@ class SupplierGroupDetailView(APIView):
                 setattr(item, field, request.data[field])
         if "settlement_mode" in request.data and not item.is_system:
             item.settlement_mode = request.data["settlement_mode"]
-        item.save(using="tenant")
+        item.save(using=erp_alias())
         return Response(SupplierGroupSerializer(item).data)
 
     def delete(self, request, pk):
         try:
-            item = SupplierGroup.objects.using("tenant").get(pk=pk, is_active=True)
+            item = SupplierGroup.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except SupplierGroup.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         if item.is_system:
-            raise ValidationError("لا يمكن حذف مجموعة مورد افتراضية من النظام.")
+            item.is_system = False
+            item.save(using=erp_alias(), update_fields=["is_system"])
         catalog_service.soft_delete(item)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -188,9 +182,7 @@ class SupplierCategoryListCreateView(APIView):
 
     @guard_supplier_db
     def get(self, request):
-        if SupplierCategory.objects.using("tenant").filter(is_active=True).count() == 0:
-            supplier_service.seed_supplier_defaults()
-        qs = SupplierCategory.objects.using("tenant").filter(is_active=True).order_by("code")
+        qs = SupplierCategory.objects.using(erp_alias()).filter(is_active=True).order_by("code")
         return Response(SupplierCategorySerializer(qs, many=True).data)
 
     @guard_supplier_db
@@ -199,7 +191,7 @@ class SupplierCategoryListCreateView(APIView):
         code = (request.data.get("code") or "").strip() or catalog_service._next_code(
             "SCAT", SupplierCategory
         )
-        item = SupplierCategory.objects.using("tenant").create(
+        item = SupplierCategory.objects.using(erp_alias()).create(
             code=code,
             name_ar=request.data["name_ar"],
             name_en=request.data.get("name_en", ""),
@@ -219,7 +211,7 @@ class SupplierCategoryDetailView(APIView):
 
     def patch(self, request, pk):
         try:
-            item = SupplierCategory.objects.using("tenant").get(pk=pk, is_active=True)
+            item = SupplierCategory.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except SupplierCategory.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         for field in ("name_ar", "name_en", "description"):
@@ -227,16 +219,17 @@ class SupplierCategoryDetailView(APIView):
                 setattr(item, field, request.data[field])
         if "category_kind" in request.data and not item.is_system:
             item.category_kind = request.data["category_kind"]
-        item.save(using="tenant")
+        item.save(using=erp_alias())
         return Response(SupplierCategorySerializer(item).data)
 
     def delete(self, request, pk):
         try:
-            item = SupplierCategory.objects.using("tenant").get(pk=pk, is_active=True)
+            item = SupplierCategory.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except SupplierCategory.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         if item.is_system:
-            raise ValidationError("لا يمكن حذف مجموعة تصنيف افتراضية من النظام.")
+            item.is_system = False
+            item.save(using=erp_alias(), update_fields=["is_system"])
         catalog_service.soft_delete(item)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -253,9 +246,7 @@ class SupplierDepartmentListCreateView(APIView):
 
     @guard_supplier_db
     def get(self, request):
-        if SupplierDepartment.objects.using("tenant").filter(is_active=True).count() == 0:
-            supplier_service.seed_supplier_defaults()
-        qs = SupplierDepartment.objects.using("tenant").filter(is_active=True).order_by("code")
+        qs = SupplierDepartment.objects.using(erp_alias()).filter(is_active=True).order_by("code")
         return Response(SupplierDepartmentSerializer(qs, many=True).data)
 
     @guard_supplier_db
@@ -264,7 +255,7 @@ class SupplierDepartmentListCreateView(APIView):
         code = (request.data.get("code") or "").strip() or catalog_service._next_code(
             "SDPT", SupplierDepartment
         )
-        item = SupplierDepartment.objects.using("tenant").create(
+        item = SupplierDepartment.objects.using(erp_alias()).create(
             code=code,
             name_ar=request.data["name_ar"],
             name_en=request.data.get("name_en", ""),
@@ -284,7 +275,7 @@ class SupplierDepartmentDetailView(APIView):
 
     def patch(self, request, pk):
         try:
-            item = SupplierDepartment.objects.using("tenant").get(pk=pk, is_active=True)
+            item = SupplierDepartment.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except SupplierDepartment.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         for field in ("name_ar", "name_en", "description"):
@@ -292,16 +283,17 @@ class SupplierDepartmentDetailView(APIView):
                 setattr(item, field, request.data[field])
         if "dept_kind" in request.data and not item.is_system:
             item.dept_kind = request.data["dept_kind"]
-        item.save(using="tenant")
+        item.save(using=erp_alias())
         return Response(SupplierDepartmentSerializer(item).data)
 
     def delete(self, request, pk):
         try:
-            item = SupplierDepartment.objects.using("tenant").get(pk=pk, is_active=True)
+            item = SupplierDepartment.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except SupplierDepartment.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         if item.is_system:
-            raise ValidationError("لا يمكن حذف قسم مورد افتراضي من النظام.")
+            item.is_system = False
+            item.save(using=erp_alias(), update_fields=["is_system"])
         catalog_service.soft_delete(item)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -312,10 +304,8 @@ class SupplierPaymentListCreateView(APIView):
     required_action = "view"
 
     def get(self, request):
-        from erp.supplier_models import SupplierPayment
-
         qs = (
-            SupplierPayment.objects.using("tenant")
+            SupplierPayment.objects.using(erp_alias())
             .select_related("supplier", "payment_paper")
             .order_by("-created_at")[:200]
         )
@@ -332,9 +322,18 @@ class SupplierPaymentListCreateView(APIView):
             data=ser.validated_data, user=request.user
         )
         if request.data.get("approve"):
-            payment = supplier_service.approve_supplier_payment(payment.id, request.user)
+            try:
+                payment = supplier_service.approve_supplier_payment(
+                    payment.id, request.user
+                )
+            except Exception:
+                # Turso may leave a draft payment if approve fails after create.
+                SupplierPayment.objects.using(erp_alias()).filter(
+                    pk=payment.pk, status=SupplierPayment.Status.DRAFT
+                ).delete()
+                raise
         payment = (
-            SupplierPayment.objects.using("tenant")
+            SupplierPayment.objects.using(erp_alias())
             .select_related("supplier", "payment_paper")
             .get(pk=payment.pk)
         )
@@ -349,8 +348,6 @@ class SupplierPaymentActionView(APIView):
     required_action = "update"
 
     def post(self, request, pk, action):
-        from erp.supplier_models import SupplierPayment
-
         try:
             if action == "approve":
                 payment = supplier_service.approve_supplier_payment(pk, request.user)
@@ -363,7 +360,7 @@ class SupplierPaymentActionView(APIView):
         except SupplierPayment.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         payment = (
-            SupplierPayment.objects.using("tenant")
+            SupplierPayment.objects.using(erp_alias())
             .select_related("supplier", "payment_paper")
             .get(pk=pk)
         )
@@ -378,7 +375,7 @@ class SupplierWeeklyInventoryReportListView(APIView):
     @guard_supplier_db
     def get(self, request):
         qs = (
-            SupplierWeeklyInventoryReport.objects.using("tenant")
+            SupplierWeeklyInventoryReport.objects.using(erp_alias())
             .select_related("supplier")
             .order_by("-report_date", "-created_at")
         )
@@ -399,7 +396,7 @@ class SupplierWeeklyInventoryReportListView(APIView):
             raise ValidationError("حدد المورد.")
         report = create_weekly_report(supplier_id=supplier_id)
         report = (
-            SupplierWeeklyInventoryReport.objects.using("tenant")
+            SupplierWeeklyInventoryReport.objects.using(erp_alias())
             .select_related("supplier")
             .get(pk=report.pk)
         )
@@ -415,7 +412,7 @@ class SupplierWeeklyInventoryReportDetailView(APIView):
     def get(self, request, pk):
         try:
             report = (
-                SupplierWeeklyInventoryReport.objects.using("tenant")
+                SupplierWeeklyInventoryReport.objects.using(erp_alias())
                 .select_related("supplier")
                 .get(pk=pk)
             )
@@ -444,14 +441,14 @@ class SupplierWeeklyInventoryMarkSentView(APIView):
         from django.utils import timezone
 
         try:
-            report = SupplierWeeklyInventoryReport.objects.using("tenant").get(pk=pk)
+            report = SupplierWeeklyInventoryReport.objects.using(erp_alias()).get(pk=pk)
         except SupplierWeeklyInventoryReport.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         report.status = SupplierWeeklyInventoryReport.Status.SENT
         report.whatsapp_sent_at = timezone.now()
-        report.save(using="tenant", update_fields=["status", "whatsapp_sent_at"])
+        report.save(using=erp_alias(), update_fields=["status", "whatsapp_sent_at"])
         report = (
-            SupplierWeeklyInventoryReport.objects.using("tenant")
+            SupplierWeeklyInventoryReport.objects.using(erp_alias())
             .select_related("supplier")
             .get(pk=pk)
         )

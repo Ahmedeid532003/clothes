@@ -5,11 +5,6 @@ import * as React from "react"
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -20,7 +15,7 @@ import {
 } from "@/components/ui/sidebar"
 import { useLanguage } from "@/lib/i18n/LanguageContext"
 import { cn } from "@/lib/utils"
-import { Building2Icon, ChevronDownIcon, ChevronsUpDownIcon, LayoutGridIcon } from "lucide-react"
+import { Building2Icon, CheckIcon, ChevronDownIcon, ChevronsUpDownIcon, CircleIcon } from "lucide-react"
 
 export function TeamSwitcher({
   teams,
@@ -45,6 +40,10 @@ export function TeamSwitcher({
 }) {
   const { isMobile } = useSidebar()
   const { t, isRtl } = useLanguage()
+  const [open, setOpen] = React.useState(false)
+
+  const allBranchesLabel = t('sidebar.allBranches')
+  const filterLabel = isRtl ? 'تصفية حسب الفرع' : 'Filter by branch'
 
   const activeTeam = React.useMemo(() => {
     if (activeTeamId) {
@@ -52,78 +51,91 @@ export function TeamSwitcher({
     }
     if (showAllBranches) {
       return {
-        id: undefined,
-        name: t('sidebar.allBranches'),
-        logo: <LayoutGridIcon className="size-4" />,
+        id: undefined as string | undefined,
+        name: allBranchesLabel,
+        logo: <Building2Icon className="size-3.5" />,
         plan: teams[0]?.plan ?? '',
       }
     }
     return teams[0]
-  }, [activeTeamId, teams, showAllBranches, t])
+  }, [activeTeamId, teams, showAllBranches, allBranchesLabel])
 
   if (!activeTeam) {
     return null
   }
 
-  const menu = (
-    <DropdownMenuContent
-      className="sidebar-control-menu sidebar-branches-menu min-w-56 rounded-lg"
-      align="start"
-      side={variant === "header" ? "bottom" : isMobile ? "bottom" : isRtl ? "left" : "right"}
-      sideOffset={4}
-    >
-      <DropdownMenuGroup>
-        <DropdownMenuLabel className="text-xs text-muted-foreground">
-          {t('sidebar.branches')}
-        </DropdownMenuLabel>
-        {teams.map((team, index) => (
-          <DropdownMenuItem
-            key={team.id ?? team.name}
-            onClick={() => team.id && onTeamChange?.(team.id)}
-            className="gap-2 p-2"
-          >
-            <div className="flex size-6 items-center justify-center rounded-md border">
-              {team.logo}
-            </div>
-            {team.name}
-            <DropdownMenuShortcut>⌘{index + 1}</DropdownMenuShortcut>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuGroup>
-      {showAllBranches && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem className="gap-2 p-2" onClick={() => onAllBranches?.()}>
-              <div className="flex size-6 items-center justify-center rounded-md border bg-transparent">
-                <LayoutGridIcon className="size-4" />
-              </div>
-              <div className="font-medium text-muted-foreground">
-                {t('sidebar.allBranches')}
-              </div>
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </>
-      )}
-    </DropdownMenuContent>
-  )
+  const isAllSelected = showAllBranches && !activeTeamId
 
   if (variant === "header") {
     return (
-      <DropdownMenu>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger
           render={
             <button
               type="button"
-              className={cn("app-topbar-branch-trigger")}
+              className={cn("app-topbar-branch-trigger", open && "is-open")}
             />
           }
         >
           <Building2Icon className="size-3.5 shrink-0 opacity-70" />
           <span className="app-topbar-branch-label">{activeTeam.name}</span>
-          <ChevronDownIcon className="size-3.5 opacity-60" />
+          <ChevronDownIcon
+            className={cn("size-3.5 opacity-60 transition-transform", open && "rotate-180")}
+          />
         </DropdownMenuTrigger>
-        {menu}
+        <DropdownMenuContent
+          className="header-branch-menu"
+          align={isRtl ? "end" : "start"}
+          side="bottom"
+          sideOffset={8}
+        >
+          <div className="header-branch-menu-label">{filterLabel}</div>
+          <div className="header-branch-menu-list" role="listbox" aria-label={filterLabel}>
+            {showAllBranches ? (
+              <button
+                type="button"
+                role="option"
+                aria-selected={isAllSelected}
+                className={cn("header-branch-option", isAllSelected && "is-active")}
+                onClick={() => {
+                  onAllBranches?.()
+                  setOpen(false)
+                }}
+              >
+                <span className="header-branch-option-name">{allBranchesLabel}</span>
+                {isAllSelected ? (
+                  <CheckIcon className="header-branch-option-check" strokeWidth={2.75} />
+                ) : (
+                  <CircleIcon className="header-branch-option-radio" strokeWidth={2} />
+                )}
+              </button>
+            ) : null}
+
+            {teams.map((team) => {
+              const selected = Boolean(team.id && team.id === activeTeamId)
+              return (
+                <button
+                  type="button"
+                  key={team.id ?? team.name}
+                  role="option"
+                  aria-selected={selected}
+                  className={cn("header-branch-option", selected && "is-active")}
+                  onClick={() => {
+                    if (team.id) onTeamChange?.(team.id)
+                    setOpen(false)
+                  }}
+                >
+                  <span className="header-branch-option-name">{team.name}</span>
+                  {selected ? (
+                    <CheckIcon className="header-branch-option-check" strokeWidth={2.75} />
+                  ) : (
+                    <CircleIcon className="header-branch-option-radio" strokeWidth={2} />
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </DropdownMenuContent>
       </DropdownMenu>
     )
   }
@@ -148,7 +160,35 @@ export function TeamSwitcher({
             </div>
             <ChevronsUpDownIcon className="ms-auto text-sidebar-foreground/55" />
           </DropdownMenuTrigger>
-          {menu}
+          <DropdownMenuContent
+            className="sidebar-control-menu sidebar-branches-menu min-w-56 rounded-lg"
+            align="start"
+            side={isMobile ? "bottom" : isRtl ? "left" : "right"}
+            sideOffset={4}
+          >
+            {teams.map((team) => (
+              <button
+                key={team.id ?? team.name}
+                type="button"
+                className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted"
+                onClick={() => team.id && onTeamChange?.(team.id)}
+              >
+                <div className="flex size-6 items-center justify-center rounded-md border">
+                  {team.logo}
+                </div>
+                {team.name}
+              </button>
+            ))}
+            {showAllBranches ? (
+              <button
+                type="button"
+                className="mt-1 flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm text-muted-foreground hover:bg-muted"
+                onClick={() => onAllBranches?.()}
+              >
+                {allBranchesLabel}
+              </button>
+            ) : null}
+          </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>
     </SidebarMenu>

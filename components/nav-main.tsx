@@ -18,6 +18,11 @@ import {
 import { ChevronDownIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 
+/**
+ * Exact reference layout (RTL screenshot):
+ * Parent:  [chevron ←]  [label]  [icon →]  + orange rail on far right when active
+ * Sub:     [label]  [• turquoise/orange →]  + orange rail on far right when active
+ */
 export function NavMain({
   items,
   label = "HR",
@@ -41,7 +46,6 @@ export function NavMain({
     }[]
   }[]
   label?: string
-  /** إخفاء عنوان المجموعة (مثلاً قسم واحد قابل للطي فقط) */
   hideLabel?: boolean
   openSection?: string | null
   onOpenChange?: (section: string | null) => void
@@ -79,34 +83,36 @@ export function NavMain({
               render={
                 <SidebarMenuButton
                   isActive={item.isActive}
-                  tooltip={state === 'collapsed' ? item.title : undefined}
+                  tooltip={state === "collapsed" ? item.title : undefined}
+                  className="kipu-nav-row"
                 />
               }
               onMouseEnter={(event) => updateFlyoutTop(item.id, event.currentTarget)}
               onFocus={(event) => updateFlyoutTop(item.id, event.currentTarget)}
               onClick={(event) => {
                 updateFlyoutTop(item.id, event.currentTarget)
-                // Studio: opening a parent activates its first real submenu item
                 const first = item.items?.find((sub) => !sub.sectionHeader)
                 if (first?.tab) onItemClick?.(first.tab)
               }}
             >
-              <div className="flex items-center gap-3 min-w-0">
-                {item.icon}
-                <span className="app-sidebar-item-label">{item.title}</span>
+              <div className="kipu-nav-main">
+                <span className="kipu-nav-icon" aria-hidden>
+                  {item.icon}
+                </span>
+                <span className="app-sidebar-item-label kipu-nav-label">{item.title}</span>
               </div>
               <ChevronDownIcon
                 strokeWidth={2.75}
                 className={cn(
-                  "app-sidebar-chevron ms-auto shrink-0 transition-transform duration-200",
+                  "app-sidebar-chevron kipu-nav-chevron shrink-0 transition-transform duration-200",
                   openSection === item.id ? "rotate-180" : "rotate-0",
                 )}
               />
             </CollapsibleTrigger>
-            {state === 'collapsed' && (
+            {state === "collapsed" && (
               <div
-                className={cn('sidebar-collapsed-flyout', openSection === item.id && 'is-open')}
-                style={{ '--flyout-top': `${flyoutTop[item.id] ?? 96}px` } as React.CSSProperties}
+                className={cn("sidebar-collapsed-flyout", openSection === item.id && "is-open")}
+                style={{ "--flyout-top": `${flyoutTop[item.id] ?? 96}px` } as React.CSSProperties}
               >
                 <div className="sidebar-collapsed-flyout-title">
                   {item.icon}
@@ -116,25 +122,23 @@ export function NavMain({
                 <div className="sidebar-collapsed-flyout-list">
                   {item.items?.map((subItem) =>
                     subItem.sectionHeader ? (
-                      <div
-                        key={subItem.id}
-                        className="app-sidebar-section-header"
-                      >
+                      <div key={subItem.id} className="app-sidebar-section-header">
                         {subItem.title}
                       </div>
                     ) : (
                       <a
                         key={subItem.id}
                         href={`#${subItem.tab}`}
-                        aria-current={subItem.isActive ? 'page' : undefined}
-                        data-active={subItem.isActive ? 'true' : undefined}
+                        aria-current={subItem.isActive ? "page" : undefined}
+                        data-active={subItem.isActive ? "true" : undefined}
+                        className={cn("kipu-sub-row", subItem.isActive && "is-active-sub")}
                         onClick={(event) => {
                           event.preventDefault()
                           onItemClick?.(subItem.tab)
                           onOpenChange?.(null)
                         }}
                       >
-                        <span className={cn('app-sidebar-sub-dot', subItem.isActive && 'is-active')} />
+                        <i className={cn("kipu-sub-dot", subItem.isActive && "is-active")} aria-hidden />
                         <span>{subItem.title}</span>
                       </a>
                     ),
@@ -143,13 +147,11 @@ export function NavMain({
               </div>
             )}
             <CollapsibleContent>
-              <SidebarMenuSub className="app-sidebar-submenu">
+              <SidebarMenuSub className="app-sidebar-submenu kipu-submenu">
                 {item.items?.map((subItem) =>
                   subItem.sectionHeader ? (
                     <SidebarMenuSubItem key={subItem.id}>
-                      <div className="app-sidebar-section-header">
-                        {subItem.title}
-                      </div>
+                      <div className="app-sidebar-section-header">{subItem.title}</div>
                     </SidebarMenuSubItem>
                   ) : (
                     <SidebarMenuSubItem key={subItem.id}>
@@ -157,7 +159,8 @@ export function NavMain({
                         render={
                           <a
                             href={`#${subItem.tab}`}
-                            aria-current={subItem.isActive ? 'page' : undefined}
+                            aria-current={subItem.isActive ? "page" : undefined}
+                            data-active={subItem.isActive ? "true" : undefined}
                             onClick={(e) => {
                               e.preventDefault()
                               onItemClick?.(subItem.tab)
@@ -165,10 +168,16 @@ export function NavMain({
                           />
                         }
                         isActive={subItem.isActive}
-                        className="app-sidebar-sub-button"
+                        className={cn(
+                          "app-sidebar-sub-button kipu-sub-row",
+                          subItem.isActive && "is-active-sub",
+                        )}
                       >
-                        <span className={cn('app-sidebar-sub-dot', subItem.isActive && 'is-active')} />
-                        <span>{subItem.title}</span>
+                        <i
+                          className={cn("kipu-sub-dot", subItem.isActive && "is-active")}
+                          aria-hidden
+                        />
+                        <span className="app-sidebar-sub-label">{subItem.title}</span>
                       </SidebarMenuSubButton>
                     </SidebarMenuSubItem>
                   ),

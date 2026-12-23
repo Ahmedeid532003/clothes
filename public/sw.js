@@ -1,5 +1,5 @@
-/* Kipu ERP â€” minimal service worker for PWA installability */
-const CACHE = 'kipu-erp-v5';
+/* Kipu ERP — minimal service worker for PWA installability */
+const CACHE = 'kipu-erp-v7';
 
 const PRECACHE = [
   '/manifest.webmanifest',
@@ -20,6 +20,14 @@ function shouldBypassCache(url) {
     if (path.startsWith('/canvas/')) return true;
     if (path === '/sw.js' || path === '/manifest.webmanifest') return true;
     if (path.startsWith('/api/')) return true;
+    // Never cache SPA HTML for API-looking paths (poisoned empty lists).
+    if (
+      path.startsWith('/hr/') ||
+      path.startsWith('/auth/') ||
+      path.startsWith('/organization/')
+    ) {
+      return true;
+    }
     return false;
   } catch {
     return true;
@@ -60,10 +68,10 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
 
-  // Never intercept navigations â€” Cloudflare SPA / network owns HTML routing.
+  // Never intercept navigations — Cloudflare SPA / network owns HTML routing.
   if (request.mode === 'navigate') return;
 
-  // Do not intercept bypass URLs â€” wrapping fetch() caused SW fetch failures
+  // Do not intercept bypass URLs — wrapping fetch() caused SW fetch failures
   // that broke /canvas/* iframes when the network request aborted or failed.
   if (shouldBypassCache(request.url)) return;
 

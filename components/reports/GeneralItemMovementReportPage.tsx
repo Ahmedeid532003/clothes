@@ -6,7 +6,7 @@ import {
   Printer,
   RefreshCw,
   Send,
-  SlidersHorizontal,
+  Settings,
 } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { ApiRequestError } from '@/lib/api/errors';
@@ -228,7 +228,7 @@ export function GeneralItemMovementReportPage() {
 
         <div className="px-4 py-3 space-y-3">
           <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-[#4169E1]">
-            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <Settings className="h-3.5 w-3.5" />
             {t('reports.movement.filters')}
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2">

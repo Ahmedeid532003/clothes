@@ -1,280 +1,263 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { cn } from '../lib/utils';
+import type { PriceMovementItem } from '@/lib/api/purchaseReports';
 
 interface ItemPriceMovementReportProps {
   lang: 'ar' | 'en';
-  params?: any;
+  items?: PriceMovementItem[];
+  loading?: boolean;
+  error?: string;
 }
 
-export const mockPriceMovementData = [
-  {
-    barcode: "23252252",
-    brandAr: "زارا",
-    brandEn: "Zara",
-    nameAr: "قميص كاروه مقلم",
-    nameEn: "Striped Plaid Shirt",
-    model: "300",
-    totalChange: 200,
-    details: [
-      {
-        date: "16/05/2026",
-        docNumber: "5555500555",
-        quantity: 10,
-        purchasePrice: 200,
-        docTypeAr: "فاتوره مشتريات",
-        docTypeEn: "Purchase Invoice",
-        priceDifference: 0,
-        userAr: "هانى",
-        userEn: "Hany",
-        branchAr: "المسرح الرومانى",
-        branchEn: "Roman Theater",
-      },
-      {
-        date: "18/05/2026",
-        docNumber: "55550",
-        quantity: 20,
-        purchasePrice: 300,
-        docTypeAr: "فاتوره مشتريات",
-        docTypeEn: "Purchase Invoice",
-        priceDifference: 100,
-        userAr: "احمد",
-        userEn: "Ahmed",
-        branchAr: "سعد زغلول",
-        branchEn: "Saad Zaghloul",
-      },
-      {
-        date: "20/06/2026",
-        docNumber: "350",
-        quantity: 5,
-        purchasePrice: 300,
-        docTypeAr: "فاتوره مشتريات",
-        docTypeEn: "Purchase Invoice",
-        priceDifference: 0,
-        userAr: "عمر",
-        userEn: "Omar",
-        branchAr: "سعد زغلول",
-        branchEn: "Saad Zaghloul",
-      },
-      {
-        date: "20/06/2026",
-        docNumber: "55550",
-        quantity: 20,
-        purchasePrice: 400,
-        docTypeAr: "فاتوره مشتريات",
-        docTypeEn: "Purchase Invoice",
-        priceDifference: 100,
-        userAr: "احمد",
-        userEn: "Ahmed",
-        branchAr: "سعد زغلول",
-        branchEn: "Saad Zaghloul",
-      }
-    ]
-  },
-  {
-    barcode: "98765432",
-    brandAr: "بولو",
-    brandEn: "Polo",
-    nameAr: "تيشيرت صيفي",
-    nameEn: "Summer T-Shirt",
-    model: "150",
-    totalChange: 50,
-    details: [
-      {
-        date: "10/05/2026",
-        docNumber: "12345",
-        quantity: 50,
-        purchasePrice: 150,
-        docTypeAr: "فاتوره مشتريات",
-        docTypeEn: "Purchase Invoice",
-        priceDifference: 0,
-        userAr: "محمود",
-        userEn: "Mahmoud",
-        branchAr: "الفرع الرئيسي",
-        branchEn: "Main Branch",
-      },
-      {
-        date: "12/05/2026",
-        docNumber: "12346",
-        quantity: 30,
-        purchasePrice: 200,
-        docTypeAr: "فاتوره مشتريات",
-        docTypeEn: "Purchase Invoice",
-        priceDifference: 50,
-        userAr: "خالد",
-        userEn: "Khaled",
-        branchAr: "الفرع الرئيسي",
-        branchEn: "Main Branch",
-      }
-    ]
-  }
-];
+function isZeroDiff(value: string | number | null | undefined): boolean {
+  if (value == null || value === '') return true;
+  const n = Number(String(value).replace(/,/g, '').trim());
+  return Number.isFinite(n) ? n === 0 : String(value).trim() === '0' || String(value).trim() === '0.00';
+}
 
-export function ItemPriceMovementReport({ lang, params }: ItemPriceMovementReportProps) {
+export function ItemPriceMovementReport({
+  lang,
+  items = [],
+  loading = false,
+  error = '',
+}: ItemPriceMovementReportProps) {
   const isAr = lang === 'ar';
   const [searchTerm, setSearchTerm] = useState('');
 
-  const filteredData = mockPriceMovementData.filter(item => 
-    item.nameAr.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    item.barcode.includes(searchTerm)
-  );
+  const filteredData = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (item) =>
+        (item.name_ar || '').toLowerCase().includes(q) ||
+        (item.name_en || '').toLowerCase().includes(q) ||
+        (item.barcode || '').toLowerCase().includes(q) ||
+        (item.code || '').toLowerCase().includes(q) ||
+        (item.model || '').toLowerCase().includes(q),
+    );
+  }, [items, searchTerm]);
+
+  const totals = useMemo(() => {
+    let qty = 0;
+    let amount = 0;
+    let change = 0;
+    let lines = 0;
+    for (const item of filteredData) {
+      change += Number(String(item.total_change || '0').replace(/,/g, '')) || 0;
+      for (const d of item.details || []) {
+        const q = Number(String(d.quantity || '0').replace(/,/g, '')) || 0;
+        const p = Number(String(d.purchase_price || '0').replace(/,/g, '')) || 0;
+        qty += q;
+        amount += q * p;
+        lines += 1;
+      }
+    }
+    const fmt = (n: number) =>
+      n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return {
+      items: filteredData.length,
+      lines,
+      quantity: fmt(qty),
+      amount: fmt(amount),
+      change: fmt(change),
+    };
+  }, [filteredData]);
 
   return (
-    <div className="h-full flex flex-col space-y-4" dir={isAr ? "rtl" : "ltr"}>
-      {/* Search Bar matching the style (though simplified as requested) */}
-      <div className="bg-white px-4 rounded-xl border border-gray-200 shadow-sm -mt-[14px] h-[45px] -mx-[8px] flex flex-col md:flex-row gap-4 items-center justify-between">
+    <div className={cn('h-full flex flex-col space-y-4', isAr && 'font-[Cairo]')} dir={isAr ? 'rtl' : 'ltr'}>
+      <div className="bg-white px-4 rounded-[8px] border border-gray-200 shadow-sm -mt-[14px] min-h-[45px] py-1.5 -mx-[8px] flex flex-wrap items-center justify-between gap-2">
         <div className="relative w-full md:w-[392px]">
           <Search className="absolute left-3 rtl:right-3 rtl:left-auto top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
-            placeholder={isAr ? "بحث بالباركود أو اسم الصنف..." : "Search by barcode or name..."}
+            placeholder={isAr ? 'بحث بالباركود أو اسم الصنف...' : 'Search by barcode or name...'}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full h-[32px] bg-slate-50 border border-gray-300 focus:border-orange-500 rounded-lg pl-10 rtl:pl-4 rtl:pr-10 pr-4 text-sm outline-none transition-colors"
+            className="w-full h-[32px] bg-slate-50 border border-gray-300 focus:border-[#FF6900] rounded-[8px] pl-10 rtl:pl-4 rtl:pr-10 pr-4 text-sm outline-none transition-colors font-bold"
             dir={isAr ? 'rtl' : 'ltr'}
           />
         </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <span className="bg-white border border-[#FF6900] text-[#FF6900] text-[11px] font-black px-3 py-1.5 rounded-full">
+            {isAr ? `الأصناف: ${totals.items}` : `Items: ${totals.items}`}
+          </span>
+          <span className="bg-white border border-gray-300 text-slate-700 text-[11px] font-black px-3 py-1.5 rounded-full">
+            {isAr ? `الأسطر: ${totals.lines}` : `Lines: ${totals.lines}`}
+          </span>
+          <span className="bg-white border border-gray-300 text-slate-700 text-[11px] font-black px-3 py-1.5 rounded-full">
+            {isAr ? `الكمية: ${totals.quantity}` : `Qty: ${totals.quantity}`}
+          </span>
+          <span className="bg-white border border-gray-300 text-slate-700 text-[11px] font-black px-3 py-1.5 rounded-full">
+            {isAr ? `القيمة: ${totals.amount}` : `Value: ${totals.amount}`}
+          </span>
+          <span className="bg-white border border-[#FF6900] text-[#FF6900] text-[11px] font-black px-3 py-1.5 rounded-full">
+            {isAr ? `اجمالى التغير: ${totals.change}` : `Total change: ${totals.change}`}
+          </span>
+        </div>
       </div>
 
-      {/* Content */}
       <div className="flex-1 overflow-auto -mx-[8px] pb-20">
-        <div className="flex flex-col gap-6">
-          {filteredData.map((item, idx) => (
-            <div key={idx} className="bg-white border border-orange-200 rounded-xl overflow-hidden shadow-sm">
-              
-              {/* Item Header */}
-              <div className="bg-slate-50 border-b border-orange-200 p-3 sm:p-4 flex flex-row items-center justify-between gap-4 overflow-x-auto">
-                <div className="flex flex-row items-center gap-3 shrink-0">
-                  {isAr ? (
-                    <>
-                      <div className="bg-white px-3 py-1.5 border border-gray-300 rounded-lg text-slate-700 text-xs font-bold shadow-sm whitespace-nowrap">
-                        الباركود: <span className="font-mono font-black ml-1 text-slate-500">{item.barcode}</span>
-                      </div>
-                      <div className="flex items-center gap-2 px-2">
-                        <span className="font-black text-slate-600 text-[14px]">{item.model}</span>
-                        <span className="text-gray-300">|</span>
-                        <h3 className="text-[14px] sm:text-[15px] font-black text-[#0a1945] whitespace-nowrap">
-                          {item.nameAr}
-                        </h3>
-                        {item.brandAr && (
-                          <>
-                            <span className="text-gray-300">|</span>
-                            <span className="font-black text-slate-600 text-[14px]">{item.brandAr}</span>
-                          </>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex items-center gap-2 px-2">
-                        <span className="font-black text-slate-600 text-[14px]">{item.model}</span>
-                        <span className="text-gray-300">|</span>
-                        <h3 className="text-[14px] sm:text-[15px] font-black text-[#0a1945] whitespace-nowrap">
-                          {item.nameEn}
-                        </h3>
-                        {item.brandEn && (
-                          <>
-                            <span className="text-gray-300">|</span>
-                            <span className="font-black text-slate-600 text-[14px]">{item.brandEn}</span>
-                          </>
-                        )}
-                      </div>
-                      <div className="bg-white px-3 py-1.5 border border-gray-300 rounded-lg text-slate-700 text-xs font-bold shadow-sm whitespace-nowrap">
-                        Barcode: <span className="font-mono font-black ml-1 text-slate-500">{item.barcode}</span>
-                      </div>
-                    </>
-                  )}
-                </div>
-                  
-                <div className="bg-white px-4 py-1.5 border border-orange-300 rounded-lg text-slate-700 text-xs font-bold shadow-sm shrink-0 whitespace-nowrap">
-                  {isAr ? "اجمالى التغير" : "Total Change"}: <span className="text-orange-600 ml-2 font-black text-[14px]">{item.totalChange}</span>
-                </div>
-              </div>
+        {loading ? (
+          <p className="p-10 text-center text-sm font-bold text-slate-500">{isAr ? 'جاري التحميل…' : 'Loading…'}</p>
+        ) : error ? (
+          <p className="p-10 text-center text-sm font-bold text-rose-600">{error}</p>
+        ) : filteredData.length === 0 ? (
+          <p className="p-10 text-center text-sm font-bold text-slate-400">
+            {isAr
+              ? 'لا توجد حركات مطابقة للمعاملات المحددة.'
+              : 'No movements match the selected parameters.'}
+          </p>
+        ) : (
+          <div className="flex flex-col gap-5">
+            {filteredData.map((item) => {
+              const titleParts = [
+                item.model || item.code,
+                isAr ? item.name_ar : item.name_en || item.name_ar,
+                isAr ? item.brand_ar : item.brand_en || item.brand_ar,
+              ].filter(Boolean);
+              let itemQty = 0;
+              let itemAmount = 0;
+              for (const d of item.details || []) {
+                const q = Number(String(d.quantity || '0').replace(/,/g, '')) || 0;
+                const p = Number(String(d.purchase_price || '0').replace(/,/g, '')) || 0;
+                itemQty += q;
+                itemAmount += q * p;
+              }
+              const itemQtyLabel = itemQty.toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              });
+              const itemAmountLabel = itemAmount.toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              });
 
-              {/* Item Details - Desktop Table */}
-              <div className="w-full">
-                <div className="hidden lg:block overflow-x-auto">
-                  <table className="w-full text-left rtl:text-right border-collapse text-xs font-bold text-slate-700">
-                    <thead className="sticky top-0 z-30 bg-orange-500 text-white select-none">
-                      <tr className="bg-orange-500 text-white font-extrabold border-b border-white/30">
-                        <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? 'التاريخ' : 'Date'}</th>
-                        <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? 'رقم المستند' : 'Doc Number'}</th>
-                        <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? 'الكميه' : 'Qty'}</th>
-                        <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? 'سعر الشراء' : 'Purchase Price'}</th>
-                        <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? 'الفرق ف السعر' : 'Price Diff'}</th>
-                        <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? 'المستخدم' : 'User'}</th>
-                        <th className="p-1.5 text-center w-auto whitespace-nowrap">{isAr ? 'الفرع' : 'Branch'}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-300 text-[#040466]">
-                      {item.details.map((detail, dIdx) => (
-                        <tr key={dIdx} className={cn("transition-colors hover:bg-orange-50/70 border-b border-gray-200", dIdx % 2 === 0 ? "bg-white" : "bg-slate-50/50")}>
-                          <td className="p-1.5 whitespace-nowrap text-center font-bold text-slate-700">{detail.date}</td>
-                          <td className="p-1.5 whitespace-nowrap text-center font-bold">
-                            <button className="text-blue-600 hover:text-blue-800 hover:underline transition-colors cursor-pointer text-xs font-black">
-                              {detail.docNumber}
-                            </button>
-                          </td>
-                          <td className="p-1.5 whitespace-nowrap text-center font-bold text-slate-700">{detail.quantity}</td>
-                          <td className="p-1.5 whitespace-nowrap text-center font-bold text-slate-700">{detail.purchasePrice}</td>
-                          <td className="p-1.5 whitespace-nowrap text-center font-black text-orange-600">{detail.priceDifference}</td>
-                          <td className="p-1.5 whitespace-nowrap text-center font-bold text-slate-700">{isAr ? detail.userAr : detail.userEn}</td>
-                          <td className="p-1.5 whitespace-nowrap text-center font-bold text-slate-700">{isAr ? detail.branchAr : detail.branchEn}</td>
-                        </tr>
-                      ))}
-                      {item.details.length === 0 && (
-                        <tr>
-                          <td colSpan={7} className="p-6 text-slate-400 text-center font-bold">
-                            {isAr ? "لا توجد حركات" : "No movements"}
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Mobile Cards (Fallback for responsive) */}
-                <div className="lg:hidden flex flex-col gap-3 p-3 bg-slate-50">
-                  {item.details.map((detail, dIdx) => (
-                    <div key={dIdx} className="bg-white border border-gray-200 rounded-xl p-3 shadow-sm flex flex-col gap-3">
-                      <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-                        <div className="flex items-center gap-2">
-                          <span className="text-slate-500 text-[12px]">{isAr ? 'رقم المستند' : 'Doc Num'}:</span>
-                          <button className="text-blue-600 hover:text-blue-800 hover:underline transition-colors cursor-pointer font-black text-[13px]">
-                            {detail.docNumber}
-                          </button>
-                        </div>
-                        <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-1 rounded">{detail.date}</span>
+              return (
+                <div
+                  key={item.product_id}
+                  className="bg-white border border-gray-200 rounded-[8px] overflow-hidden shadow-sm"
+                >
+                  {/* Product header — matches reference: barcode pill + title | total change pill */}
+                  <div className="bg-white px-3 sm:px-4 py-3 flex flex-row items-center justify-between gap-3 overflow-x-auto">
+                    <div className="flex flex-row items-center gap-2.5 min-w-0">
+                      <div className="bg-white px-3 py-1.5 border border-gray-300 rounded-full text-slate-600 text-[11px] font-bold whitespace-nowrap shrink-0">
+                        {isAr ? 'الباركود' : 'Barcode'}:{' '}
+                        <span className="font-mono font-black text-slate-500">
+                          {item.barcode || item.code || '—'}
+                        </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-[11px]">
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">{isAr ? 'الكميه' : 'Qty'}</span>
-                          <span className="font-bold text-slate-700">{detail.quantity}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">{isAr ? 'سعر الشراء' : 'Purchase Price'}</span>
-                          <span className="font-bold text-slate-700">{detail.purchasePrice}</span>
-                        </div>
-                        <div className="col-span-2 flex justify-between items-center py-1.5 bg-orange-50/50 -mx-1 px-2 rounded">
-                          <span className="text-slate-600 font-bold">{isAr ? 'الفرق ف السعر' : 'Price Diff'}</span>
-                          <span className="font-black text-orange-600 text-[13px]">{detail.priceDifference}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">{isAr ? 'المستخدم' : 'User'}</span>
-                          <span className="font-bold text-slate-700">{isAr ? detail.userAr : detail.userEn}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">{isAr ? 'الفرع' : 'Branch'}</span>
-                          <span className="font-bold text-slate-700">{isAr ? detail.branchAr : detail.branchEn}</span>
-                        </div>
+                      <h3 className="text-[13px] sm:text-[14px] font-black text-[#0a1945] whitespace-nowrap truncate">
+                        {titleParts.join(' | ')}
+                      </h3>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="bg-white px-3 py-1.5 border border-gray-300 rounded-full text-slate-700 text-[11px] font-bold whitespace-nowrap">
+                        {isAr ? 'الكمية' : 'Qty'}:{' '}
+                        <span className="font-black text-slate-800 ms-1">{itemQtyLabel}</span>
+                      </div>
+                      <div className="bg-white px-3 py-1.5 border border-gray-300 rounded-full text-slate-700 text-[11px] font-bold whitespace-nowrap">
+                        {isAr ? 'القيمة' : 'Value'}:{' '}
+                        <span className="font-black text-slate-800 ms-1">{itemAmountLabel}</span>
+                      </div>
+                      <div className="bg-white px-3.5 py-1.5 border border-[#FF6900] rounded-full text-slate-700 text-[11px] font-bold whitespace-nowrap">
+                        {isAr ? 'اجمالي التغير' : 'Total Change'}:{' '}
+                        <span className="text-[#FF6900] font-black text-[13px] ms-1">{item.total_change}</span>
                       </div>
                     </div>
-                  ))}
+                  </div>
+
+                  {/* Always show table (horizontal scroll on small screens) — reference design */}
+                  <div className="overflow-x-auto border-t border-gray-200">
+                    <table className="w-full min-w-[760px] border-collapse text-[12px] font-bold text-slate-700">
+                      <thead>
+                        <tr className="bg-[#FF6900] text-white select-none">
+                          <th className="px-3 py-2.5 text-center whitespace-nowrap font-extrabold">
+                            {isAr ? 'التاريخ' : 'Date'}
+                          </th>
+                          <th className="px-3 py-2.5 text-center whitespace-nowrap font-extrabold">
+                            {isAr ? 'رقم المستند' : 'Doc Number'}
+                          </th>
+                          <th className="px-3 py-2.5 text-center whitespace-nowrap font-extrabold">
+                            {isAr ? 'الكميه' : 'Qty'}
+                          </th>
+                          <th className="px-3 py-2.5 text-center whitespace-nowrap font-extrabold">
+                            {isAr ? 'سعر الشراء' : 'Purchase Price'}
+                          </th>
+                          <th className="px-3 py-2.5 text-center whitespace-nowrap font-extrabold">
+                            {isAr ? 'الفرق ف السعر' : 'Price Diff'}
+                          </th>
+                          <th className="px-3 py-2.5 text-center whitespace-nowrap font-extrabold">
+                            {isAr ? 'المستخدم' : 'User'}
+                          </th>
+                          <th className="px-3 py-2.5 text-center whitespace-nowrap font-extrabold">
+                            {isAr ? 'الفرع' : 'Branch'}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {item.details.map((detail, dIdx) => {
+                          const zero = isZeroDiff(detail.price_difference);
+                          return (
+                            <tr
+                              key={`${detail.doc_id}-${dIdx}`}
+                              className="bg-white hover:bg-orange-50/40 transition-colors"
+                            >
+                              <td className="px-3 py-2.5 text-center whitespace-nowrap border border-gray-200 text-slate-700">
+                                {detail.date_display || detail.date}
+                              </td>
+                              <td className="px-3 py-2.5 text-center whitespace-nowrap border border-gray-200">
+                                <span className="text-[#2563eb] font-black hover:underline cursor-pointer">
+                                  {detail.doc_number}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 text-center whitespace-nowrap border border-gray-200 text-slate-700">
+                                {detail.quantity}
+                              </td>
+                              <td className="px-3 py-2.5 text-center whitespace-nowrap border border-gray-200 text-slate-700">
+                                {detail.purchase_price}
+                              </td>
+                              <td
+                                className={cn(
+                                  'px-3 py-2.5 text-center whitespace-nowrap border border-gray-200 font-black',
+                                  zero ? 'text-slate-700' : 'text-[#FF6900]',
+                                )}
+                              >
+                                {detail.price_difference}
+                              </td>
+                              <td className="px-3 py-2.5 text-center whitespace-nowrap border border-gray-200 text-slate-700">
+                                {isAr ? detail.user_ar : detail.user_en}
+                              </td>
+                              <td className="px-3 py-2.5 text-center whitespace-nowrap border border-gray-200 text-slate-700">
+                                {isAr ? detail.branch_ar : detail.branch_en}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot>
+                        <tr className="bg-orange-50 font-black text-[#0a1945]">
+                          <td className="px-3 py-2.5 text-center border border-gray-200" colSpan={2}>
+                            {isAr ? 'الإجمالي' : 'Total'}
+                          </td>
+                          <td className="px-3 py-2.5 text-center border border-gray-200 text-[#FF6900]">
+                            {itemQtyLabel}
+                          </td>
+                          <td className="px-3 py-2.5 text-center border border-gray-200 text-[#FF6900]" colSpan={2}>
+                            {isAr ? `القيمة: ${itemAmountLabel}` : `Value: ${itemAmountLabel}`}
+                          </td>
+                          <td className="px-3 py-2.5 text-center border border-gray-200" colSpan={2}>
+                            {isAr ? `التغير: ${item.total_change}` : `Change: ${item.total_change}`}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
                 </div>
-              </div>
-            </div>
-          ))}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

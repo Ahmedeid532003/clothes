@@ -13,7 +13,7 @@ type Props = {
   onNavigate: (tab: string) => void;
 };
 
-const REPORTS_CANVAS_CACHE_BUST = 'reports-ai-studio-match-20261122a';
+const REPORTS_CANVAS_CACHE_BUST = 'reports-view-20261219d';
 
 /** Reports (التقارير) canvas host — same iframe pattern as accounts/vouchers. */
 export function ReportsCanvasPage({ activeTab, onNavigate }: Props) {

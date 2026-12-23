@@ -12,10 +12,12 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronLeft,
-  AlertTriangle
+  AlertTriangle,
+  MoreVertical,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { ProductTablePagination } from './ProductTablePagination';
+import { ColumnCustomizerModal } from './productStudioShared';
 
 interface ProductsListContainerProps {
   initialViewMode?: 'table' | 'kanban';
@@ -128,13 +130,29 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
     reorderPoint: true
   });
 
-  const [tempVisibleColumns, setTempVisibleColumns] = useState<Record<string, boolean>>({ ...visibleColumns });
+  const columnLabels = customColumnLabels || {
+    code: { en: 'Product Code', ar: 'كود الصنف' },
+    barcode: { en: 'Barcode', ar: 'الباركود العالمى' },
+    name: { en: 'Item Description', ar: 'اسم ووصف الصنف' },
+    brand: { en: 'Brand Label', ar: 'البراند / العلامة' },
+    group: { en: 'Group Collection', ar: 'مجموعة الصنف' },
+    allBranchesStock: { en: 'Stock (All Branches)', ar: 'رصيد بكل الفروع' },
+    color: { en: 'Color Hue', ar: 'اللون والدرجة' },
+    size: { en: 'Size Class', ar: 'المقاس الحالى' },
+    division: { en: 'Division Dept', ar: 'القسم الرئيسى' },
+    item: { en: 'Apparel Category', ar: 'نوع البند' },
+    costPrice: { en: 'Purchase Price', ar: 'سعر الشراء' },
+    profitMargin: { en: 'Profit Margin %', ar: 'نسبة الأرباح %' },
+    sellPrice: { en: 'Selling Price', ar: 'سعر البيع للجمهور' },
+    promoPrice: { en: 'Seasonal Offer / Sale', ar: 'العرض الأوكازيون' },
+    supplierName: { en: 'Supplier', ar: 'اسم الشركة الموردة' },
+    reorderPoint: { en: 'Reorder Buffer Limit', ar: 'حد طلب الأمان' },
+  };
 
   // Re-sync if defaultVisibleColumns changes
   useEffect(() => {
     if (defaultVisibleColumns) {
       setVisibleColumns(defaultVisibleColumns);
-      setTempVisibleColumns(defaultVisibleColumns);
     }
   }, [JSON.stringify(defaultVisibleColumns)]);
 
@@ -161,67 +179,40 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
           {/* Right Actions (Visually on the Right in RTL, so First in DOM) */}
           <div className="flex items-center gap-2">
             <div className="relative">
-              <button onClick={() => { setTempVisibleColumns({ ...visibleColumns }); setColumnSettingsOpen(!columnSettingsOpen); }} className="w-[32px] h-[32px] flex items-center justify-center text-orange-500 bg-white border border-gray-300 hover:border-orange-400 hover:bg-orange-50 rounded-[6px] shadow-none transition-all cursor-pointer active:scale-95 shrink-0" title={lang === 'ar' ? 'تخصيص الأعمدة' : 'Columns'}>
+              <button onClick={() => setColumnSettingsOpen(true)} className="w-[32px] h-[32px] flex items-center justify-center text-orange-500 bg-white border border-gray-300 hover:border-orange-400 hover:bg-orange-50 rounded-[6px] shadow-none transition-all cursor-pointer active:scale-95 shrink-0" title={lang === 'ar' ? 'تخصيص الأعمدة' : 'Columns'}>
                 <Settings size={15} className="!text-orange-500 shrink-0" stroke="currentColor" />
               </button>
-              {columnSettingsOpen && (
-                <div className="absolute right-0 rtl:right-0 rtl:left-auto mt-2 w-64 bg-white rounded-2xl border border-slate-200 shadow-2xl z-50 p-3.5 text-xs text-left rtl:text-right">
-                  <div className="pb-2 border-b border-slate-100 mb-2.5 flex justify-between items-center rtl:flex-row-reverse">
-                    <h4 className="font-extrabold text-slate-800 text-[12px]">{lang === 'ar' ? 'أعمدة جدول المنتجات' : 'Table Columns'}</h4>
-                    <button onClick={() => setColumnSettingsOpen(false)} className="text-slate-400 hover:text-slate-600">
-                      <X size={12} />
-                    </button>
-                  </div>
-                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                    {(Object.entries(customColumnLabels || {
-                      code: { en: 'Product Code', ar: 'كود الصنف' },
-                      barcode: { en: 'Barcode', ar: 'الباركود العالمي' },
-                      name: { en: 'Item Description', ar: 'اسم ووصف الصنف' },
-                      brand: { en: 'Brand Label', ar: 'البراند / العلامة' },
-                      group: { en: 'Group Collection', ar: 'مجموعة الصنف' },
-                      allBranchesStock: { en: 'Stock (All Branches)', ar: 'رصيد بكل الفروع' },
-                      color: { en: 'Color Hue', ar: 'اللون والدرجة' },
-                      size: { en: 'Size Class', ar: 'المقاس الحالي' },
-                      division: { en: 'Division Dept', ar: 'القسم الرئيسي' },
-                      item: { en: 'Apparel Category', ar: 'نوع البند' },
-                      costPrice: { en: 'Purchase Price', ar: 'سعر الشراء' },
-                      profitMargin: { en: 'Profit Margin %', ar: 'نسبة الأرباح %' },
-                      sellPrice: { en: 'Selling Price', ar: 'سعر البيع للجمهور' },
-                      promoPrice: { en: 'Seasonal Offer / Sale', ar: 'العرض الأوكازيون' },
-                      supplierName: { en: 'Supplier', ar: 'اسم الشركة الموردة' },
-                      reorderPoint: { en: 'Reorder Buffer Limit', ar: 'حد طلب الأمان' }
-                    }) as [string, { en: string, ar: string }][]).map(([key, value]) => (
-                      <label key={key} className="flex items-center gap-2 hover:bg-slate-50 p-1.5 rounded-lg cursor-pointer select-none rtl:flex-row-reverse">
-                        <input 
-                          type="checkbox"
-                          checked={tempVisibleColumns[key] ?? false}
-                          onChange={(e) => setTempVisibleColumns({ ...tempVisibleColumns, [key]: e.target.checked })}
-                          className="accent-orange-500 rounded text-white"
-                        />
-                        <span className="text-slate-700 font-bold">{lang === 'ar' ? value.ar : value.en}</span>
-                      </label>
-                    ))}
-                  </div>
-                  <div className="flex gap-2 pt-3 mt-3 border-t border-slate-100">
-                    <button 
-                      onClick={() => setColumnSettingsOpen(false)}
-                      className="flex-1 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg text-[10px] font-bold text-center"
-                    >
-                      {lang === 'ar' ? 'إلغاء' : 'Cancel'}
-                    </button>
-                    <button 
-                      onClick={() => {
-                        setVisibleColumns({ ...tempVisibleColumns });
-                        setColumnSettingsOpen(false);
-                        triggerToast(lang === 'ar' ? 'تم تطبيق تفضيلات الأعمدة' : 'Columns view applied!');
-                      }}
-                      className="flex-1 py-1.5 bg-orange-500 hover:bg-orange-650 text-white rounded-lg text-[10px] font-bold text-center"
-                    >
-                      {lang === 'ar' ? 'تطبيق' : 'Apply'}
-                    </button>
-                  </div>
-                </div>
-              )}
+              <ColumnCustomizerModal
+                isOpen={columnSettingsOpen}
+                onClose={() => setColumnSettingsOpen(false)}
+                title={lang === 'ar' ? 'شاشة تخصيص الأعمدة' : 'Customize Columns'}
+                subtitle={lang === 'ar' ? 'شاشة المنتجات' : 'Products Screen'}
+                columns={[
+                  { key: 'name', labelAr: 'اسم ووصف الصنف', labelEn: 'Item Description' },
+                  { key: 'code', labelAr: 'كود الصنف', labelEn: 'Product Code' },
+                  { key: 'barcode', labelAr: 'الباركود العالمى', labelEn: 'Barcode' },
+                  { key: 'brand', labelAr: 'البراند / العلامة', labelEn: 'Brand' },
+                  { key: 'group', labelAr: 'مجموعة الصنف', labelEn: 'Group' },
+                  { key: 'allBranchesStock', labelAr: 'رصيد بكل الفروع', labelEn: 'Stock' },
+                  { key: 'color', labelAr: 'اللون والدرجة', labelEn: 'Color' },
+                  { key: 'size', labelAr: 'المقاس الحالى', labelEn: 'Size' },
+                  { key: 'division', labelAr: 'القسم الرئيسى', labelEn: 'Division' },
+                  { key: 'item', labelAr: 'نوع البند', labelEn: 'Item' },
+                  { key: 'costPrice', labelAr: 'سعر الشراء', labelEn: 'Purchase' },
+                  { key: 'profitMargin', labelAr: 'نسبة الأرباح %', labelEn: 'Margin' },
+                  { key: 'sellPrice', labelAr: 'سعر البيع للجمهور', labelEn: 'Sell' },
+                  { key: 'promoPrice', labelAr: 'العرض الأوكازيون', labelEn: 'Offer' },
+                  { key: 'supplierName', labelAr: 'اسم الشركة الموردة', labelEn: 'Supplier' },
+                  { key: 'reorderPoint', labelAr: 'حد طلب الأمان', labelEn: 'Reorder' },
+                ]}
+                customColumnLabels={columnLabels}
+                visibleColumns={visibleColumns}
+                onApply={(next) => {
+                  setVisibleColumns(next);
+                  triggerToast(lang === 'ar' ? 'تم تطبيق تفضيلات الأعمدة' : 'Columns view applied!');
+                }}
+                lang={lang}
+              />
             </div>
 
             {extraToolbarAction && (
@@ -277,7 +268,7 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
               <thead className="sticky top-0 z-30 text-xs uppercase bg-[#FF6900] text-white select-none">
                 <tr className="bg-[#FF6900] text-white font-extrabold">
                   <th className="w-[36px] min-w-[36px] max-w-[36px] px-1 py-2 text-center font-bold border-e border-orange-400/50" />
-                  {visibleColumns.code && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.code?.[lang]) || (lang === 'ar' ? 'الكود' : 'SKU Code')}</th>}
+                  {visibleColumns.code && <th className="px-2 py-1.5 text-center border-e border-orange-400/50 whitespace-nowrap">{(customColumnLabels?.code?.[lang]) || (lang === 'ar' ? 'الكود' : 'SKU Code')}</th>}
                   {visibleColumns.barcode && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.barcode?.[lang]) || (lang === 'ar' ? 'الباركود' : 'Barcode')}</th>}
                   {visibleColumns.name && <th className="px-2 py-1.5 min-w-[185px] border-e border-orange-400/50">{(customColumnLabels?.name?.[lang]) || (lang === 'ar' ? 'اسم ووصف الصنف' : 'Item Description')}</th>}
                   {visibleColumns.brand && <th className="px-2 py-1.5 text-center border-e border-orange-400/50">{(customColumnLabels?.brand?.[lang]) || (lang === 'ar' ? 'البراند' : 'Brand')}</th>}
@@ -491,7 +482,22 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                   <tr>
                     <td colSpan={16} className="p-10 text-center text-slate-400">
                       <AlertTriangle className="mx-auto w-10 h-10 text-amber-500 mb-2" />
-                      <p className="font-extrabold">{lang === 'ar' ? 'لا يوجد أية أصناف مطابقة لمعايير البحث' : 'No products matched filters.'}</p>
+                      <p className="font-extrabold">
+                        {richProducts.length === 0
+                          ? lang === 'ar'
+                            ? 'لا توجد منتجات في قاعدة البيانات بعد — اضغط «إنشاء صنف جديد»'
+                            : 'No products in the database yet — click “Create Product”'
+                          : lang === 'ar'
+                            ? 'لا يوجد أية أصناف مطابقة لمعايير البحث'
+                            : 'No products matched filters.'}
+                      </p>
+                      {richProducts.length > 0 && (
+                        <p className="text-[11px] font-bold text-slate-400 mt-1">
+                          {lang === 'ar'
+                            ? `الإجمالي في النظام: ${richProducts.length}`
+                            : `Total in system: ${richProducts.length}`}
+                        </p>
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -502,20 +508,46 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                     const size = sizes.find(s => s.id === p.sizeId);
                     const division = divisions.find(d => d.id === p.divisionId);
                     const item = items.find(i => i.id === p.itemId);
+                    const brandLabel = brand
+                      ? (lang === 'ar' ? brand.nameAr : brand.nameEn)
+                      : (p.brandName || '—');
+                    const groupLabel = group
+                      ? (lang === 'ar' ? group.nameAr : group.nameEn)
+                      : (p.groupName || '—');
+                    const colorLabel = color
+                      ? (lang === 'ar' ? color.nameAr : color.nameEn)
+                      : (p.colorName || '—');
+                    const sizeLabel = size
+                      ? (lang === 'ar' ? size.nameAr : size.nameEn)
+                      : (p.sizeName || '—');
+                    const divisionLabel = division
+                      ? (lang === 'ar' ? division.nameAr : division.nameEn)
+                      : (p.divisionName || '—');
+                    const itemLabel = item
+                      ? (lang === 'ar' ? item.nameAr : item.nameEn)
+                      : (p.itemName || '—');
                     const pInitialQty = p.initialQty !== undefined ? p.initialQty : p.qty;
-                    const pReorderSalePercent = p.reorderSalePercent !== undefined ? p.reorderSalePercent : 50;
-                    const soldQty = Math.max(0, pInitialQty - p.qty);
-                    const salesPercent = pInitialQty > 0 ? (soldQty / pInitialQty) * 100 : 0;
+                    const pReorderSalePercent = p.reorderSalePercent !== undefined ? p.reorderSalePercent : 0;
+                    const soldQty =
+                      p.soldQty !== undefined && p.soldQty !== null
+                        ? Number(p.soldQty) || 0
+                        : Math.max(0, pInitialQty - p.qty);
+                    const salesPercent =
+                      p.salesPercent !== undefined && p.salesPercent !== null
+                        ? Number(p.salesPercent) || 0
+                        : pInitialQty > 0
+                          ? (soldQty / pInitialQty) * 100
+                          : 0;
                     const hasReachedSalePercent = pReorderSalePercent > 0 ? (salesPercent >= pReorderSalePercent) : false;
-                    const isBelowReorder = p.qty <= p.reorderPoint || hasReachedSalePercent;
+                    const isBelowReorder = (p.reorderPoint > 0 && p.qty <= p.reorderPoint) || hasReachedSalePercent;
 
                     return (
                       <tr key={p.id} className={cn("hover:bg-slate-50 transition-colors border-b border-gray-200", isBelowReorder && "bg-red-50/20 hover:bg-red-50/30")}>
-                        <td className="p-1 text-center border-e border-gray-200 w-[36px]">
+                        <td className="p-1 text-center border-e border-gray-200 w-[40px]">
                           <div className="relative inline-block">
                             <details className="group">
-                              <summary className="list-none cursor-pointer px-1.5 py-1 rounded-[5px] hover:bg-slate-100 text-slate-600 font-bold text-[10px] select-none">
-                                {lang === 'ar' ? 'خيارات' : 'Opts'}
+                              <summary className="list-none cursor-pointer w-8 h-8 inline-flex items-center justify-center rounded-[6px] hover:bg-slate-100 text-slate-500 select-none">
+                                <MoreVertical size={16} />
                               </summary>
                               <div className="absolute z-40 mt-1 w-32 bg-white border border-gray-300 rounded-[6px] shadow-xl overflow-hidden text-right rtl:right-0 ltr:left-0">
                                 <button type="button" onClick={() => setViewingProduct(p)} className="w-full px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5">
@@ -532,8 +564,8 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                           </div>
                         </td>
                         {visibleColumns.code && (
-                          <td className="p-3 text-center">
-                            <span className="font-mono bg-slate-100 text-[#0a1945] px-2 py-0.5 rounded border border-slate-200 font-bold text-[10.5px]">
+                          <td className="p-3 text-center whitespace-nowrap">
+                            <span className="font-mono bg-slate-100 text-[#0a1945] px-1.5 py-0.5 rounded border border-slate-200 font-bold text-[9px] whitespace-nowrap inline-block tracking-tight">
                               {p.code}
                             </span>
                           </td>
@@ -550,6 +582,9 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                             <div className="text-slate-800 font-extrabold text-[12.5px]">
                               {lang === 'ar' ? p.nameAr : p.nameEn}
                             </div>
+                            {p.description ? (
+                              <div className="text-[10px] text-slate-500 font-bold mt-0.5 line-clamp-1">{p.description}</div>
+                            ) : null}
                             <div className="flex items-center gap-1.5 mt-0.5">
                               <span className={cn(
                                 "text-[10px] px-1.5 py-0.2 rounded font-bold",
@@ -574,34 +609,52 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                         )}
                         {visibleColumns.brand && (
                           <td className="p-3 text-center text-slate-600">
-                            {brand ? (lang === 'ar' ? brand.nameAr : brand.nameEn) : '—'}
+                            {brandLabel}
                           </td>
                         )}
                         {visibleColumns.group && (
                           <td className="p-3 text-center">
-                            {group ? (
-                              <span className={cn("inline-flex items-center gap-1 text-[11px] font-bold px-2 rounded-none h-[25.6562px] text-white shrink-0", group.color)}>
-                                {lang === 'ar' ? group.nameAr : group.nameEn}
-                              </span>
-                            ) : '—'}
+                            <span className="text-[11px] font-bold text-slate-700 whitespace-nowrap">
+                              {groupLabel || '—'}
+                            </span>
                           </td>
                         )}
                         {visibleColumns.allBranchesStock && (
                           <td className="p-2 text-center border-e border-gray-200 min-w-[110px]">
                             {(() => {
-                              const inbound = p.initialQty !== undefined ? p.initialQty : (p.allBranchesStock !== undefined ? p.allBranchesStock : p.qty);
-                              const current = p.allBranchesStock !== undefined ? p.allBranchesStock : p.qty;
+                              const current = Number(p.qty ?? p.allBranchesStock ?? 0) || 0;
+                              const sold = Number(p.soldQty) || Math.max(0, (Number(p.initialQty) || 0) - current);
+                              let inbound = Number(p.initialQty);
+                              if (!Number.isFinite(inbound) || inbound <= 0) inbound = current + sold;
+                              if (inbound < current) inbound = current;
                               const overLimit = isBelowReorder;
+                              const branches = (Array.isArray(p.branchStocks) ? p.branchStocks : []).filter(
+                                (b: any) => Number(b.qty) !== 0,
+                              );
+                              const branchTitle = branches
+                                .map((b: any) => `${b.branchName}: ${Number(b.qty) || 0}`)
+                                .join(' | ');
                               return (
-                                <div
-                                  className="inline-flex items-center justify-center gap-1.5 px-2 py-0.5 rounded-[4px] bg-slate-50 border border-slate-200 font-mono select-none"
-                                  title={lang === 'ar'
-                                    ? `إجمالي الوارد: ${inbound} | الرصيد الحالي: ${current} (${overLimit ? 'تجاوز حد الطلب - مباع أكثر من 60%' : 'رصيد كافٍ'})`
-                                    : `Inbound: ${inbound} | Current Stock: ${current} (${overLimit ? 'Reorder Limit' : 'Safe Stock'})`}
-                                >
-                                  <span className="font-bold text-slate-700 text-[12px] min-w-[20px] text-center" title={lang === 'ar' ? 'إجمالي الوارد' : 'Total Inbound'}>{inbound}</span>
-                                  <span className={cn("w-[2px] h-[14px] rounded-full inline-block shrink-0", overLimit ? "bg-red-500 shadow-xs" : "bg-emerald-500 shadow-xs")} />
-                                  <span className={cn("font-black text-[12.5px] min-w-[20px] text-center", overLimit ? "text-red-600" : "text-emerald-700")} title={lang === 'ar' ? 'الرصيد الحالي' : 'Current Stock'}>{current}</span>
+                                <div className="flex flex-col items-center gap-1">
+                                  <div
+                                    className="inline-flex items-center justify-center gap-1.5 px-2 py-0.5 rounded-[4px] bg-slate-50 border border-slate-200 font-mono select-none"
+                                    title={lang === 'ar'
+                                      ? `الرصيد الحالي: ${current} | إجمالي الوارد: ${inbound}${branchTitle ? ` | ${branchTitle}` : ''}`
+                                      : `Current: ${current} | Inbound: ${inbound}${branchTitle ? ` | ${branchTitle}` : ''}`}
+                                  >
+                                    <span className={cn("font-black text-[12.5px] min-w-[20px] text-center", overLimit ? "text-red-600" : "text-emerald-700")} title={lang === 'ar' ? 'الرصيد الحالي' : 'Current Stock'}>{current}</span>
+                                    <span className={cn("w-[2px] h-[14px] rounded-full inline-block shrink-0", overLimit ? "bg-red-500 shadow-xs" : "bg-emerald-500 shadow-xs")} />
+                                    <span className="font-bold text-slate-700 text-[12px] min-w-[20px] text-center" title={lang === 'ar' ? 'إجمالي الوارد' : 'Total Inbound'}>{inbound}</span>
+                                  </div>
+                                  {branches.length > 0 && (
+                                    <div className="flex flex-col gap-0.5 w-full">
+                                      {branches.map((b: any) => (
+                                        <span key={b.branchId || b.branchName} className="text-[9px] font-bold text-slate-500 whitespace-nowrap">
+                                          {b.branchName}: {Number(b.qty) || 0}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
                                 </div>
                               );
                             })()}
@@ -612,46 +665,48 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                             {color ? (
                               <div className="flex items-center gap-1 justify-center">
                                 <span className="w-2.5 h-2.5 rounded-full border border-slate-300" style={{ backgroundColor: color.hex }} />
-                                <span className="text-[11px] text-slate-600">{lang === 'ar' ? color.nameAr : color.nameEn}</span>
+                                <span className="text-[11px] text-slate-600">{colorLabel}</span>
                               </div>
-                            ) : '—'}
+                            ) : (
+                              <span className="text-[11px] text-slate-600">{colorLabel}</span>
+                            )}
                           </td>
                         )}
                         {visibleColumns.size && (
                           <td className="p-3 text-center text-slate-600">
-                            {size ? (lang === 'ar' ? size.nameAr : size.nameEn) : '—'}
+                            {sizeLabel}
                           </td>
                         )}
                         {visibleColumns.division && (
                           <td className="p-3 text-center text-slate-500">
-                            {division ? (lang === 'ar' ? division.nameAr : division.nameEn) : '—'}
+                            {divisionLabel}
                           </td>
                         )}
                         {visibleColumns.item && (
                           <td className="p-3 text-center text-slate-600 font-black">
-                            {item ? (lang === 'ar' ? item.nameAr : item.nameEn) : '—'}
+                            {itemLabel}
                           </td>
                         )}
                         {visibleColumns.costPrice && (
                           <td className="p-3 text-center text-slate-700 font-mono text-[12px]">
-                            ${p.costPrice.toFixed(2)}
+                            ${(Number(p.costPrice) || 0).toFixed(2)}
                           </td>
                         )}
                         {visibleColumns.profitMargin && (
                           <td className="p-3 text-center text-slate-500 font-mono">
-                            %{p.profitMargin}
+                            <span className="text-emerald-600 font-black">%{p.profitMargin}</span>
                           </td>
                         )}
                         {visibleColumns.sellPrice && (
                           <td className="p-3 text-center text-slate-800 font-mono text-[12px] font-extrabold">
-                            ${p.sellPrice.toFixed(2)}
+                            ${(Number(p.sellPrice) || 0).toFixed(2)}
                           </td>
                         )}
                         {visibleColumns.promoPrice && (
                           <td className="p-3 text-center">
                             {p.promoPrice !== null ? (
                               <div>
-                                <span className="text-red-650 font-mono text-[12px] font-black block">${Number(p.promoPrice).toFixed(2)}</span>
+                                <span className="text-red-650 font-mono text-[12px] font-black block">${(Number(p.promoPrice) || 0).toFixed(2)}</span>
                                 <span className="text-[9px] text-rose-500 font-extrabold bg-rose-50 px-1 py-0.1 border border-rose-100 rounded">
                                   {lang === 'ar' ? 'خصم مفعّل' : 'Sale'}
                                 </span>
@@ -688,12 +743,16 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
               const group = groups.find(g => g.id === p.groupId);
               const color = colors.find(c => c.id === p.colorId);
               const size = sizes.find(s => s.id === p.sizeId);
+              const brandLabel = brand ? (lang === 'ar' ? brand.nameAr : brand.nameEn) : (p.brandName || '—');
+              const groupLabel = group ? (lang === 'ar' ? group.nameAr : group.nameEn) : (p.groupName || '—');
+              const colorLabel = color ? (lang === 'ar' ? color.nameAr : color.nameEn) : (p.colorName || '—');
+              const sizeLabel = size ? (lang === 'ar' ? size.nameAr : size.nameEn) : (p.sizeName || '—');
               const pInitialQty = p.initialQty !== undefined ? p.initialQty : p.qty;
-              const pReorderSalePercent = p.reorderSalePercent !== undefined ? p.reorderSalePercent : 50;
+              const pReorderSalePercent = p.reorderSalePercent !== undefined ? p.reorderSalePercent : 0;
               const soldQty = Math.max(0, pInitialQty - p.qty);
               const salesPercent = pInitialQty > 0 ? (soldQty / pInitialQty) * 100 : 0;
               const hasReachedSalePercent = pReorderSalePercent > 0 ? (salesPercent >= pReorderSalePercent) : false;
-              const isBelowReorder = p.qty <= p.reorderPoint || hasReachedSalePercent;
+              const isBelowReorder = (p.reorderPoint > 0 && p.qty <= p.reorderPoint) || hasReachedSalePercent;
 
               return (
                 <div 
@@ -730,14 +789,14 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                   <h4 className="text-[13px] font-black text-slate-800 leading-snug">{lang === 'ar' ? p.nameAr : p.nameEn}</h4>
 
                   <div className="flex gap-2 justify-between items-center py-2 border-y border-slate-100 my-3 text-[10px] text-slate-500 font-bold rtl:flex-row-reverse">
-                    <div>{lang === 'ar' ? 'العلامة: ' : 'Brand: '}{brand ? (lang === 'ar' ? brand.nameAr : brand.nameEn) : '—'}</div>
-                    <div>{lang === 'ar' ? 'المقاس: ' : 'Size: '}{size ? (lang === 'ar' ? size.nameAr : size.nameEn) : '—'}</div>
+                    <div>{lang === 'ar' ? 'العلامة: ' : 'Brand: '}{brandLabel}</div>
+                    <div>{lang === 'ar' ? 'المقاس: ' : 'Size: '}{sizeLabel}</div>
                   </div>
 
                   <div className="grid grid-cols-3 gap-1 bg-slate-50 p-2 rounded-xl text-center text-[10px] font-bold border border-slate-100 mb-3.5">
                     <div>
                       <span className="text-slate-400 block text-[8px]">{lang === 'ar' ? 'شراء' : 'Cost'}</span>
-                      <span className="font-mono text-slate-700">${p.costPrice.toFixed(2)}</span>
+                      <span className="font-mono text-slate-700">{(Number(p.costPrice) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
                     </div>
                     <div>
                       <span className="text-slate-400 block text-[8px]">{lang === 'ar' ? 'الربح' : 'Margin'}</span>
@@ -745,7 +804,7 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                     </div>
                     <div>
                       <span className="text-slate-400 block text-[8px]">{lang === 'ar' ? 'بيع' : 'Sell'}</span>
-                      <span className="font-mono text-[#0a1945] font-extrabold">${p.sellPrice.toFixed(2)}</span>
+                      <span className="font-mono text-[#0a1945] font-extrabold">{(Number(p.sellPrice) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
                     </div>
                   </div>
 
@@ -784,7 +843,15 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
         {paginatedProducts.length === 0 ? (
           <div className="p-8 text-center bg-white border border-slate-200 rounded-3xl text-slate-400">
             <AlertTriangle className="mx-auto w-10 h-10 text-amber-500 mb-2" />
-            <p className="font-extrabold">{lang === 'ar' ? 'لا يوجد أصناف مطابقة' : 'No products matched.'}</p>
+            <p className="font-extrabold">
+              {richProducts.length === 0
+                ? lang === 'ar'
+                  ? 'لا توجد منتجات في قاعدة البيانات بعد'
+                  : 'No products in the database yet'
+                : lang === 'ar'
+                  ? 'لا يوجد أصناف مطابقة'
+                  : 'No products matched.'}
+            </p>
           </div>
         ) : (
           paginatedProducts.map((p) => {
@@ -794,12 +861,18 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
             const size = sizes.find(s => s.id === p.sizeId);
             const division = divisions.find(d => d.id === p.divisionId);
             const item = items.find(i => i.id === p.itemId);
+            const brandLabel = brand ? (lang === 'ar' ? brand.nameAr : brand.nameEn) : (p.brandName || '—');
+            const groupLabel = group ? (lang === 'ar' ? group.nameAr : group.nameEn) : (p.groupName || '—');
+            const colorLabel = color ? (lang === 'ar' ? color.nameAr : color.nameEn) : (p.colorName || '—');
+            const sizeLabel = size ? (lang === 'ar' ? size.nameAr : size.nameEn) : (p.sizeName || '—');
+            const divisionLabel = division ? (lang === 'ar' ? division.nameAr : division.nameEn) : (p.divisionName || '—');
+            const itemLabel = item ? (lang === 'ar' ? item.nameAr : item.nameEn) : '—';
             const pInitialQty = p.initialQty !== undefined ? p.initialQty : p.qty;
-            const pReorderSalePercent = p.reorderSalePercent !== undefined ? p.reorderSalePercent : 50;
+            const pReorderSalePercent = p.reorderSalePercent !== undefined ? p.reorderSalePercent : 0;
             const soldQty = Math.max(0, pInitialQty - p.qty);
             const salesPercent = pInitialQty > 0 ? (soldQty / pInitialQty) * 100 : 0;
             const hasReachedSalePercent = pReorderSalePercent > 0 ? (salesPercent >= pReorderSalePercent) : false;
-            const isBelowReorder = p.qty <= p.reorderPoint || hasReachedSalePercent;
+            const isBelowReorder = (p.reorderPoint > 0 && p.qty <= p.reorderPoint) || hasReachedSalePercent;
 
             return (
               <div 
@@ -856,14 +929,14 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                   </div>
                   <div className="flex items-center gap-1 rtl:flex-row-reverse">
                     <span>{lang === 'ar' ? 'المقاس:' : 'Size:'}</span>
-                    <span className="bg-slate-50 px-1.5 py-0.5 rounded-md text-slate-600 text-[9px]">{size ? (lang === 'ar' ? size.nameAr : size.nameEn) : '—'}</span>
+                    <span className="bg-slate-50 px-1.5 py-0.5 rounded-md text-slate-600 text-[9px]">{sizeLabel}</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-1 bg-slate-50 p-2.5 rounded-xl text-center text-[10px] font-bold border border-slate-100 mb-3">
                   <div>
                     <span className="text-slate-400 block text-[8px]">{lang === 'ar' ? 'شراء' : 'Cost'}</span>
-                    <span className="font-mono text-slate-700 text-[11px]">${p.costPrice.toFixed(2)}</span>
+                    <span className="font-mono text-slate-700 text-[11px]">{(Number(p.costPrice) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
                   </div>
                   <div className="border-x border-slate-200">
                     <span className="text-slate-400 block text-[8px]">{lang === 'ar' ? 'الربح' : 'Margin'}</span>
@@ -871,14 +944,14 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[8px]">{lang === 'ar' ? 'بيع' : 'Sell'}</span>
-                    <span className="font-mono text-[#0a1945] text-[11px] font-black">${p.sellPrice.toFixed(2)}</span>
+                    <span className="font-mono text-[#0a1945] text-[11px] font-black">{(Number(p.sellPrice) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
                   </div>
                 </div>
 
                 {p.promoPrice !== null && (
                   <div className="mb-3 bg-rose-50 border border-rose-100 p-2 rounded-xl flex items-center justify-between text-[11px] font-bold text-rose-600 rtl:flex-row-reverse">
                     <span>{lang === 'ar' ? 'أوكازيون العرض:' : 'Sale Promo:'}</span>
-                    <span className="font-mono font-black text-red-650 text-[12px]">${Number(p.promoPrice).toFixed(2)}</span>
+                    <span className="font-mono font-black text-red-650 text-[12px]">{(Number(p.promoPrice) || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} {lang === 'ar' ? 'ج.م' : 'EGP'}</span>
                   </div>
                 )}
 

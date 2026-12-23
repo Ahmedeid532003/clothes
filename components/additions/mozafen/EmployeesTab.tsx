@@ -1,11 +1,54 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { 
-  Users, Landmark, ClipboardList, Clock, ShieldAlert, BadgePercent, Calendar, 
-  Wallet, FileSpreadsheet, Plus, Check, Trash2, Edit2, Upload, DollarSign, 
-  HelpCircle, ChevronRight, Calculator, CalendarDays, RefreshCw, Star, 
-  AlertCircle, Briefcase, Layers, UserPlus, FileText, FileBarChart2, ArrowUpRight, X, Receipt,
-  Eye, Settings, Settings2, GripVertical, Printer, Copy, Download, MessageCircle, Filter, Search, ChevronLeft, Gift, Building2, ChevronDown, LayoutGrid, List,
-  ArrowLeft, ArrowRight, Maximize2, Minimize2
+import {
+  Users,
+  Landmark,
+  ClipboardList,
+  Clock,
+  ShieldAlert,
+  BadgePercent,
+  Calendar,
+  Wallet,
+  FileSpreadsheet,
+  Plus,
+  Check,
+  Trash2,
+  Edit2,
+  Upload,
+  DollarSign,
+  HelpCircle,
+  ChevronRight,
+  Calculator,
+  CalendarDays,
+  RefreshCw,
+  Star,
+  AlertCircle,
+  Briefcase,
+  Layers,
+  UserPlus,
+  FileText,
+  FileBarChart2,
+  ArrowUpRight,
+  X,
+  Receipt,
+  Eye,
+  Settings,
+  GripVertical,
+  Printer,
+  Copy,
+  Download,
+  MessageCircle,
+  Filter,
+  Search,
+  ChevronLeft,
+  Gift,
+  Building2,
+  ChevronDown,
+  LayoutGrid,
+  List,
+  ArrowLeft,
+  ArrowRight,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
@@ -4613,7 +4656,7 @@ export const EmployeesTab: React.FC<{
                     }}
                     className="flex-1 h-[44px] text-xs font-black bg-white border border-slate-200 hover:border-orange-400 hover:text-orange-500 text-slate-700 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer select-none shadow-sm"
                   >
-                    <Settings2 size={15} className="text-[#0a1945]" />
+                    <Settings size={15} className="text-[#0a1945]" />
                     <span>{lang === 'ar' ? 'أعمدة' : 'Columns'}</span>
                   </button>
                 </div>

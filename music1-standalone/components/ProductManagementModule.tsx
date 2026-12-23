@@ -14,6 +14,11 @@ import {
   translations,
   Product,
 } from '../mockData';
+import {
+  loadCanvasComposites,
+  loadCanvasProducts,
+} from '@/lib/canvas/productPersistence';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 import { ProductsTab } from './ProductsTab';
 import { CompositeItem } from './CompositeItemsTab';
 import { BundledItem } from './BundledItemsTab';
@@ -32,8 +37,8 @@ export interface ProductManagementModuleProps {
 }
 
 const INVENTORY_SUBMENUS = [
-  { id: 'product-categories', labelEn: 'Product Classifications', labelAr: 'تصنيفات المنتجات' },
   { id: 'products-list', labelEn: 'Products Registry', labelAr: 'المنتجات' },
+  { id: 'product-categories', labelEn: 'Product Classifications', labelAr: 'تصنيفات المنتجات' },
   { id: 'composite-items', labelEn: 'Composite Items', labelAr: 'أصناف مركبة' },
   { id: 'bundled-items', labelEn: 'Bundled Items', labelAr: 'صنف مجمع' },
   { id: 'item-transfer', labelEn: 'Item Transfer Orders', labelAr: 'اذون تحويل اصناف' },
@@ -53,7 +58,7 @@ export default function ProductManagementModule({
   fullscreen = false,
   hideChrome = false,
   className = '',
-  initialSubTab = 'product-categories',
+  initialSubTab = 'products-list',
   onSubTabChange,
 }: ProductManagementModuleProps) {
   const [products, setProducts] = useState<Product[]>(initialProducts);
@@ -84,6 +89,42 @@ export default function ProductManagementModule({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialSubTab]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const hydrate = async () => {
+      try {
+        const [rows, composites] = await Promise.all([
+          loadCanvasProducts(),
+          loadCanvasComposites().catch(() => []),
+        ]);
+        if (!cancelled) {
+          setProducts(rows as Product[]);
+          setCompositeItems(composites as CompositeItem[]);
+          // Bundled items share composite-products API (صنف مجمع)
+          setBundledItems(composites as BundledItem[]);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          showStateToast(
+            lang === 'ar'
+              ? 'تعذر تحميل المنتجات من الخادم'
+              : 'Failed to load products from server',
+          );
+          console.error(err);
+        }
+      }
+    };
+    // Wait for iframe JWT (mahaly-product-auth-ready) so list hits Turso/Django with auth
+    const stop = whenCanvasAuthReady('mahaly-product-auth-ready', () => {
+      void hydrate();
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   React.useEffect(() => {
     const handleResize = () => {

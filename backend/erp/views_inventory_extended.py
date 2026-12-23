@@ -1,3 +1,4 @@
+from erp.db import erp_alias
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -91,7 +92,7 @@ class StockCountListCreateView(APIView):
 
     def get(self, request):
         qs = (
-            StockCount.objects.using("tenant")
+            StockCount.objects.using(erp_alias())
             .select_related(
                 "warehouse",
                 "branch",
@@ -104,6 +105,7 @@ class StockCountListCreateView(APIView):
                 "scan_order",
                 "addition_voucher",
                 "disbursement_voucher",
+                "created_by",
             )
             .prefetch_related(
                 "lines__variant__product__section",
@@ -126,7 +128,7 @@ class StockCountListCreateView(APIView):
         if request.data.get("approve"):
             count = inv_ext.approve_stock_count(count.id, user=request.user)
         count = (
-            StockCount.objects.using("tenant")
+            StockCount.objects.using(erp_alias())
             .select_related(
                 "warehouse",
                 "branch",
@@ -175,7 +177,7 @@ class StockCountActionView(APIView):
         else:
             return Response({"detail": "إجراء غير معروف."}, status=status.HTTP_400_BAD_REQUEST)
         count = (
-            StockCount.objects.using("tenant")
+            StockCount.objects.using(erp_alias())
             .select_related(
                 "warehouse",
                 "branch",
@@ -188,6 +190,7 @@ class StockCountActionView(APIView):
                 "scan_order",
                 "addition_voucher",
                 "disbursement_voucher",
+                "created_by",
             )
             .prefetch_related(
                 "lines__variant__product__section",
@@ -207,7 +210,7 @@ class StockCountDetailView(APIView):
         self.required_action = "view"
         try:
             count = (
-                StockCount.objects.using("tenant")
+                StockCount.objects.using(erp_alias())
                 .select_related(
                     "warehouse",
                     "branch",
@@ -220,6 +223,7 @@ class StockCountDetailView(APIView):
                     "scan_order",
                     "addition_voucher",
                     "disbursement_voucher",
+                    "created_by",
                 )
                 .prefetch_related(
                     "lines__variant__product__section",
@@ -244,7 +248,7 @@ class StockCountDetailView(APIView):
         self.required_action = "update"
         try:
             count = (
-                StockCount.objects.using("tenant")
+                StockCount.objects.using(erp_alias())
                 .prefetch_related("lines")
                 .get(pk=pk, status=StockCount.Status.DRAFT)
             )
@@ -260,12 +264,12 @@ class StockCountDetailView(APIView):
                 line_id = row.get("id")
                 if not line_id:
                     continue
-                StockCountLine.objects.using("tenant").filter(
+                StockCountLine.objects.using(erp_alias()).filter(
                     pk=line_id, stock_count=count
                 ).update(counted_qty=Decimal(str(row.get("counted_qty", 0))))
 
         count = (
-            StockCount.objects.using("tenant")
+            StockCount.objects.using(erp_alias())
             .prefetch_related(
                 "lines__variant__product",
                 "lines__variant__size",
@@ -282,8 +286,10 @@ class CompositeProductListCreateView(APIView):
     required_action = "view"
 
     def get(self, request):
+        inv_ext.ensure_composite_classification_column()
         qs = (
-            CompositeProduct.objects.using("tenant")
+            CompositeProduct.objects.using(erp_alias())
+            .select_related("classification")
             .prefetch_related(
                 "lines__variant__product",
                 "lines__variant__size",
@@ -296,11 +302,13 @@ class CompositeProductListCreateView(APIView):
 
     def post(self, request):
         self.required_action = "update"
+        inv_ext.ensure_composite_classification_column()
         ser = CompositeWriteSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         composite = inv_ext.create_composite(data=ser.validated_data)
         composite = (
-            CompositeProduct.objects.using("tenant")
+            CompositeProduct.objects.using(erp_alias())
+            .select_related("classification")
             .prefetch_related(
                 "lines__variant__product",
                 "lines__variant__size",
@@ -318,9 +326,11 @@ class CompositeProductDetailView(APIView):
 
     def patch(self, request, pk):
         try:
+            inv_ext.ensure_composite_classification_column()
             inv_ext.update_composite(pk, data=request.data)
             composite = (
-                CompositeProduct.objects.using("tenant")
+                CompositeProduct.objects.using(erp_alias())
+                .select_related("classification")
                 .prefetch_related(
                     "lines__variant__product",
                     "lines__variant__size",
@@ -334,11 +344,11 @@ class CompositeProductDetailView(APIView):
 
     def delete(self, request, pk):
         try:
-            composite = CompositeProduct.objects.using("tenant").get(pk=pk)
+            composite = CompositeProduct.objects.using(erp_alias()).get(pk=pk)
         except CompositeProduct.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         composite.is_active = False
-        composite.save(using="tenant", update_fields=["is_active", "updated_at"])
+        composite.save(using=erp_alias(), update_fields=["is_active", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -346,6 +356,7 @@ class PriceAdjustmentPreviewView(APIView):
     permission_classes = [HasAnyPriceAdjustmentPage]
 
     def post(self, request):
+        inv_ext.ensure_price_adjustment_extra_columns()
         ser = PriceAdjustmentWriteSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         data = inv_ext._normalize_adjustment_data(ser.validated_data)
@@ -356,14 +367,26 @@ class PriceAdjustmentListCreateView(APIView):
     permission_classes = [HasAnyPriceAdjustmentPage]
 
     def get(self, request):
+        inv_ext._PRICE_ADJ_COLS_READY = False
+        inv_ext.ensure_price_adjustment_extra_columns()
         qs = (
-            PriceAdjustment.objects.using("tenant")
-            .select_related("supplier", "season")
-            .order_by("-created_at")[:100]
+            PriceAdjustment.objects.using(erp_alias())
+            .select_related("supplier", "season", "created_by")
+            .order_by("-created_at")
         )
-        return Response(PriceAdjustmentSerializer(qs, many=True).data)
+        try:
+            rows = list(qs[:100])
+        except Exception:
+            inv_ext._PRICE_ADJ_COLS_READY = False
+            inv_ext.ensure_price_adjustment_extra_columns()
+            try:
+                rows = list(qs[:100])
+            except Exception:
+                rows = list(qs.defer("notes", "is_bulk")[:100])
+        return Response(PriceAdjustmentSerializer(rows, many=True).data)
 
     def post(self, request):
+        inv_ext.ensure_price_adjustment_extra_columns()
         ser = PriceAdjustmentWriteSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         data = inv_ext._normalize_adjustment_data(ser.validated_data)
@@ -388,6 +411,7 @@ class OkazionNoticeApplyView(APIView):
     def post(self, request):
         from erp.services import okazion_notice as okz
 
+        inv_ext.ensure_price_adjustment_extra_columns()
         result = okz.apply_okazion_notice(data=request.data, user=request.user)
         return Response(result, status=status.HTTP_201_CREATED)
 
@@ -398,6 +422,7 @@ class OkazionNoticeListView(APIView):
     def get(self, request):
         from erp.services import okazion_notice as okz
 
+        inv_ext.ensure_price_adjustment_extra_columns()
         return Response(
             okz.list_okazion_notices(limit=int(request.query_params.get("limit", 200)))
         )
@@ -409,7 +434,23 @@ class OkazionNoticeDetailView(APIView):
     def get(self, request, pk):
         from erp.services import okazion_notice as okz
 
+        inv_ext.ensure_price_adjustment_extra_columns()
         return Response(okz.get_okazion_notice(notice_id=pk))
+
+    def delete(self, request, pk):
+        from erp.services import okazion_notice as okz
+
+        okz.delete_okazion_notice(notice_id=pk)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class OkazionNoticeStopView(APIView):
+    permission_classes = [HasAnyPriceAdjustmentPage]
+
+    def post(self, request, pk):
+        from erp.services import okazion_notice as okz
+
+        return Response(okz.stop_okazion_notice(notice_id=pk))
 
 
 class StoreOfferNoticePreviewView(APIView):
@@ -418,6 +459,7 @@ class StoreOfferNoticePreviewView(APIView):
     def post(self, request):
         from erp.services import store_offer_notice as so
 
+        inv_ext.ensure_price_adjustment_extra_columns()
         return Response(so.preview_store_offer_notice(data=request.data))
 
 
@@ -427,6 +469,7 @@ class StoreOfferNoticeApplyView(APIView):
     def post(self, request):
         from erp.services import store_offer_notice as so
 
+        inv_ext.ensure_price_adjustment_extra_columns()
         result = so.apply_store_offer_notice(data=request.data, user=request.user)
         return Response(result, status=status.HTTP_201_CREATED)
 
@@ -437,6 +480,7 @@ class StoreOfferNoticeListView(APIView):
     def get(self, request):
         from erp.services import store_offer_notice as so
 
+        inv_ext.ensure_price_adjustment_extra_columns()
         return Response(
             so.list_store_offer_notices(limit=int(request.query_params.get("limit", 200)))
         )
@@ -496,6 +540,72 @@ class SupplierAccountLedgerView(APIView):
                 date_from=qp.get("from"),
                 date_to=qp.get("to"),
                 limit=int(qp.get("limit", 300)),
+            )
+        )
+
+
+class SupplierBalancesReportView(APIView):
+    """تقرير بيانات وأرصدة الموردين."""
+
+    permission_classes = [HasPageAction]
+    required_page = "supplier-accounts"
+    required_action = "view"
+
+    def get(self, request):
+        from erp.services import supplier_reports as srep
+
+        qp = request.query_params
+        return Response(
+            srep.supplier_balances_report(
+                supplier_group_id=qp.get("group") or None,
+                supplier_type_id=qp.get("type") or None,
+                q=qp.get("q") or None,
+                limit=int(qp.get("limit", 500)),
+            )
+        )
+
+
+class SupplierPaymentsReportView(APIView):
+    """تقرير دفعات الموردين المعتمدة."""
+
+    permission_classes = [HasPageAction]
+    required_page = "supplier-payments"
+    required_action = "view"
+
+    def get(self, request):
+        from erp.services import supplier_reports as srep
+
+        qp = request.query_params
+        return Response(
+            srep.supplier_payments_report(
+                supplier_id=qp.get("supplier") or None,
+                date_from=qp.get("from") or qp.get("date_from") or None,
+                date_to=qp.get("to") or qp.get("date_to") or None,
+                payment_method=qp.get("payment_method") or None,
+                limit=int(qp.get("limit", 500)),
+            )
+        )
+
+
+class SupplierDiscountsReportView(APIView):
+    """تقرير خصم مورد / أوكازيون."""
+
+    permission_classes = [HasPageAction]
+    required_page = "supplier-discounts"
+    required_action = "view"
+
+    def get(self, request):
+        from erp.services import supplier_reports as srep
+
+        qp = request.query_params
+        return Response(
+            srep.supplier_discounts_report(
+                supplier_id=qp.get("supplier") or None,
+                season_id=qp.get("season") or None,
+                date_from=qp.get("from") or qp.get("date_from") or None,
+                date_to=qp.get("to") or qp.get("date_to") or None,
+                kind=qp.get("kind") or None,
+                limit=int(qp.get("limit", 500)),
             )
         )
 
@@ -613,6 +723,15 @@ class ScanOrderActionView(APIView):
                     order_id=pk,
                     line_id=request.data.get("line_id"),
                     quantity=request.data.get("quantity"),
+                )
+            )
+        if action == "replace":
+            return Response(
+                so.replace_scan_order(
+                    order_id=pk,
+                    lines=request.data.get("lines") or [],
+                    employee_code=request.data.get("employee_code"),
+                    notes=request.data.get("notes"),
                 )
             )
         return Response({"detail": "إجراء غير معروف"}, status=400)

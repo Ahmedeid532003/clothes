@@ -93,15 +93,21 @@ export const consignmentApi = {
     apiFetch<{
       formula: string;
       customers: {
+        customer_id?: string;
         customer_code: string;
         customer_name: string;
+        customer_name_en?: string;
         qty_sent: string;
         qty_on_hand: string;
         qty_sold: string;
+        value_on_hand?: string;
         actual_sales_qty: string;
         balance_due: string;
+        last_modified?: string;
       }[];
     }>('/inventory/consignment/reports/'),
+  remove: (id: string) =>
+    apiFetch<void>(`/inventory/consignment/movements/${id}/`, { method: 'DELETE' }),
 
   countSheet: (customerId: string, warehouseId?: string) => {
     const sp = warehouseId ? `?warehouse=${warehouseId}` : '';

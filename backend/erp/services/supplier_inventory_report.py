@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from collections import defaultdict
 from decimal import Decimal
 
@@ -25,7 +27,7 @@ def supplier_group_inventory_report(
         raise ValidationError("حدد مجموعة المورد والمخزن.")
 
     try:
-        group = SupplierGroup.objects.using("tenant").get(
+        group = SupplierGroup.objects.using(erp_alias()).get(
             pk=supplier_group_id, is_active=True
         )
     except SupplierGroup.DoesNotExist:
@@ -62,7 +64,7 @@ def supplier_group_inventory_report(
     )
 
     purchases = (
-        PurchaseInvoiceLine.objects.using("tenant")
+        PurchaseInvoiceLine.objects.using(erp_alias())
         .filter(
             invoice__status=PurchaseInvoice.Status.RECEIVED,
             invoice__warehouse_id=warehouse_id,
@@ -77,7 +79,7 @@ def supplier_group_inventory_report(
     )
 
     sales = (
-        SaleLine.objects.using("tenant")
+        SaleLine.objects.using(erp_alias())
         .filter(
             sale__status=Sale.Status.COMPLETED,
             sale__warehouse_id=warehouse_id,
@@ -92,7 +94,7 @@ def supplier_group_inventory_report(
     )
 
     stock = (
-        StockBalance.objects.using("tenant")
+        StockBalance.objects.using(erp_alias())
         .filter(warehouse_id=warehouse_id, quantity__gt=0)
         .filter(supplier_filter)
         .filter(season_filter)
@@ -136,7 +138,7 @@ def supplier_group_inventory_report(
 
     variants = {
         v.id: v
-        for v in ProductVariant.objects.using("tenant")
+        for v in ProductVariant.objects.using(erp_alias())
         .filter(pk__in=by_variant.keys(), is_active=True)
         .select_related("product", "product__supplier", "size", "color")
     }

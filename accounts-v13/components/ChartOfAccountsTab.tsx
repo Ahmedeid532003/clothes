@@ -1,4 +1,5 @@
-import React, { useMemo, useState, Fragment } from 'react';
+import React, { useEffect, useMemo, useState, Fragment } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import {
   FolderTree,
   Layers,
@@ -24,6 +25,11 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
+import {
+  loadChartOfAccounts,
+  persistChartAccount,
+  removeChartAccount,
+} from '@/lib/canvas/accountingPersistence';
 
 type Lang = 'ar' | 'en';
 
@@ -50,404 +56,7 @@ type CoaAccount = {
   creditTurnover: number;
 };
 
-const INITIAL_ACCOUNTS: CoaAccount[] = [
-  {
-    id: "ACC-1",
-    code: "1",
-    nameAr: "الأصول",
-    nameEn: "Assets",
-    parentId: null,
-    type: "asset",
-    nature: "debit",
-    level: 1,
-    isLeaf: false,
-    balance: 1450000,
-    currency: "EGP",
-    costCenterAllowed: false,
-    status: "active",
-    description: "كافة الأصول الثابتة والمتداولة المملوكة للمنشأة",
-    debitTurnover: 1850000,
-    creditTurnover: 400000
-  },
-  {
-    id: "ACC-11",
-    code: "11",
-    nameAr: "الأصول غير المتداولة",
-    nameEn: "Non-Current Assets",
-    parentId: "ACC-1",
-    type: "asset",
-    nature: "debit",
-    level: 2,
-    isLeaf: false,
-    balance: 650000,
-    currency: "EGP",
-    costCenterAllowed: false,
-    status: "active",
-    description: "الأصول طويلة الأجل والممتلكات والمعدات",
-    debitTurnover: 700000,
-    creditTurnover: 50000
-  },
-  {
-    id: "ACC-1101",
-    code: "1101",
-    nameAr: "الأصول الثابتة (سيارات / مباني)",
-    nameEn: "Fixed Assets (Vehicles / Buildings)",
-    parentId: "ACC-11",
-    type: "asset",
-    nature: "debit",
-    level: 3,
-    isLeaf: true,
-    balance: 650000,
-    currency: "EGP",
-    costCenterAllowed: true,
-    status: "active",
-    description: "سيارات نقل وتوزيع ومباني المقر الرئيسي والمعارض",
-    debitTurnover: 700000,
-    creditTurnover: 50000
-  },
-  {
-    id: "ACC-12",
-    code: "12",
-    nameAr: "الأصول المتداولة",
-    nameEn: "Current Assets",
-    parentId: "ACC-1",
-    type: "asset",
-    nature: "debit",
-    level: 2,
-    isLeaf: false,
-    balance: 800000,
-    currency: "EGP",
-    costCenterAllowed: false,
-    status: "active",
-    description: "النقدية والمخزون والعملاء والمديونيات المتداولة",
-    debitTurnover: 1150000,
-    creditTurnover: 350000
-  },
-  {
-    id: "ACC-1201",
-    code: "1201",
-    nameAr: "النقدية بالبنوك والخزينة",
-    nameEn: "Cash & Bank Balances",
-    parentId: "ACC-12",
-    type: "asset",
-    nature: "debit",
-    level: 3,
-    isLeaf: true,
-    balance: 382420,
-    currency: "EGP",
-    costCenterAllowed: false,
-    status: "active",
-    description: "الخزينة الرئيسية وخزائن الفروع وحسابات البنوك",
-    debitTurnover: 650000,
-    creditTurnover: 267580
-  },
-  {
-    id: "ACC-1202",
-    code: "1202",
-    nameAr: "مخزون السلع والمواد",
-    nameEn: "Inventory & Stock",
-    parentId: "ACC-12",
-    type: "asset",
-    nature: "debit",
-    level: 3,
-    isLeaf: true,
-    balance: 295000,
-    currency: "EGP",
-    costCenterAllowed: true,
-    status: "active",
-    description: "بضاعة آخر المدة بالمخازن والفروع",
-    debitTurnover: 350000,
-    creditTurnover: 55000
-  },
-  {
-    id: "ACC-1203",
-    code: "1203",
-    nameAr: "العملاء (مديونيات الأقساط)",
-    nameEn: "Accounts Receivable (Customers)",
-    parentId: "ACC-12",
-    type: "asset",
-    nature: "debit",
-    level: 3,
-    isLeaf: true,
-    balance: 122580,
-    currency: "EGP",
-    costCenterAllowed: true,
-    status: "active",
-    description: "مستحقات العملاء وأقساط البيع الآجل",
-    debitTurnover: 150000,
-    creditTurnover: 27420
-  },
-  {
-    id: "ACC-2",
-    code: "2",
-    nameAr: "الالتزامات",
-    nameEn: "Liabilities",
-    parentId: null,
-    type: "liability",
-    nature: "credit",
-    level: 1,
-    isLeaf: false,
-    balance: 480000,
-    currency: "EGP",
-    costCenterAllowed: false,
-    status: "active",
-    description: "الالتزامات المالية والديون المستحقة للغير",
-    debitTurnover: 120000,
-    creditTurnover: 600000
-  },
-  {
-    id: "ACC-21",
-    code: "21",
-    nameAr: "الالتزامات طويلة الأجل",
-    nameEn: "Long-Term Liabilities",
-    parentId: "ACC-2",
-    type: "liability",
-    nature: "credit",
-    level: 2,
-    isLeaf: false,
-    balance: 300000,
-    currency: "EGP",
-    costCenterAllowed: false,
-    status: "active",
-    description: "القروض والتسهيلات الائتمانية طويلة الأجل",
-    debitTurnover: 50000,
-    creditTurnover: 350000
-  },
-  {
-    id: "ACC-2101",
-    code: "2101",
-    nameAr: "قروض بنكية طويلة الأجل",
-    nameEn: "Long-Term Bank Loans",
-    parentId: "ACC-21",
-    type: "liability",
-    nature: "credit",
-    level: 3,
-    isLeaf: true,
-    balance: 300000,
-    currency: "EGP",
-    costCenterAllowed: false,
-    status: "active",
-    description: "تمويل التوسع وشراء خطوط الإنتاج والسيارات",
-    debitTurnover: 50000,
-    creditTurnover: 350000
-  },
-  {
-    id: "ACC-22",
-    code: "22",
-    nameAr: "الالتزامات المتداولة",
-    nameEn: "Current Liabilities",
-    parentId: "ACC-2",
-    type: "liability",
-    nature: "credit",
-    level: 2,
-    isLeaf: false,
-    balance: 180000,
-    currency: "EGP",
-    costCenterAllowed: false,
-    status: "active",
-    description: "الموردون والمصروفات المستحقة وأوراق الدفع",
-    debitTurnover: 70000,
-    creditTurnover: 250000
-  },
-  {
-    id: "ACC-2201",
-    code: "2201",
-    nameAr: "الموردون",
-    nameEn: "Accounts Payable (Suppliers)",
-    parentId: "ACC-22",
-    type: "liability",
-    nature: "credit",
-    level: 3,
-    isLeaf: true,
-    balance: 180000,
-    currency: "EGP",
-    costCenterAllowed: true,
-    status: "active",
-    description: "أرصدة الموردين وشركات التوريد والأقمشة",
-    debitTurnover: 70000,
-    creditTurnover: 250000
-  },
-  {
-    id: "ACC-3",
-    code: "3",
-    nameAr: "حقوق الملكية",
-    nameEn: "Equity",
-    parentId: null,
-    type: "equity",
-    nature: "credit",
-    level: 1,
-    isLeaf: false,
-    balance: 750000,
-    currency: "EGP",
-    costCenterAllowed: false,
-    status: "active",
-    description: "رأس المال والاحتياطيات والأرباح المرحلة",
-    debitTurnover: 0,
-    creditTurnover: 750000
-  },
-  {
-    id: "ACC-3101",
-    code: "3101",
-    nameAr: "رأس المال المدفوع",
-    nameEn: "Paid-in Capital",
-    parentId: "ACC-3",
-    type: "equity",
-    nature: "credit",
-    level: 2,
-    isLeaf: true,
-    balance: 750000,
-    currency: "EGP",
-    costCenterAllowed: false,
-    status: "active",
-    description: "رأس مال الشركاء والمؤسسين المستثمر في المشروع",
-    debitTurnover: 0,
-    creditTurnover: 750000
-  },
-  {
-    id: "ACC-4",
-    code: "4",
-    nameAr: "الإيرادات",
-    nameEn: "Revenues",
-    parentId: null,
-    type: "revenue",
-    nature: "credit",
-    level: 1,
-    isLeaf: false,
-    balance: 620000,
-    currency: "EGP",
-    costCenterAllowed: false,
-    status: "active",
-    description: "إيرادات المبيعات وأنشطة التشغيل",
-    debitTurnover: 15000,
-    creditTurnover: 635000
-  },
-  {
-    id: "ACC-4101",
-    code: "4101",
-    nameAr: "إيرادات المبيعات والنشاط",
-    nameEn: "Sales Revenues",
-    parentId: "ACC-4",
-    type: "revenue",
-    nature: "credit",
-    level: 2,
-    isLeaf: true,
-    balance: 620000,
-    currency: "EGP",
-    costCenterAllowed: true,
-    status: "active",
-    description: "مبيعات معارض الملابس والطلبات المباشرة والأونلاين",
-    debitTurnover: 15000,
-    creditTurnover: 635000
-  },
-  {
-    id: "ACC-5",
-    code: "5",
-    nameAr: "المصروفات",
-    nameEn: "Expenses",
-    parentId: null,
-    type: "expense",
-    nature: "debit",
-    level: 1,
-    isLeaf: false,
-    balance: 400000,
-    currency: "EGP",
-    costCenterAllowed: false,
-    status: "active",
-    description: "تكلفة البضاعة وتكاليف النشاط والمصاريف العمومية والإدارية",
-    debitTurnover: 420000,
-    creditTurnover: 20000
-  },
-  {
-    id: "ACC-5101",
-    code: "5101",
-    nameAr: "تكلفة البضاعة المباعة (COGS)",
-    nameEn: "Cost of Goods Sold (COGS)",
-    parentId: "ACC-5",
-    type: "expense",
-    nature: "debit",
-    level: 2,
-    isLeaf: true,
-    balance: 260000,
-    currency: "EGP",
-    costCenterAllowed: true,
-    status: "active",
-    description: "تكلفة الخامات والمشتريات وتكاليف الإنتاج المباشرة",
-    debitTurnover: 260000,
-    creditTurnover: 0
-  },
-  {
-    id: "ACC-52",
-    code: "52",
-    nameAr: "مصروفات عمومية وإدارية",
-    nameEn: "General & Administrative Expenses",
-    parentId: "ACC-5",
-    type: "expense",
-    nature: "debit",
-    level: 2,
-    isLeaf: false,
-    balance: 140000,
-    currency: "EGP",
-    costCenterAllowed: false,
-    status: "active",
-    description: "رواتب وإيجارات ومصروفات التشغيل الإدارية والخدمية",
-    debitTurnover: 160000,
-    creditTurnover: 20000
-  },
-  {
-    id: "ACC-5201",
-    code: "5201",
-    nameAr: "الرواتب والأجور",
-    nameEn: "Salaries & Wages",
-    parentId: "ACC-52",
-    type: "expense",
-    nature: "debit",
-    level: 3,
-    isLeaf: true,
-    balance: 95000,
-    currency: "EGP",
-    costCenterAllowed: true,
-    status: "active",
-    description: "رواتب موظفي الإدارة والفروع والمبيعات الشهرية",
-    debitTurnover: 95000,
-    creditTurnover: 0
-  },
-  {
-    id: "ACC-5202",
-    code: "5202",
-    nameAr: "إيجار الفروع والمقار",
-    nameEn: "Rent of Branches & Facilities",
-    parentId: "ACC-52",
-    type: "expense",
-    nature: "debit",
-    level: 3,
-    isLeaf: true,
-    balance: 35000,
-    currency: "EGP",
-    costCenterAllowed: true,
-    status: "active",
-    description: "إيجارات مقرات الفروع والمعارض والمخازن الرئيسية",
-    debitTurnover: 35000,
-    creditTurnover: 0
-  },
-  {
-    id: "ACC-5203",
-    code: "5203",
-    nameAr: "كهرباء ومياه واتصالات",
-    nameEn: "Utilities (Electricity, Water, Internet)",
-    parentId: "ACC-52",
-    type: "expense",
-    nature: "debit",
-    level: 3,
-    isLeaf: true,
-    balance: 10000,
-    currency: "EGP",
-    costCenterAllowed: true,
-    status: "active",
-    description: "فواتير المرافق والإنترنت والهواتف لجميع الفروع",
-    debitTurnover: 10000,
-    creditTurnover: 0
-  }
-];
+const INITIAL_ACCOUNTS: CoaAccount[] = [];
 
 const TYPE_FILTERS: { id: 'all' | AccountType; labelAr: string; labelEn: string }[] = [
   { id: 'all', labelAr: 'الكل', labelEn: 'All' },
@@ -468,6 +77,23 @@ export function ChartOfAccountsTab({ lang }: { lang: Lang }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const rows = await loadChartOfAccounts();
+        if (cancelled) return;
+        setAccounts(rows as CoaAccount[]);
+        if (rows[0]) setSelectedId(rows[0].id);
+      } catch (err) {
+        console.error(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [formParentId, setFormParentId] = useState('');
   const [formCode, setFormCode] = useState('');
@@ -602,7 +228,7 @@ export function ChartOfAccountsTab({ lang }: { lang: Lang }) {
     setModalOpen(true);
   };
 
-  const deleteAccount = (pe: CoaAccount) => {
+  const deleteAccount = async (pe: CoaAccount) => {
     if (accounts.filter((a) => a.parentId === pe.id).length > 0) {
       alert(
         isAr
@@ -620,19 +246,26 @@ export function ChartOfAccountsTab({ lang }: { lang: Lang }) {
       return;
     }
     if (
-      confirm(
+      !await confirmDelete(
         isAr
           ? `هل أنت متأكد من حذف الحساب "${pe.nameAr}" (${pe.code})؟`
           : `Are you sure you want to delete "${pe.nameEn}" (${pe.code})?`,
       )
     ) {
+      return;
+    }
+    try {
+      await removeChartAccount(pe.id);
       setAccounts(accounts.filter((a) => a.id !== pe.id));
-      if (selectedId === pe.id) setSelectedId(pe.parentId || 'ACC-1');
+      if (selectedId === pe.id) setSelectedId(pe.parentId || accounts[0]?.id || '');
       notify(isAr ? 'تم حذف الحساب بنجاح' : 'Account deleted successfully');
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message || (isAr ? 'فشل حذف الحساب' : 'Failed to delete account'));
     }
   };
 
-  const submitForm = (e: React.FormEvent) => {
+  const submitForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formNameAr.trim() || !formCode.trim()) {
       alert(isAr ? 'يرجى ملء الحقول المطلوبة' : 'Please fill required fields');
@@ -641,56 +274,40 @@ export function ChartOfAccountsTab({ lang }: { lang: Lang }) {
     const parent = accounts.find((a) => a.id === formParentId);
     const level = parent ? parent.level + 1 : 1;
     const bal = parseFloat(String(formBalance)) || 0;
-    if (editingId) {
-      setAccounts(
-        accounts.map((a) =>
-          a.id === editingId
-            ? {
-                ...a,
-                code: formCode,
-                nameAr: formNameAr,
-                nameEn: formNameEn || formNameAr,
-                parentId: formParentId || null,
-                type: formType,
-                nature: formNature,
-                level,
-                isLeaf: formIsLeaf,
-                balance: bal,
-                currency: formCurrency,
-                costCenterAllowed: formCostCenter,
-                status: formStatus,
-                description: formDescription,
-              }
-            : a,
-        ),
-      );
-      notify(isAr ? 'تم تحديث الحساب بنجاح' : 'Account updated successfully');
-    } else {
-      const id = `ACC-${Date.now()}`;
-      const row: CoaAccount = {
-        id,
-        code: formCode,
-        nameAr: formNameAr,
-        nameEn: formNameEn || formNameAr,
-        parentId: formParentId || null,
-        type: formType,
-        nature: formNature,
-        level,
-        isLeaf: formIsLeaf,
-        balance: bal,
-        currency: formCurrency,
-        costCenterAllowed: formCostCenter,
-        status: formStatus,
-        description: formDescription,
-        debitTurnover: bal > 0 && formNature === 'debit' ? bal : 0,
-        creditTurnover: bal > 0 && formNature === 'credit' ? bal : 0,
-      };
-      setAccounts([...accounts, row]);
-      setSelectedId(id);
-      if (formParentId) setExpanded((prev) => ({ ...prev, [formParentId]: true }));
-      notify(isAr ? 'تم إضافة الحساب بنجاح' : 'Account created successfully');
+    const draft: CoaAccount = {
+      id: editingId || `ACC-${Date.now()}`,
+      code: formCode,
+      nameAr: formNameAr,
+      nameEn: formNameEn || formNameAr,
+      parentId: formParentId || null,
+      type: formType,
+      nature: formNature,
+      level,
+      isLeaf: formIsLeaf,
+      balance: bal,
+      currency: formCurrency,
+      costCenterAllowed: formCostCenter,
+      status: formStatus,
+      description: formDescription,
+      debitTurnover: bal > 0 && formNature === 'debit' ? bal : 0,
+      creditTurnover: bal > 0 && formNature === 'credit' ? bal : 0,
+    };
+    try {
+      const saved = (await persistChartAccount(draft, !editingId)) as CoaAccount;
+      if (editingId) {
+        setAccounts(accounts.map((a) => (a.id === editingId ? { ...a, ...saved } : a)));
+        notify(isAr ? 'تم تحديث الحساب بنجاح' : 'Account updated successfully');
+      } else {
+        setAccounts([...accounts, saved]);
+        setSelectedId(saved.id);
+        if (formParentId) setExpanded((prev) => ({ ...prev, [formParentId]: true }));
+        notify(isAr ? 'تم إضافة الحساب بنجاح' : 'Account created successfully');
+      }
+      setModalOpen(false);
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message || (isAr ? 'فشل حفظ الحساب' : 'Failed to save account'));
     }
-    setModalOpen(false);
   };
 
   const printTree = () => {
@@ -884,32 +501,14 @@ export function ChartOfAccountsTab({ lang }: { lang: Lang }) {
     );
   };
 
-  const recentEntries = [
-    {
-      docNo: '#JV-9401',
-      date: '2026-08-25',
-      descAr: 'قيد إثبات مبيعات يومية - الفرع الرئيسي',
-      descEn: 'Daily Sales Journal Entry - Main Branch',
-      debit: selected?.nature === 'debit' ? 14500 : 0,
-      credit: selected?.nature === 'credit' ? 14500 : 0,
-    },
-    {
-      docNo: '#JV-9388',
-      date: '2026-08-22',
-      descAr: 'تسوية سداد موردين وإيداع بنكي',
-      descEn: 'Supplier Settlement & Bank Deposit',
-      debit: selected?.nature === 'debit' ? 8200 : 0,
-      credit: selected?.nature === 'credit' ? 8200 : 0,
-    },
-    {
-      docNo: '#JV-9340',
-      date: '2026-08-18',
-      descAr: 'صرف مستحقات تشغيلية ومصروفات دورية',
-      descEn: 'Operating Expenses Disbursal',
-      debit: selected?.nature === 'debit' ? 3500 : 0,
-      credit: selected?.nature === 'credit' ? 3500 : 0,
-    },
-  ];
+  const recentEntries: {
+    docNo: string;
+    date: string;
+    descAr: string;
+    descEn: string;
+    debit: number;
+    credit: number;
+  }[] = [];
 
   return (
     <div className={cn('space-y-6', isAr ? 'rtl font-[Cairo]' : 'ltr')}>

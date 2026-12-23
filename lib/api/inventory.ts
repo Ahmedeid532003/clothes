@@ -1,4 +1,4 @@
-import { apiFetch } from './client';
+import { apiFetch, apiFetchFormData } from './client';
 import { cacheKey, cachedGet, invalidateApiCache, appendCachedListItem, removeCachedListItem, replaceCachedListItem } from './request-cache';
 
 export type CatalogItem = {
@@ -56,18 +56,28 @@ export type ProductDto = {
   brand: string | null;
   section: string | null;
   classification: string | null;
+  item?: string | null;
   supplier: string | null;
   season: string;
   brand_name?: string;
   section_name?: string;
   supplier_name?: string;
   classification_name?: string;
+  item_name?: string;
   season_name?: string;
   purchase_price: string;
   markup_percent: string;
   sale_price: string;
   offer_price: string | null;
   reorder_percent: string;
+  reorder_qty?: string;
+  show_in_store?: boolean;
+  commission_type?: 'none' | 'fixed' | 'percent';
+  commission_value?: string;
+  extra_units?: Array<{ unit_id?: string; unit_name?: string; pieces?: number }>;
+  main_image_url?: string | null;
+  gallery_urls?: string[];
+  on_hand?: string;
   is_active: boolean;
   variants?: Array<{
     id: string;
@@ -85,6 +95,8 @@ export type StockBalanceDto = {
   variant: string;
   warehouse_code: string;
   warehouse_name: string;
+  branch_id?: string | null;
+  branch_name?: string | null;
   product_code: string;
   product_name: string;
   size_name: string;
@@ -102,6 +114,7 @@ export type StockTransferLineDto = {
   product_name?: string;
   size_name?: string;
   color_name?: string;
+  unit_cost?: string | number;
 };
 
 export type StockTransferDto = {
@@ -120,6 +133,7 @@ export type StockTransferDto = {
   requires_approval: boolean;
   notes: string;
   lines: StockTransferLineDto[];
+  created_by_name?: string;
   created_at: string;
   approved_at?: string | null;
 };
@@ -182,6 +196,8 @@ export const productSectionsApi = catalogApi('/inventory/sections');
 export const brandsApi = catalogApi('/inventory/brands');
 export const classificationsApi = catalogApi('/inventory/classifications');
 export const sizesApi = catalogApi('/inventory/sizes');
+export const catalogItemsApi = catalogApi('/inventory/items');
+export const catalogUnitsApi = catalogApi('/inventory/units');
 export const colorsApi = catalogApi('/inventory/colors');
 export const supplierTypesApi = catalogApi('/inventory/supplier-types');
 export const supplierGroupsApi = catalogApi('/inventory/supplier-groups');
@@ -245,6 +261,11 @@ export async function updateSeason(id: string, payload: Record<string, unknown>)
   return row;
 }
 
+export async function deleteSeason(id: string): Promise<void> {
+  await apiFetch<void>(`/organization/seasons/${id}/`, { method: 'DELETE' });
+  removeCachedListItem<SeasonDto>('/organization/seasons/', id);
+}
+
 export async function fetchProducts(): Promise<ProductDto[]> {
   return cachedGet(cacheKey('/inventory/products/'), () => apiFetch<ProductDto[]>('/inventory/products/'), 300_000);
 }
@@ -254,7 +275,8 @@ export async function createProduct(payload: Record<string, unknown>): Promise<P
     method: 'POST',
     body: JSON.stringify(payload),
   });
-  appendCachedListItem<ProductDto>('/inventory/products/', row);
+  // Full invalidate — append-only can leave a one-row cache that hides DB siblings.
+  invalidateApiCache('/inventory/products/');
   invalidateApiCache('/inventory/stock-balances/');
   return row;
 }
@@ -266,6 +288,23 @@ export async function updateProduct(id: string, payload: Record<string, unknown>
   });
   invalidateApiCache('/inventory/products/');
   invalidateApiCache('/inventory/stock-balances/');
+  return row;
+}
+
+export async function uploadProductImages(
+  id: string,
+  files: {
+    mainImage?: File | null;
+    gallery?: Array<File | null | undefined>;
+  },
+): Promise<ProductDto> {
+  const fd = new FormData();
+  if (files.mainImage) fd.append('main_image', files.mainImage);
+  (files.gallery || []).forEach((file, idx) => {
+    if (file) fd.append(`gallery_${idx}`, file);
+  });
+  const row = await apiFetchFormData<ProductDto>(`/inventory/products/${id}/images/`, fd, 'POST');
+  invalidateApiCache('/inventory/products/');
   return row;
 }
 
@@ -428,6 +467,7 @@ export type SupplierDto = CatalogItem & {
   phone?: string;
   whatsapp?: string;
   notes?: string;
+  profile_data?: Record<string, unknown>;
 };
 
 export async function fetchSuppliers(filters?: SupplierListFilters): Promise<SupplierDto[]> {
@@ -437,19 +477,32 @@ export async function fetchSuppliers(filters?: SupplierListFilters): Promise<Sup
   if (filters?.supplier_type) params.set('supplier_type', filters.supplier_type);
   if (filters?.supplier_group) params.set('supplier_group', filters.supplier_group);
   const q = params.toString();
-  return apiFetch(`/inventory/suppliers${q ? `?${q}` : ''}`);
+  const path = `/inventory/suppliers/${q ? `?${q}` : ''}`;
+  const list = await cachedGet(cacheKey(path), () => apiFetch<SupplierDto[]>(path), 120_000);
+  return Array.isArray(list) ? list : [];
 }
 
 export async function createSupplier(payload: Record<string, unknown>) {
-  return apiFetch('/inventory/suppliers/', { method: 'POST', body: JSON.stringify(payload) });
+  const created = await apiFetch<SupplierDto>('/inventory/suppliers/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  appendCachedListItem('/inventory/suppliers/', created);
+  return created;
 }
 
 export async function updateSupplier(id: string, payload: Record<string, unknown>) {
-  return apiFetch(`/inventory/suppliers/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) });
+  const updated = await apiFetch<SupplierDto>(`/inventory/suppliers/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  replaceCachedListItem('/inventory/suppliers/', updated);
+  return updated;
 }
 
 export async function deleteSupplier(id: string): Promise<void> {
   await apiFetch<void>(`/inventory/suppliers/${id}/`, { method: 'DELETE' });
+  removeCachedListItem('/inventory/suppliers/', id);
 }
 
 export async function syncProductVariants(
@@ -457,10 +510,13 @@ export async function syncProductVariants(
   sizeIds: string[],
   colorIds: string[],
 ): Promise<ProductDto> {
-  return apiFetch<ProductDto>(`/inventory/products/${productId}/variants/`, {
+  const row = await apiFetch<ProductDto>(`/inventory/products/${productId}/variants/`, {
     method: 'POST',
     body: JSON.stringify({ size_ids: sizeIds, color_ids: colorIds }),
   });
+  invalidateApiCache('/inventory/products/');
+  invalidateApiCache('/inventory/stock-balances/');
+  return row;
 }
 
 export async function fetchStockTransferOptions(): Promise<StockTransferOptions> {
@@ -492,19 +548,45 @@ export async function approveStockTransfer(id: string): Promise<StockTransferDto
   return row;
 }
 
+export async function cancelStockTransfer(id: string): Promise<StockTransferDto> {
+  const row = await apiFetch<StockTransferDto>(`/inventory/stock-transfers/${id}/cancel/`, {
+    method: 'POST',
+  });
+  invalidateApiCache('/inventory/stock-transfers/');
+  invalidateApiCache('/inventory/stock-balances/');
+  return row;
+}
+
 export async function fetchStockScrap(): Promise<StockScrapDto[]> {
   return cachedGet(cacheKey('/inventory/stock-scrap/'), () => apiFetch<StockScrapDto[]>('/inventory/stock-scrap/'), 60_000);
 }
 
 export async function createStockScrap(payload: Record<string, unknown>): Promise<StockScrapDto> {
-  return apiFetch<StockScrapDto>('/inventory/stock-scrap/', {
+  const row = await apiFetch<StockScrapDto>('/inventory/stock-scrap/', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+  invalidateApiCache('/inventory/stock-scrap/');
+  invalidateApiCache('/inventory/stock-balances/');
+  return row;
 }
 
 export async function approveStockScrap(id: string): Promise<StockScrapDto> {
-  return apiFetch<StockScrapDto>(`/inventory/stock-scrap/${id}/approve/`, { method: 'POST' });
+  const row = await apiFetch<StockScrapDto>(`/inventory/stock-scrap/${id}/approve/`, {
+    method: 'POST',
+  });
+  invalidateApiCache('/inventory/stock-scrap/');
+  invalidateApiCache('/inventory/stock-balances/');
+  return row;
+}
+
+export async function cancelStockScrap(id: string): Promise<StockScrapDto> {
+  const row = await apiFetch<StockScrapDto>(`/inventory/stock-scrap/${id}/cancel/`, {
+    method: 'POST',
+  });
+  invalidateApiCache('/inventory/stock-scrap/');
+  invalidateApiCache('/inventory/stock-balances/');
+  return row;
 }
 
 export type StockVoucherLineDto = {
@@ -579,6 +661,15 @@ export async function approveStockDisbursement(id: string): Promise<StockDisburs
   return row;
 }
 
+export async function cancelStockDisbursement(id: string): Promise<StockDisbursementDto> {
+  const row = await apiFetch<StockDisbursementDto>(`/inventory/stock-disbursements/${id}/cancel/`, {
+    method: 'POST',
+  });
+  invalidateApiCache('/inventory/stock-disbursements/');
+  invalidateApiCache('/inventory/stock-balances/');
+  return row;
+}
+
 export async function fetchStockAdditionOptions(): Promise<StockVoucherOptions> {
   return apiFetch<StockVoucherOptions>('/inventory/stock-additions/options/');
 }
@@ -608,6 +699,15 @@ export async function approveStockAddition(id: string): Promise<StockAdditionDto
   return row;
 }
 
+export async function cancelStockAddition(id: string): Promise<StockAdditionDto> {
+  const row = await apiFetch<StockAdditionDto>(`/inventory/stock-additions/${id}/cancel/`, {
+    method: 'POST',
+  });
+  invalidateApiCache('/inventory/stock-additions/');
+  invalidateApiCache('/inventory/stock-balances/');
+  return row;
+}
+
 export type StockValuationRow = {
   balance_id?: string;
   product_id?: string;
@@ -615,6 +715,9 @@ export type StockValuationRow = {
   warehouse_name?: string;
   product_code: string;
   product_name: string;
+  supplier_name?: string;
+  section_name?: string;
+  brand_name?: string;
   size_name?: string;
   color_name?: string;
   quantity: string;
@@ -698,6 +801,7 @@ export type StockCountDto = {
   disbursement_code?: string;
   line_count?: number;
   total_variance_value?: string;
+  created_by_name?: string;
   lines: StockCountLineDto[];
   created_at: string;
   approved_at: string | null;
@@ -828,6 +932,9 @@ export type CompositeProductDto = {
   name_en: string;
   sale_price: string;
   offer_price: string | null;
+  cost_price?: string;
+  classification?: string | null;
+  classification_name?: string;
   is_active: boolean;
   lines: Array<{
     id: string;
@@ -837,6 +944,7 @@ export type CompositeProductDto = {
     product_name: string;
     size_name: string;
     color_name: string;
+    cost_price?: string;
   }>;
 };
 
@@ -878,12 +986,17 @@ export type PriceAdjustmentDto = {
   mode: string;
   direction: string;
   value: string;
+  supplier?: string | null;
   supplier_name?: string;
+  season?: string | null;
   season_name?: string;
   products_affected: number;
   supplier_account_amount: string | null;
   offer_starts_at: string | null;
   offer_ends_at: string | null;
+  notes?: string;
+  is_bulk?: boolean;
+  created_by_name?: string;
   created_at: string;
 };
 
@@ -962,6 +1075,11 @@ export type OkazionNoticeListItem = {
   user_name: string;
   total_value: string;
   products_affected: number;
+  offer_starts_at?: string | null;
+  offer_ends_at?: string | null;
+  offer_end_date?: string | null;
+  is_offer_stopped?: boolean;
+  notes?: string;
 };
 
 export async function previewOkazionNotice(payload: Record<string, unknown>): Promise<{
@@ -991,21 +1109,78 @@ export async function applyOkazionNotice(payload: Record<string, unknown>): Prom
   });
 }
 
+function okazionNoticeFromAdjustment(row: PriceAdjustmentDto): OkazionNoticeListItem {
+  const notes = String(row.notes || '');
+  return {
+    id: row.id,
+    code: row.code,
+    season_id: String(row.season || ''),
+    season_name: row.season_name || '',
+    supplier_id: String(row.supplier || ''),
+    supplier_name: row.supplier_name || '',
+    notice_date: String(row.created_at || '').slice(0, 10),
+    user_name: row.created_by_name || '',
+    total_value: String(row.supplier_account_amount || '0'),
+    products_affected: row.products_affected || 0,
+    offer_starts_at: row.offer_starts_at,
+    offer_ends_at: row.offer_ends_at,
+    offer_end_date: row.offer_ends_at,
+    is_offer_stopped: notes.includes('[STOPPED]'),
+    notes: notes.replace('[STOPPED]', '').trim(),
+  };
+}
+
+async function fetchOkazionNoticesFromAdjustments(limit = 200): Promise<OkazionNoticeListItem[]> {
+  const rows = await fetchPriceAdjustments();
+  return (rows || [])
+    .filter((row) => String(row.code || '').startsWith('OKZ'))
+    .slice(0, limit)
+    .map(okazionNoticeFromAdjustment);
+}
+
 export async function fetchOkazionNotices(limit = 200): Promise<OkazionNoticeListItem[]> {
-  return apiFetch(`/inventory/okazion-notices/?limit=${limit}`);
+  try {
+    const rows = await apiFetch<OkazionNoticeListItem[]>(`/inventory/okazion-notices/?limit=${limit}`);
+    if (Array.isArray(rows)) return rows;
+  } catch {
+    /* قائمة الأوكازيون على الخادم قد تتعطل — نقرأ الإشعارات المحفوظة من تعديلات الأسعار */
+  }
+  return fetchOkazionNoticesFromAdjustments(limit);
 }
 
 export async function fetchOkazionNotice(id: string): Promise<{
   id: string;
   code: string;
+  season_id?: string;
   season_name: string;
+  supplier_id?: string;
   supplier_name: string;
   notice_date: string;
   user_name: string;
   total_value: string;
+  products_affected?: number;
+  offer_starts_at?: string | null;
+  offer_ends_at?: string | null;
+  is_offer_stopped?: boolean;
+  notes?: string;
   lines: OkazionNoticeRow[];
 }> {
-  return apiFetch(`/inventory/okazion-notices/${id}/`);
+  try {
+    return await apiFetch(`/inventory/okazion-notices/${id}/`);
+  } catch (err) {
+    const rows = await fetchOkazionNoticesFromAdjustments(500);
+    const hit = rows.find((row) => row.id === id);
+    if (!hit) throw err;
+    return { ...hit, lines: [] };
+  }
+}
+
+export async function deleteOkazionNotice(id: string): Promise<void> {
+  await apiFetch<void>(`/inventory/okazion-notices/${id}/`, { method: 'DELETE' });
+}
+
+export async function stopOkazionNotice(id: string): Promise<void> {
+  await apiFetch(`/inventory/okazion-notices/${id}/stop/`, { method: 'POST', body: '{}' });
 }
 
 export type StoreOfferNoticeRow = {
@@ -1041,6 +1216,10 @@ export type StoreOfferNoticeListItem = {
   user_name: string;
   total_value: string;
   products_affected: number;
+  mode?: string;
+  value?: string;
+  notes?: string;
+  is_bulk?: boolean;
   offer_starts_at?: string | null;
   offer_ends_at?: string | null;
 };
@@ -1072,6 +1251,15 @@ export async function applyStoreOfferNotice(payload: Record<string, unknown>): P
 
 export async function fetchStoreOfferNotices(limit = 200): Promise<StoreOfferNoticeListItem[]> {
   return apiFetch(`/inventory/store-offer-notices/?limit=${limit}`);
+}
+
+export async function fetchStoreOfferNotice(id: string): Promise<{
+  id: string;
+  code: string;
+  notice_date: string;
+  lines: StoreOfferNoticeRow[];
+}> {
+  return apiFetch(`/inventory/store-offer-notices/${id}/`);
 }
 
 export type BarcodeLabelDto = {

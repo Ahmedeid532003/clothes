@@ -1,3 +1,4 @@
+from erp.db import erp_alias
 from django.conf import settings
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
@@ -112,7 +113,7 @@ class BranchSerializer(serializers.ModelSerializer):
         from erp.models import BranchWarehouse
 
         link = (
-            BranchWarehouse.objects.using("tenant")
+            BranchWarehouse.objects.using(erp_alias())
             .filter(branch=obj, is_default=True)
             .select_related("warehouse")
             .first()
@@ -125,7 +126,7 @@ class BranchSerializer(serializers.ModelSerializer):
         from erp.models import BranchWarehouse
 
         link = (
-            BranchWarehouse.objects.using("tenant")
+            BranchWarehouse.objects.using(erp_alias())
             .filter(branch=obj, is_default=True)
             .select_related("warehouse")
             .first()
@@ -189,7 +190,7 @@ class TenantTokenRefreshSerializer(TokenRefreshSerializer):
                     "no_active_account",
                 )
             try:
-                user = User.objects.using("tenant").get(pk=user_id, is_active=True)
+                user = User.objects.using(erp_alias()).get(pk=user_id, is_active=True)
             except User.DoesNotExist:
                 raise AuthenticationFailed(
                     self.error_messages["no_active_account"],

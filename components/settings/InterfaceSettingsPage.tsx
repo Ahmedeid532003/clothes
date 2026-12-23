@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Languages, Minus, Pipette, Plus, Settings2, Type } from 'lucide-react';
+import { Check, Languages, Minus, Pipette, Plus, Settings, Type } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { cn } from '@/lib/utils';
 import {
@@ -12,15 +12,14 @@ import {
 } from '@/lib/theme/accent';
 import {
   DEFAULT_FONT_SCALE,
-  FONT_SCALE_MAX,
-  FONT_SCALE_MIN,
-  FONT_SCALE_STEP,
-  ORIGINAL_FONT_PX,
+  FONT_SCALE_STAGES,
   broadcastFontScaleToIframes,
-  clampFontScale,
+  fontScaleStageIndex,
+  formatFontSizeLabel,
   getStoredFontScale,
   saveAndApplyFontScale,
   scaleToPx,
+  stepFontScale,
 } from '@/lib/theme/fontScale';
 
 type Panel = 'home' | 'color' | 'font';
@@ -292,41 +291,47 @@ export function InterfaceSettingsPage() {
   );
 
   const dirty = draftNorm.toLowerCase() !== applied.toLowerCase();
-  const fontDirty = draftFont !== appliedFont;
-  const isOriginalFontDraft = draftFont === DEFAULT_FONT_SCALE;
+
+  const applyAccentEverywhere = (hex: string) => {
+    const next = saveAndApplyAccent(hex);
+    setApplied(next);
+    setBaseHex(next);
+    setLightness(rgbToHsl(hexToRgb(next)).l);
+    broadcastAccentToIframes(next);
+    setToast(isAr ? 'تم تطبيق اللون على النظام بالكامل' : 'Accent applied across the whole system');
+    setTimeout(() => setToast(null), 2200);
+    return next;
+  };
 
   const pickBase = (hex: string) => {
     const n = normalizeHex(hex) || DEFAULT_ACCENT;
     setBaseHex(n);
     setLightness(rgbToHsl(hexToRgb(n)).l);
     setSliderOpen(true);
+    // Apply immediately so login/sidebar/icons update while picking
+    applyAccentEverywhere(n);
   };
 
   const confirm = () => {
-    const next = saveAndApplyAccent(draftNorm);
-    setApplied(next);
-    setBaseHex(next);
-    setLightness(rgbToHsl(hexToRgb(next)).l);
-    broadcastAccentToIframes(next);
-    setToast(isAr ? 'تم تطبيق اللون بنجاح' : 'Color applied successfully');
-    setTimeout(() => setToast(null), 2500);
+    applyAccentEverywhere(draftNorm);
   };
 
-  const bumpFont = (delta: number) => {
-    setDraftFont((prev) => clampFontScale(prev + delta));
-  };
-
-  const confirmFont = () => {
-    const scale = saveAndApplyFontScale(draftFont);
+  const applyFontLive = (nextRaw: number) => {
+    const scale = saveAndApplyFontScale(nextRaw);
     setAppliedFont(scale);
     setDraftFont(scale);
     broadcastFontScaleToIframes(scale);
     setToast(isAr ? 'تم تطبيق حجم الخط' : 'Font size applied');
-    setTimeout(() => setToast(null), 2500);
+    setTimeout(() => setToast(null), 1800);
   };
 
   if (panel === 'font') {
     const previewPx = scaleToPx(draftFont);
+    const stageIdx = fontScaleStageIndex(draftFont);
+    const stageLabelsAr = ['أصغر جداً', 'أصغر', 'أصلي', 'أكبر', 'أكبر جداً'] as const;
+    const stageLabelsEn = ['Much smaller', 'Smaller', 'Original', 'Larger', 'Much larger'] as const;
+    const canShrink = stageIdx > 0;
+    const canGrow = stageIdx < FONT_SCALE_STAGES.length - 1;
     return (
       <div className={cn('space-y-5 accent-settings-page', isAr && 'rtl font-[Cairo]')} dir={isAr ? 'rtl' : 'ltr'}>
         <div className="bg-white border border-gray-300 rounded-2xl p-5 shadow-sm">
@@ -336,116 +341,151 @@ export function InterfaceSettingsPage() {
                 <Type className="w-5 h-5 text-orange-500" />
                 {isAr ? 'تغيير الخط' : 'Change font size'}
               </h2>
+              <p className="mt-1 text-[11px] font-semibold text-slate-500">
+                {isAr
+                  ? 'مرحلتان للتصغير ومرحلتان للتكبير — خط النظام كله (كل الشاشات)، مش تكبير الواجهة.'
+                  : 'Two steps smaller and two larger — all system text, not UI chrome zoom.'}
+              </p>
             </div>
             <button
               type="button"
-              onClick={() => {
-                setDraftFont(appliedFont);
-                setPanel('home');
-              }}
+              onClick={() => setPanel('home')}
               className="h-9 px-3 text-xs font-bold rounded-lg text-slate-600 hover:text-orange-600"
             >
               {isAr ? 'رجوع' : 'Back'}
             </button>
           </div>
 
-          {/* Live preview of chosen size — does not apply until confirm */}
           <div className="mt-5 flex flex-col items-center justify-center gap-2 rounded-2xl border border-orange-200 bg-orange-50/50 px-4 py-8 font-scale-preview">
-            <p className="text-[11px] font-black text-slate-500">{isAr ? 'تيست الحجم' : 'Size test'}</p>
+            <p className="font-black text-slate-500" style={{ fontSize: '11px' }}>
+              {isAr ? 'معاينة الخط (النص فقط)' : 'Font preview (text only)'}
+            </p>
             <p
-              className="font-black text-slate-900 leading-none"
-              style={{
-                fontSize: `${previewPx}px`,
-                // Cancel page zoom so preview matches the chosen px on screen
-                zoom: appliedFont === DEFAULT_FONT_SCALE ? 1 : 100 / appliedFont,
-              }}
+              className="font-scale-preview-sample font-black text-slate-900 leading-none"
+              style={{ fontSize: `${Math.round(previewPx * 1.75)}px` }}
             >
-              محلى
+              محلى Erp
             </p>
-            <p className="mt-2 text-xs font-bold text-slate-500 tabular-nums">
-              {previewPx}px
-              {isOriginalFontDraft
-                ? isAr
-                  ? ' — الحجم الأصلي'
-                  : ' — Original size'
-                : ` (${draftFont}%)`}
+            <p className="mt-2 font-bold text-slate-600 tabular-nums" style={{ fontSize: `${previewPx}px` }}>
+              {formatFontSizeLabel(draftFont, isAr)}
             </p>
-          </div>
-
-          <div className="mt-4 rounded-2xl border border-gray-200 bg-slate-50 p-4">
-            <p className="text-[11px] font-black text-slate-500">
-              {isAr ? 'الحجم المختار' : 'Selected size'}
-            </p>
-            <p className="mt-1 text-2xl font-black text-slate-800 tabular-nums">{previewPx}px</p>
-            <p className="mt-1 text-xs font-semibold text-slate-500">
+            <p className="text-slate-500 font-semibold" style={{ fontSize: `${Math.max(12, Math.round(previewPx * 0.85))}px` }}>
               {isAr
-                ? `الحجم الأصلي للنظام: ${ORIGINAL_FONT_PX}px`
-                : `System original size: ${ORIGINAL_FONT_PX}px`}
-            </p>
-            <p className="mt-1 text-[10px] font-semibold text-slate-400">
-              {isAr ? `المطبّق الآن: ${scaleToPx(appliedFont)}px` : `Applied now: ${scaleToPx(appliedFont)}px`}
+                ? 'يتطبق على السايدبار والجداول وكل شاشات النظام فوراً'
+                : 'Applies instantly to sidebar, tables, and every system screen'}
             </p>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-3">
+          <div className="mt-6 flex items-center justify-center gap-3">
             <button
               type="button"
-              onClick={() => bumpFont(-FONT_SCALE_STEP)}
-              disabled={draftFont <= FONT_SCALE_MIN}
-              className="flex h-12 w-12 items-center justify-center rounded-xl border border-gray-300 bg-white text-slate-700 disabled:opacity-40"
-              aria-label={isAr ? 'تصغير' : 'Decrease'}
-            >
-              <Minus className="h-5 w-5" />
-            </button>
-            <div className="min-w-[120px] flex-1 text-center text-sm font-black text-slate-700">
-              {draftFont}%
-            </div>
-            <button
-              type="button"
-              onClick={() => bumpFont(FONT_SCALE_STEP)}
-              disabled={draftFont >= FONT_SCALE_MAX}
-              className="flex h-12 w-12 items-center justify-center rounded-xl border border-gray-300 bg-white text-slate-700 disabled:opacity-40"
-              aria-label={isAr ? 'تكبير' : 'Increase'}
-            >
-              <Plus className="h-5 w-5" />
-            </button>
-          </div>
-
-          <input
-            type="range"
-            min={FONT_SCALE_MIN}
-            max={FONT_SCALE_MAX}
-            step={FONT_SCALE_STEP}
-            value={draftFont}
-            onChange={(e) => setDraftFont(clampFontScale(Number(e.target.value)))}
-            className="mt-4 w-full cursor-pointer accent-orange-500"
-          />
-
-          <div className="mt-5 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setDraftFont(DEFAULT_FONT_SCALE)}
-              className="accent-original-btn h-12 min-w-[160px] rounded-xl px-5 text-sm font-black text-white"
-            >
-              {isAr ? `الحجم الأصلي (${ORIGINAL_FONT_PX}px)` : `Original size (${ORIGINAL_FONT_PX}px)`}
-            </button>
-            <button
-              type="button"
-              onClick={confirmFont}
-              disabled={!fontDirty}
+              disabled={!canShrink}
+              onClick={() => applyFontLive(stepFontScale(draftFont, -1))}
               className={cn(
-                'accent-original-btn h-12 min-w-[160px] rounded-xl px-5 text-sm font-black text-white',
-                !fontDirty && 'cursor-not-allowed opacity-50',
+                'flex h-14 min-w-[7.5rem] items-center justify-center gap-2 rounded-2xl border-2 text-sm font-black transition',
+                !canShrink && 'cursor-not-allowed opacity-45',
               )}
               style={
-                fontDirty
-                  ? undefined
-                  : { background: '#94a3b8', backgroundColor: '#94a3b8' }
+                canShrink
+                  ? {
+                      backgroundColor: '#ffffff',
+                      borderColor: 'var(--mahaly-accent)',
+                      color: 'var(--mahaly-accent)',
+                    }
+                  : { backgroundColor: '#f1f5f9', borderColor: '#e2e8f0', color: '#94a3b8' }
               }
+              aria-label={isAr ? 'تصغير الخط' : 'Shrink font'}
             >
-              {isAr ? 'تأكيد الحجم' : 'Confirm size'}
+              <Minus className="h-4 w-4" />
+              <span className="text-base font-black">A</span>
+              <span className="text-[10px] font-bold">{isAr ? 'أصغر' : 'Smaller'}</span>
+            </button>
+
+            <div className="flex items-center gap-1.5 px-1">
+              {FONT_SCALE_STAGES.map((stage, i) => (
+                <button
+                  key={stage}
+                  type="button"
+                  title={isAr ? stageLabelsAr[i] : stageLabelsEn[i]}
+                  onClick={() => applyFontLive(stage)}
+                  className={cn('h-3 rounded-full transition', i === stageIdx ? 'w-7' : 'w-3')}
+                  style={{
+                    backgroundColor: i === stageIdx ? 'var(--mahaly-accent)' : '#cbd5e1',
+                  }}
+                />
+              ))}
+            </div>
+
+            <button
+              type="button"
+              disabled={!canGrow}
+              onClick={() => applyFontLive(stepFontScale(draftFont, 1))}
+              className={cn(
+                'flex h-14 min-w-[7.5rem] items-center justify-center gap-2 rounded-2xl border-2 text-sm font-black transition',
+                !canGrow && 'cursor-not-allowed opacity-45',
+              )}
+              style={
+                canGrow
+                  ? {
+                      backgroundColor: 'var(--mahaly-accent)',
+                      borderColor: 'var(--mahaly-accent)',
+                      color: '#ffffff',
+                    }
+                  : { backgroundColor: '#f1f5f9', borderColor: '#e2e8f0', color: '#94a3b8' }
+              }
+              aria-label={isAr ? 'تكبير الخط' : 'Enlarge font'}
+            >
+              <span className="text-xl font-black leading-none">A</span>
+              <Plus className="h-4 w-4" />
+              <span className="text-[10px] font-bold">{isAr ? 'أكبر' : 'Larger'}</span>
             </button>
           </div>
+
+          <div className="mt-5 grid grid-cols-5 gap-2">
+            {FONT_SCALE_STAGES.map((stage, i) => {
+              const selected = draftFont === stage;
+              return (
+                <button
+                  key={stage}
+                  type="button"
+                  onClick={() => applyFontLive(stage)}
+                  className="rounded-xl border-2 px-1 py-3 text-center transition"
+                  style={
+                    selected
+                      ? {
+                          borderColor: 'var(--mahaly-accent)',
+                          backgroundColor: 'var(--mahaly-accent-soft)',
+                          boxShadow: '0 0 0 2px color-mix(in srgb, var(--mahaly-accent) 25%, transparent)',
+                        }
+                      : { borderColor: '#e2e8f0', backgroundColor: '#ffffff' }
+                  }
+                >
+                  <span
+                    className="block font-black text-slate-900 leading-none"
+                    style={{ fontSize: `${scaleToPx(stage)}px` }}
+                  >
+                    أ
+                  </span>
+                  <span className="mt-2 block text-[9px] font-bold text-slate-600">
+                    {isAr ? stageLabelsAr[i] : stageLabelsEn[i]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => applyFontLive(DEFAULT_FONT_SCALE)}
+            className="mt-4 h-10 w-full rounded-xl border-2 text-xs font-bold transition"
+            style={{
+              backgroundColor: '#ffffff',
+              borderColor: 'var(--mahaly-accent)',
+              color: 'var(--mahaly-accent)',
+            }}
+          >
+            {isAr ? 'إعادة للحجم الأصلي' : 'Reset to original size'}
+          </button>
         </div>
 
         {toast && (
@@ -605,12 +645,12 @@ export function InterfaceSettingsPage() {
       <div className="bg-white border border-gray-300 rounded-2xl p-6 shadow-sm">
         <div className="flex items-start gap-3 border-b border-[#eaeff2] pb-5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-orange-100 bg-orange-50">
-            <Settings2 className="h-5 w-5 text-orange-500" />
+            <Settings className="h-5 w-5 text-orange-500" />
           </div>
           <div>
-            <h2 className="text-lg font-black text-slate-800">{isAr ? 'الإعدادات' : 'Settings'}</h2>
+            <h2 className="text-lg font-black text-slate-800">{isAr ? 'الضبط' : 'Control'}</h2>
             <p className="mt-1 text-xs text-slate-500">
-              {isAr ? 'إعدادات واجهة النظام والمظهر العام.' : 'System interface and appearance settings.'}
+              {isAr ? 'ضبط واجهة النظام والمظهر العام.' : 'System interface and appearance controls.'}
             </p>
           </div>
         </div>
@@ -650,11 +690,7 @@ export function InterfaceSettingsPage() {
             <div className="mt-3 flex items-center gap-2">
               <span className="text-sm font-black text-slate-700 tabular-nums">{scaleToPx(appliedFont)}px</span>
               <span className="text-[10px] font-bold text-slate-400">
-                {appliedFont === DEFAULT_FONT_SCALE
-                  ? isAr
-                    ? 'الحجم الأصلي'
-                    : 'Original'
-                  : `${appliedFont}%`}
+                {formatFontSizeLabel(appliedFont, isAr)}
               </span>
             </div>
           </button>

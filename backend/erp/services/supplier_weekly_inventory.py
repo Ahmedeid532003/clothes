@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
@@ -18,7 +20,7 @@ from erp.sale_models import Sale, SaleLine
 from erp.services import catalog as catalog_service
 from erp.supplier_models import Supplier, SupplierWeeklyInventoryReport
 
-_USING = "tenant"
+_USING = erp_alias()
 
 WEEKDAY_FOR_DAY = {
     Supplier.WeeklyInventoryDay.SATURDAY: 5,

@@ -1,5 +1,5 @@
 /**
- * Host shell for reports-v13 canvas (AI Studio التقارير).
+ * Host shell for reports-v13 canvas (Kipu التقارير — docs/UI-DESIGN-OWNERSHIP.md).
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChartColumn } from 'lucide-react';

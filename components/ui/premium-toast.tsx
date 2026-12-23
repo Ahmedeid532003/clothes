@@ -32,6 +32,36 @@ const toastIcons = {
 
 export function showPremiumToast(detail: ToastDetail) {
   window.dispatchEvent(new CustomEvent('mahaly:toast', { detail }));
+
+  // Mirror important operational successes into the header notification center
+  const tone = detail.tone ?? 'info';
+  if (tone !== 'success' && tone !== 'warning') return;
+  const blob = `${detail.title || ''} ${detail.description || ''}`.toLowerCase();
+  const isAr = /[\u0600-\u06FF]/.test(blob);
+  let kind: 'sales' | 'purchase' | 'warehouse' | 'payroll' | 'stock' | null = null;
+  if (/مبيع|فاتورة بيع|sales|invoice/.test(blob)) kind = 'sales';
+  else if (/شراء|مشتريات|purchase|po\b/.test(blob)) kind = 'purchase';
+  else if (/مخزن|تحويل|صرف بضاعة|warehouse|transfer|stock/.test(blob)) kind = 'warehouse';
+  else if (/راتب|مسير|payroll|salary/.test(blob)) kind = 'payroll';
+  else if (/نقص|إعادة طلب|low.?stock|reorder/.test(blob)) kind = 'stock';
+  if (!kind) return;
+  void import('@/lib/notifications/system-alerts').then(({ pushSystemAlert }) => {
+    pushSystemAlert({
+      kind,
+      titleAr: isAr ? detail.title : detail.title,
+      titleEn: detail.title,
+      unread: true,
+    });
+  });
+}
+
+/** Distinctive “why save failed” toast for missing required fields. */
+export function showSaveBlockedToast(reason: string, isAr = true) {
+  showPremiumToast({
+    title: isAr ? 'تعذر الحفظ' : 'Cannot save',
+    description: reason,
+    tone: 'error',
+  });
 }
 
 export function PremiumToastHost() {

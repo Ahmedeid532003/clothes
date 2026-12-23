@@ -15,6 +15,9 @@ import {
   Users,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { PurchaseReportsTab } from '../../purchases-v13/components/PurchaseReportsTab';
+import { SalesReportsTab } from '../../sales-v13/components/SalesReportsTab';
+import { CustomerReportsTab } from '../../customers-v13/components/CustomerReportsTab';
 
 type ReportCard = {
   id: string;
@@ -127,128 +130,18 @@ function ReportCardsScreen({
 }
 
 export function SalesReportsCategoryTab({ lang }: { lang: 'ar' | 'en' }) {
-  // AI Studio sales module shows Coming Soon for sales reports
-  return (
-    <ReportCardsScreen
-      lang={lang}
-      titleAr="تقارير المبيعات"
-      titleEn="Sales Reports"
-      descAr="التقارير والإحصائيات والتحليلات لعمليات المبيعات"
-      descEn="Reports, statistics and analysis for sales operations"
-      reports={[]}
-      comingSoon
-    />
-  );
+  // Live sales-v13 reports (same as المبيعات → تقارير المبيعات)
+  return <SalesReportsTab lang={lang} />;
 }
 
 export function PurchaseReportsCategoryTab({ lang }: { lang: 'ar' | 'en' }) {
-  const reports: ReportCard[] = [
-    {
-      id: 'price-movement',
-      icon: TrendingUp,
-      titleAr: 'تقرير حركه سعر الاصناف',
-      titleEn: 'Item Price Movement Report',
-      descAr: 'تقرير لمعرفه مدى التغير فى اسعار شراء الاصناف',
-      descEn: 'Report to see changes in item purchase prices',
-    },
-    {
-      id: 'purchase-movement',
-      icon: ShoppingCart,
-      titleAr: 'تقرير حركه المشتريات',
-      titleEn: 'Purchase Movement Report',
-      descAr: 'تقرير يعرض حركه المشتريات لفرع/ كل الفروع',
-      descEn: 'Report showing purchase movement for a branch or all branches',
-    },
-    {
-      id: 'purchase-returns-movement',
-      icon: RotateCcw,
-      titleAr: 'تقرير حركه مرتد مشتريات',
-      titleEn: 'Purchase Returns Movement Report',
-      descAr: 'تقرير يعرض حركه مرتد مشتريات فرع / مورد معين',
-      descEn: 'Report showing purchase returns movement for a specific branch or supplier',
-    },
-    {
-      id: 'top-purchased-items',
-      icon: FileText,
-      titleAr: 'تقرير الاصناف الاكثر شراء',
-      titleEn: 'Top Purchased Items Report',
-      descAr: 'تقرير يعرض الاصناف الأكثر شراءً وتحليلاً لمعدلات الشراء',
-      descEn: 'Report showing the most purchased items and analysis of purchase rates',
-    },
-  ];
-  return (
-    <ReportCardsScreen
-      lang={lang}
-      titleAr="تقارير المشتريات"
-      titleEn="Purchase Reports"
-      descAr="التقارير والإحصائيات والتحليلات لعمليات المشتريات"
-      descEn="Reports, statistics and analysis for purchase operations"
-      reports={reports}
-    />
-  );
+  // Live design + Turso API — same module as purchases-v13 (hosted primarily there).
+  return <PurchaseReportsTab lang={lang} />;
 }
 
 export function CustomerReportsCategoryTab({ lang }: { lang: 'ar' | 'en' }) {
-  const reports: ReportCard[] = [
-    {
-      id: 'customer-data',
-      icon: Users,
-      titleAr: 'تقرير بيانات العملاء',
-      titleEn: 'Customer Data Report',
-      descAr: 'تقرير شامل ببيانات العملاء وتصنيفاتهم',
-      descEn: 'Comprehensive customer master data report',
-    },
-    {
-      id: 'customer-statement',
-      icon: FileSpreadsheet,
-      titleAr: 'كشف حساب عميل',
-      titleEn: 'Customer Statement',
-      descAr: 'تفاصيل حركات وحسابات العميل',
-      descEn: 'Customer account transactions and balance',
-    },
-    {
-      id: 'installments',
-      icon: CreditCard,
-      titleAr: 'تقرير أقساط العملاء',
-      titleEn: 'Installments Report',
-      descAr: 'متابعة الأقساط المستحقة والمسددة',
-      descEn: 'Due and paid installments tracking',
-    },
-    {
-      id: 'collections',
-      icon: Percent,
-      titleAr: 'تقرير التحصيلات',
-      titleEn: 'Collections Report',
-      descAr: 'تحصيلات العملاء حسب الفترة والفرع',
-      descEn: 'Collections by period and branch',
-    },
-    {
-      id: 'corporate-inventory',
-      icon: ShoppingBag,
-      titleAr: 'تقرير جرد عملاء المنشآت',
-      titleEn: 'Corporate Inventory Report',
-      descAr: 'نتائج جرد منتجات عملاء المنشآت',
-      descEn: 'Corporate customer stock count results',
-    },
-    {
-      id: 'balances',
-      icon: FileText,
-      titleAr: 'تقرير أرصدة العملاء',
-      titleEn: 'Customer Balances',
-      descAr: 'أرصدة مدينة ودائنة للعملاء',
-      descEn: 'Customer debit and credit balances',
-    },
-  ];
-  return (
-    <ReportCardsScreen
-      lang={lang}
-      titleAr="تقارير العملاء"
-      titleEn="Customer Reports"
-      descAr="التقارير والإحصائيات والتحليلات لبيانات العملاء"
-      descEn="Reports, statistics and analysis for customer data"
-      reports={reports}
-    />
-  );
+  // Same Studio screen as العملاء → تقارير العملاء (live API/DB).
+  return <CustomerReportsTab lang={lang} customers={[]} />;
 }
 
 export function AccountReportsCategoryTab({ lang }: { lang: 'ar' | 'en' }) {

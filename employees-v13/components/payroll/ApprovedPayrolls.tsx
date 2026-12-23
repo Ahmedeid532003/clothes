@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import { 
   Users, Calculator, Calendar, Landmark, Settings, 
   Plus, Check, Trash2, Edit2, FileText, Download, 
@@ -9,6 +10,8 @@ import { ReusableModal } from '../ui/ReusableModal';
 import { ExportDataButton } from '../ui/ExportDataButton';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../../lib/utils';
+import { payrollStatementsApi } from '@/lib/api/hr-payroll';
+import { isPersistedUuid } from '../../lib/bonusDeductionBridge';
 
 // Single row of the spreadsheet
 interface PayrollGridRow {
@@ -415,9 +418,18 @@ export const ApprovedPayrolls: React.FC<ApprovedPayrollsProps> = ({
   };
 
   // Delete Document
-  const handleDeleteDocument = (id: string) => {
-    if (confirm(lang === 'ar' ? 'هل أنت متأكد من حذف كشف رواتب هذا الشهر؟' : 'Are you sure you want to delete this payroll sheet?')) {
-      setPayrolls(prev => prev.filter(p => p.id !== id));
+  const handleDeleteDocument = async (id: string) => {
+    if (!(await confirmDelete(lang === 'ar' ? 'هل أنت متأكد من حذف كشف رواتب هذا الشهر؟' : 'Are you sure you want to delete this payroll sheet?'))) {
+      return;
+    }
+    try {
+      if (isPersistedUuid(id)) {
+        await payrollStatementsApi.remove(id);
+      }
+      setPayrolls((prev) => prev.filter((p) => p.id !== id));
+    } catch (err: unknown) {
+      console.error(err);
+      alert(err instanceof Error ? err.message : (lang === 'ar' ? 'فشل الحذف' : 'Delete failed'));
     }
   };
 
@@ -1084,7 +1096,7 @@ Branch  : ${gridMeta.branch}
                               value={row.overtime === 0 ? '' : row.overtime}
                               placeholder="0"
                               onChange={e => handleCellUpdate(index, 'overtime', e.target.value)}
-                              className="w-full text-xs font-bold font-mono h-7 px-2 border border-orange-200 rounded-lg bg-orange-50/10 focus:bg-orange-50/30 outline-none"
+                              className="w-full text-xs font-bold font-mono h-7 px-2 border border-emerald-200 rounded-lg bg-emerald-50/40 text-emerald-600 focus:bg-emerald-50 outline-none"
                             />
                           </div>
 
@@ -1111,7 +1123,7 @@ Branch  : ${gridMeta.branch}
                             </div>
                             <div className="flex justify-between text-[9px] font-black text-teal-700 pt-1 border-t border-teal-100/60 font-mono">
                               <span>{lang === 'ar' ? 'صافي العمولة' : 'Commission:'}</span>
-                              <span>{row.netCommission.toLocaleString()}</span>
+                              <span className="text-emerald-600">{row.netCommission.toLocaleString()}</span>
                             </div>
                           </div>
 
@@ -1124,7 +1136,7 @@ Branch  : ${gridMeta.branch}
                                 value={row.incentive1 === 0 ? '' : row.incentive1}
                                 placeholder="Inc 1"
                                 onChange={e => handleCellUpdate(index, 'incentive1', e.target.value)}
-                                className="w-full text-[10px] font-mono h-6 border border-gray-300 rounded bg-white text-center outline-none"
+                                className="w-full text-[10px] font-mono font-black h-6 border border-emerald-200 rounded bg-emerald-50/40 text-center outline-none text-emerald-600"
                                 title={lang === 'ar' ? 'حافز رقم ١' : 'Incentive 1'}
                               />
                               <input
@@ -1132,7 +1144,7 @@ Branch  : ${gridMeta.branch}
                                 value={row.incentive2 === 0 ? '' : row.incentive2}
                                 placeholder="Inc 2"
                                 onChange={e => handleCellUpdate(index, 'incentive2', e.target.value)}
-                                className="w-full text-[10px] font-mono h-6 border border-gray-300 rounded bg-white text-center outline-none"
+                                className="w-full text-[10px] font-mono font-black h-6 border border-emerald-200 rounded bg-emerald-50/40 text-center outline-none text-emerald-600"
                                 title={lang === 'ar' ? 'حافز رقم ٢' : 'Incentive 2'}
                               />
                             </div>
@@ -1639,8 +1651,8 @@ Branch  : ${gridMeta.branch}
                         <div className="w-1/2 p-2 border-l border-[#1e293b] text-right">
                           {lang === 'ar' ? 'حافز ١' : 'Performance Bonus 1'}
                         </div>
-                        <div className="w-1/2 p-2 text-center text-stone-400 italic">
-                          {generatedSlipData.incentive1 > 0 ? `${generatedSlipData.incentive1.toLocaleString()} EGP` : (lang === 'ar' ? 'فارغ' : 'Empty')}
+                        <div className="w-1/2 p-2 text-center font-mono font-semibold text-emerald-600">
+                          {generatedSlipData.incentive1 > 0 ? `EGP ${generatedSlipData.incentive1.toLocaleString()}` : (lang === 'ar' ? 'فارغ' : 'Empty')}
                         </div>
                       </div>
                     )}
@@ -1651,8 +1663,8 @@ Branch  : ${gridMeta.branch}
                         <div className="w-1/2 p-2 border-l border-[#1e293b] text-right">
                           {lang === 'ar' ? 'حافز ٢' : 'Discretionary Bonus 2'}
                         </div>
-                        <div className="w-1/2 p-2 text-center text-stone-400 italic">
-                          {generatedSlipData.incentive2 > 0 ? `${generatedSlipData.incentive2.toLocaleString()} EGP` : (lang === 'ar' ? 'فارغ' : 'Empty')}
+                        <div className="w-1/2 p-2 text-center font-mono font-semibold text-emerald-600">
+                          {generatedSlipData.incentive2 > 0 ? `EGP ${generatedSlipData.incentive2.toLocaleString()}` : (lang === 'ar' ? 'فارغ' : 'Empty')}
                         </div>
                       </div>
                     )}
@@ -1867,7 +1879,7 @@ Branch  : ${gridMeta.branch}
                         <td className="p-2 font-extrabold">{r.name}</td>
                         <td className="p-2 text-center font-mono">{r.basicSalary.toLocaleString()}</td>
                         <td className="p-2 text-center font-mono">{(r.netCommission).toLocaleString()}</td>
-                        <td className="p-2 text-center font-mono">{(r.overtime + r.incentive1 + r.incentive2).toLocaleString()}</td>
+                        <td className="p-2 text-center font-mono font-black text-emerald-600">{(r.overtime + r.incentive1 + r.incentive2).toLocaleString()}</td>
                         <td className="p-2 text-center font-mono text-rose-500">-{r.totalDeductions.toLocaleString()}</td>
                         <td className="p-2 text-center font-mono font-black text-slate-900">{r.netPay.toLocaleString()} EGP</td>
                       </tr>

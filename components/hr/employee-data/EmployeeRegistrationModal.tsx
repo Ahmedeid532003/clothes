@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { X, KeyRound, ShieldCheck, UserCog, Wallet } from 'lucide-react';
+import { X, KeyRound, ShieldCheck, UserCog, Wallet, File } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { fetchHrSections, type HrSectionDto } from '@/lib/api/hr-sections';
 import { type BranchDto } from '@/lib/api/branches';

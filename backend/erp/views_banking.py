@@ -5,6 +5,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from erp.banking_models import Bank, BankAccount, Cheque
+from erp.db import erp_alias
 from erp.permissions import HasPageAction
 from erp.services import banking as banking_service
 from erp.services import banking_channels as channels_service
@@ -63,7 +64,7 @@ class BankAccountDetailView(APIView):
 
     def get(self, request, pk):
         item = (
-            BankAccount.objects.using("tenant")
+            BankAccount.objects.using(erp_alias())
             .select_related("bank")
             .get(pk=pk, is_active=True)
         )
@@ -154,6 +155,19 @@ class ChequePayView(APIView):
 
     def post(self, request, pk):
         cheque = banking_service.pay_cheque(pk, request.user, data=request.data)
+        # Reload so date fields are real date objects after Turso write
+        cheque = (
+            Cheque.objects.using(erp_alias())
+            .select_related(
+                "bank_account",
+                "bank_account__bank",
+                "pay_bank_account",
+                "created_by",
+                "supplier_payment",
+                "supplier_payment__supplier",
+            )
+            .get(pk=cheque.pk)
+        )
         return Response(banking_service._serialize_cheque(cheque))
 
 

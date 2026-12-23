@@ -1,3 +1,4 @@
+from erp.db import erp_alias
 from django.conf import settings
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import InvalidToken
@@ -25,6 +26,6 @@ class TenantJWTAuthentication(JWTAuthentication):
         set_current_tenant(tenant)
 
         try:
-            return User.objects.using("tenant").get(pk=user_id, is_active=True)
+            return User.objects.using(erp_alias()).get(pk=user_id, is_active=True)
         except User.DoesNotExist:
             raise InvalidToken("المستخدم غير موجود.")

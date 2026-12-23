@@ -7,6 +7,7 @@ import {
   type EWalletAccountDto,
   type EWalletMovementDto,
 } from '@/lib/api/banking';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 
 /** E-wallets accounts + posted movements — Turso banking APIs. */
 export function EWalletsApiTab({ lang }: { lang: 'ar' | 'en' }) {
@@ -48,21 +49,21 @@ export function EWalletsApiTab({ lang }: { lang: 'ar' | 'en' }) {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    const run = async () => {
       try {
-        if (!localStorage.getItem('access_token')) {
-          setLoading(false);
-          return;
-        }
         await reload();
       } catch (e: any) {
         if (!cancelled) setError(e?.message || String(e));
       } finally {
         if (!cancelled) setLoading(false);
       }
-    })();
+    };
+    const stop = whenCanvasAuthReady('mahaly-accounts-auth-ready', () => {
+      void run();
+    });
     return () => {
       cancelled = true;
+      stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -72,6 +73,7 @@ export function EWalletsApiTab({ lang }: { lang: 'ar' | 'en' }) {
   }, [selectedId, reloadMovements]);
 
   const createAccount = async () => {
+    if (busy) return;
     if (!nameAr.trim() || !providerId) {
       setError(isAr ? 'أكمل بيانات المحفظة' : 'Complete wallet fields');
       return;
@@ -102,6 +104,7 @@ export function EWalletsApiTab({ lang }: { lang: 'ar' | 'en' }) {
   };
 
   const postMovement = async () => {
+    if (busy) return;
     if (!selectedId || !(Number(movAmount) > 0)) {
       setError(isAr ? 'اختر محفظة وأدخل مبلغاً' : 'Select wallet and amount');
       return;

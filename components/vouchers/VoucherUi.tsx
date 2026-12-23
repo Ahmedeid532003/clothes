@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ExportShareModal } from '@/lib/studioExportShare';
 
 export const ORANGE = '#FF6900';
 
@@ -389,6 +390,18 @@ export function ExportModal({
   onPrint: () => void;
   onCopy?: () => void;
 }) {
+  return (
+    <ExportShareModal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={title}
+      lang={isAr ? 'ar' : 'en'}
+      onExportCsv={onExportCsv}
+      onExportExcel={onExportCsv}
+      onPrint={onPrint}
+      onCopy={onCopy}
+    />
+  );
   if (!isOpen) return null;
   const items = [
     {

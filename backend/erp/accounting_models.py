@@ -300,6 +300,13 @@ class GeneralExpenseType(models.Model):
                 condition=models.Q(is_active=True),
                 name="uniq_active_expense_type_name_per_parent",
             ),
+            # PostgreSQL treats NULL parents as distinct in the constraint above;
+            # enforce unique active root names explicitly.
+            models.UniqueConstraint(
+                fields=["name_ar"],
+                condition=models.Q(is_active=True, parent__isnull=True),
+                name="uniq_active_root_expense_type_name",
+            ),
         ]
 
     def __str__(self):

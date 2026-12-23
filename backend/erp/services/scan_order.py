@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from django.db import transaction
@@ -15,9 +17,10 @@ from erp.product_models import ProductVariant
 from erp.scan_order_models import ScanOrder, ScanOrderLine
 from erp.services import catalog as catalog_service
 from erp.services.inventory_extended import _variant_unit_price
+from erp.services.okazion_notice import get_effective_offer_price
 from erp.supplier_models import Supplier
 
-_USING = "tenant"
+_USING = erp_alias()
 _MONEY = Decimal("0.01")
 _QTY = Decimal("0.001")
 
@@ -34,10 +37,17 @@ def resolve_employee(*, employee_code: str) -> User:
     code = (employee_code or "").strip()
     if not code:
         raise ValidationError("رقم الموظف مطلوب.")
-    try:
-        return User.objects.using(_USING).get(employee_code__iexact=code, is_active=True)
-    except User.DoesNotExist:
-        raise ValidationError(f"موظف غير موجود برقم: {code}")
+    qs = User.objects.using(_USING).filter(is_active=True)
+    user = qs.filter(employee_code__iexact=code).first()
+    if user:
+        return user
+    user = qs.filter(username__iexact=code).first()
+    if user:
+        return user
+    user = qs.filter(pk=code).first()
+    if user:
+        return user
+    raise ValidationError(f"موظف غير موجود برقم: {code}")
 
 
 def _resolve_barcode(*, barcode: str, supplier_id=None) -> ProductVariant:
@@ -65,6 +75,16 @@ def _resolve_barcode(*, barcode: str, supplier_id=None) -> ProductVariant:
 
 def _sale_price(variant: ProductVariant) -> Decimal:
     return _variant_unit_price(variant, "sale_price")
+
+
+def _order_unit_price(order: ScanOrder, variant: ProductVariant) -> Decimal:
+    sale = _sale_price(variant)
+    if order.order_type != ScanOrder.OrderType.SALE:
+        return sale
+    offer = get_effective_offer_price(product=variant.product, branch_id=order.branch_id)
+    if offer is not None and offer > 0 and (sale <= 0 or offer < sale):
+        return offer
+    return sale
 
 
 def _recalc_totals(order: ScanOrder) -> None:
@@ -134,13 +154,19 @@ def list_scan_orders(*, order_type=None, status=None, limit: int = 300) -> list[
     qs = (
         ScanOrder.objects.using(_USING)
         .select_related("employee", "branch", "warehouse", "supplier")
-        .order_by("-created_at")[:limit]
+        .prefetch_related(
+            "lines__variant__product__supplier",
+            "lines__variant__size",
+            "lines__variant__color",
+        )
+        .order_by("-created_at")
     )
     if order_type:
         qs = qs.filter(order_type=order_type)
     if status:
         qs = qs.filter(status=status)
-    return [_serialize_order(o) for o in qs]
+    # Filter before slice — slicing first makes .filter() raise and 500 the list API.
+    return [_serialize_order(o, include_lines=True) for o in qs[:limit]]
 
 
 def get_scan_order(pk=None, *, by_code: str | None = None) -> dict:
@@ -169,7 +195,10 @@ def create_scan_order(*, branch: Branch, data: dict, user) -> dict:
     if order_type not in ScanOrder.OrderType.values:
         raise ValidationError("نوع الأوردر غير صالح.")
 
-    employee = resolve_employee(employee_code=data.get("employee_code", ""))
+    emp_code = (data.get("employee_code") or "").strip()
+    if not emp_code and user is not None:
+        emp_code = (getattr(user, "employee_code", None) or getattr(user, "username", "") or "").strip()
+    employee = resolve_employee(employee_code=emp_code)
     supplier_id = data.get("supplier")
     if order_type == ScanOrder.OrderType.PURCHASE_RETURN:
         if not supplier_id:
@@ -211,7 +240,7 @@ def scan_barcode(*, order_id, barcode: str, quantity=None) -> dict:
         raise ValidationError("الكمية يجب أن تكون أكبر من صفر.")
 
     variant = _resolve_barcode(barcode=barcode, supplier_id=order.supplier_id)
-    unit = _sale_price(variant)
+    unit = _order_unit_price(order, variant)
     existing = (
         ScanOrderLine.objects.using(_USING)
         .filter(scan_order=order, variant=variant)
@@ -281,6 +310,39 @@ def mark_order_loaded(order_id, *, target: str) -> dict:
     order.loaded_into = target
     order.save(using=_USING, update_fields=["status", "loaded_into", "updated_at"])
     return get_scan_order(order.pk)
+
+
+@transaction.atomic(using=_USING)
+def replace_scan_order(*, order_id, lines, employee_code=None, notes=None) -> dict:
+    """استبدال أصناف أوردر محفوظ مع الإبقاء على نفس الرقم."""
+    order = ScanOrder.objects.using(_USING).select_for_update().get(pk=order_id)
+    if order.status not in (ScanOrder.Status.DRAFT, ScanOrder.Status.SAVED):
+        raise ValidationError("لا يمكن تعديل أوردر تم تحميله أو إلغاؤه.")
+
+    rows = list(lines or [])
+    if not rows:
+        raise ValidationError("أضف صنفاً واحداً على الأقل.")
+
+    update_fields = ["updated_at"]
+    code = (employee_code or "").strip()
+    if code:
+        order.employee = resolve_employee(employee_code=code)
+        update_fields.append("employee")
+    if notes is not None:
+        order.notes = str(notes).strip()
+        update_fields.append("notes")
+    order.save(using=_USING, update_fields=update_fields)
+
+    ScanOrderLine.objects.using(_USING).filter(scan_order=order).delete()
+    _recalc_totals(order)
+
+    for row in rows:
+        barcode = str((row or {}).get("barcode") or "").strip()
+        if not barcode:
+            raise ValidationError("الباركود مطلوب لكل صنف.")
+        scan_barcode(order_id=order.pk, barcode=barcode, quantity=(row or {}).get("quantity"))
+
+    return save_scan_order(order.pk)
 
 
 def lookup_order_for_load(*, code: str) -> dict:

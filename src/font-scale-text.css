@@ -1,0 +1,12 @@
+/**
+ * Baseline only — live system-wide scale is applied by applyFontScale()
+ * (html rem root + injected px text overrides).
+ */
+:root {
+  --mahaly-font-scale: 1;
+  --mahaly-font-px: 16px;
+}
+
+.font-scale-preview-sample {
+  transition: font-size 120ms ease;
+}

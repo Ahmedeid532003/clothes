@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 from uuid import UUID
 
@@ -61,7 +63,7 @@ def supplier_account_ledger(
     limit: int = 300,
 ) -> dict:
     qs = (
-        SupplierAccountEntry.objects.using("tenant")
+        SupplierAccountEntry.objects.using(erp_alias())
         .select_related("supplier", "sale", "price_adjustment", "purchase_invoice")
         .order_by("-created_at")
     )
@@ -128,7 +130,7 @@ def post_sale_supplier_entries(sale) -> list[SupplierAccountEntry]:
         if amount <= 0:
             continue
         entry_code = catalog_service._next_code("SA", SupplierAccountEntry)
-        entry = SupplierAccountEntry.objects.using("tenant").create(
+        entry = SupplierAccountEntry.objects.using(erp_alias()).create(
             code=entry_code,
             supplier_id=supplier_id,
             sale=sale,

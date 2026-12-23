@@ -1,6 +1,7 @@
 from django.urls import path
 
 from erp.views import (
+    BranchDetailView,
     BranchListView,
     LoginView,
     LogoutView,
@@ -17,6 +18,9 @@ from erp.views_inventory import (
     ColorListCreateView,
     InventorySettingsView,
     ProductDetailView,
+    ProductImagesUploadView,
+    ProductItemMovementView,
+    ProductItemPromotionsView,
     ProductListCreateView,
     ProductBarcodePreviewView,
     ProductNextBarcodeView,
@@ -32,8 +36,12 @@ from erp.views_inventory import (
     StockTransferActionView,
     StockTransferListCreateView,
     StockTransferOptionsView,
+    ProductItemDetailView,
+    ProductItemListCreateView,
     ProductSectionDetailView,
     ProductSectionListCreateView,
+    ProductUnitDetailView,
+    ProductUnitListCreateView,
     SeasonDetailView,
     SeasonListCreateView,
     SizeDetailView,
@@ -73,6 +81,8 @@ from erp.views_customers import (
     CustomerNextCodeView,
     CustomerTypeDetailView,
     CustomerTypeListCreateView,
+    CustomerLookupDetailView,
+    CustomerLookupListCreateView,
 )
 from erp.views_consignment import (
     ConsignmentCustomerBalanceView,
@@ -116,6 +126,7 @@ from erp.views_inventory_extended import (
     OkazionNoticeApplyView,
     OkazionNoticeDetailView,
     OkazionNoticeListView,
+    OkazionNoticeStopView,
     OkazionNoticePreviewView,
     StoreOfferNoticeApplyView,
     StoreOfferNoticeDetailView,
@@ -129,6 +140,9 @@ from erp.views_inventory_extended import (
     StockValuationView,
     MgmtDashboardView,
     SupplierAccountLedgerView,
+    SupplierBalancesReportView,
+    SupplierDiscountsReportView,
+    SupplierPaymentsReportView,
     GeneralItemMovementReportView,
     SupplierGroupInventoryReportView,
     ScanOrderListCreateView,
@@ -153,6 +167,7 @@ from erp.views_sales import (
     CustomerReservationActionView,
     CustomerReservationListCreateView,
     CustomerReservationLookupView,
+    SaleReturnDetailView,
     SaleReturnListCreateView,
     SalesQuotationActionView,
     SalesQuotationListCreateView,
@@ -182,6 +197,10 @@ from erp.views_purchase_orders import (
     PurchaseOrderReceiveView,
     ReorderAlertsView,
 )
+from erp.views_shipping import (
+    ShippingCompanyDetailView,
+    ShippingCompanyListCreateView,
+)
 from erp.views_hr_payroll import (
     AllowanceAssignmentDetailView,
     AllowanceAssignmentListCreateView,
@@ -190,22 +209,30 @@ from erp.views_hr_payroll import (
     AttendanceImportView,
     AttendanceDetailView,
     AttendanceListCreateView,
+    AttendancePermitTypeDetailView,
+    AttendancePermitTypeListCreateView,
     BonusItemDetailView,
     BonusItemListCreateView,
+    BonusDetailView,
     BonusListCreateView,
     CommissionRecordListCreateView,
     EmployeeCommissionReportView,
     DeductionItemDetailView,
     DeductionItemListCreateView,
+    DeductionDetailView,
     DeductionListCreateView,
+    EmployeeAdvanceDetailView,
     EmployeeAdvanceListCreateView,
     EmployeeLeaveListCreateView,
+    IdentityDocumentTypeDetailView,
+    IdentityDocumentTypeListCreateView,
     LeaveTypeDetailView,
     LeaveTypeListCreateView,
     OfficialHolidayDetailView,
     OfficialHolidayListCreateView,
     PaymentTypeDetailView,
     PaymentTypeListCreateView,
+    PayrollPaymentDetailView,
     PayrollPaymentListCreateView,
     PayrollSheetView,
     PayrollStatementDetailView,
@@ -242,6 +269,10 @@ from erp.views_accounting import (
     ExpenseTypeListCreateView,
     ExpenseTypeNextCodeView,
     GlAccountListView,
+)
+from erp.views_establishment_owners import (
+    EstablishmentOwnerDetailView,
+    EstablishmentOwnerListCreateView,
 )
 from erp.views_cash_vouchers import (
     CashVoucherDetailView,
@@ -341,6 +372,7 @@ urlpatterns = [
     path("auth/profile/", ProfileView.as_view(), name="auth-profile"),
     path("dashboard/control-panel/", ControlPanelDashboardView.as_view(), name="control-panel-dashboard"),
     path("organization/branches/", BranchListView.as_view(), name="branches"),
+    path("organization/branches/<uuid:pk>/", BranchDetailView.as_view(), name="branch-detail"),
     path("organization/warehouses/", WarehouseListCreateView.as_view(), name="warehouses"),
     path("organization/warehouses/<uuid:pk>/", WarehouseDetailView.as_view(), name="warehouse-detail"),
     path("organization/seasons/", SeasonListCreateView.as_view(), name="seasons"),
@@ -353,6 +385,10 @@ urlpatterns = [
     path("inventory/classifications/<uuid:pk>/", ClassificationDetailView.as_view(), name="classification-detail"),
     path("inventory/sizes/", SizeListCreateView.as_view(), name="sizes"),
     path("inventory/sizes/<uuid:pk>/", SizeDetailView.as_view(), name="size-detail"),
+    path("inventory/items/", ProductItemListCreateView.as_view(), name="catalog-items"),
+    path("inventory/items/<uuid:pk>/", ProductItemDetailView.as_view(), name="catalog-item-detail"),
+    path("inventory/units/", ProductUnitListCreateView.as_view(), name="catalog-units"),
+    path("inventory/units/<uuid:pk>/", ProductUnitDetailView.as_view(), name="catalog-unit-detail"),
     path("inventory/colors/", ColorListCreateView.as_view(), name="colors"),
     path("inventory/colors/<uuid:pk>/", ColorDetailView.as_view(), name="color-detail"),
     path("inventory/products/", ProductListCreateView.as_view(), name="products"),
@@ -364,6 +400,21 @@ urlpatterns = [
     ),
     path("inventory/inventory-settings/", InventorySettingsView.as_view(), name="inventory-settings"),
     path("inventory/products/<uuid:pk>/", ProductDetailView.as_view(), name="product-detail"),
+    path(
+        "inventory/products/<uuid:pk>/movement/",
+        ProductItemMovementView.as_view(),
+        name="product-item-movement",
+    ),
+    path(
+        "inventory/products/<uuid:pk>/promotions/",
+        ProductItemPromotionsView.as_view(),
+        name="product-item-promotions",
+    ),
+    path(
+        "inventory/products/<uuid:pk>/images/",
+        ProductImagesUploadView.as_view(),
+        name="product-images",
+    ),
     path("inventory/products/<uuid:pk>/variants/", ProductVariantSyncView.as_view(), name="product-variants"),
     path("inventory/stock-balances/", StockBalanceListView.as_view(), name="stock-balances"),
     path(
@@ -430,6 +481,21 @@ urlpatterns = [
         SupplierAccountLedgerView.as_view(),
         name="supplier-accounts",
     ),
+    path(
+        "inventory/reports/supplier-balances/",
+        SupplierBalancesReportView.as_view(),
+        name="supplier-balances-report",
+    ),
+    path(
+        "inventory/reports/supplier-payments/",
+        SupplierPaymentsReportView.as_view(),
+        name="supplier-payments-report",
+    ),
+    path(
+        "inventory/reports/supplier-discounts/",
+        SupplierDiscountsReportView.as_view(),
+        name="supplier-discounts-report",
+    ),
     path("inventory/scan-orders/", ScanOrderListCreateView.as_view(), name="scan-orders"),
     path("inventory/scan-orders/lookup/", ScanOrderLookupView.as_view(), name="scan-orders-lookup"),
     path(
@@ -495,6 +561,11 @@ urlpatterns = [
         name="okazion-notice-detail",
     ),
     path(
+        "inventory/okazion-notices/<uuid:pk>/stop/",
+        OkazionNoticeStopView.as_view(),
+        name="okazion-notice-stop",
+    ),
+    path(
         "inventory/store-offer-notice/preview/",
         StoreOfferNoticePreviewView.as_view(),
         name="store-offer-notice-preview",
@@ -558,6 +629,16 @@ urlpatterns = [
         "inventory/customer-types/<uuid:pk>/",
         CustomerTypeDetailView.as_view(),
         name="customer-type-detail",
+    ),
+    path(
+        "inventory/customer-lookups/",
+        CustomerLookupListCreateView.as_view(),
+        name="customer-lookups",
+    ),
+    path(
+        "inventory/customer-lookups/<uuid:pk>/",
+        CustomerLookupDetailView.as_view(),
+        name="customer-lookup-detail",
     ),
     path(
         "inventory/customer-groups/dashboard/",
@@ -804,6 +885,7 @@ urlpatterns = [
     path("hr/bonus-items/", BonusItemListCreateView.as_view(), name="hr-bonus-items"),
     path("hr/bonus-items/<uuid:pk>/", BonusItemDetailView.as_view(), name="hr-bonus-item-detail"),
     path("hr/bonuses/", BonusListCreateView.as_view(), name="hr-bonuses"),
+    path("hr/bonuses/<uuid:pk>/", BonusDetailView.as_view(), name="hr-bonus-detail"),
     path("hr/deduction-items/", DeductionItemListCreateView.as_view(), name="hr-deduction-items"),
     path(
         "hr/deduction-items/<uuid:pk>/",
@@ -811,6 +893,7 @@ urlpatterns = [
         name="hr-deduction-item-detail",
     ),
     path("hr/deductions/", DeductionListCreateView.as_view(), name="hr-deductions"),
+    path("hr/deductions/<uuid:pk>/", DeductionDetailView.as_view(), name="hr-deduction-detail"),
     path("hr/allowance-items/", AllowanceItemListCreateView.as_view(), name="hr-allowance-items"),
     path(
         "hr/allowance-items/<uuid:pk>/",
@@ -825,6 +908,26 @@ urlpatterns = [
     ),
     path("hr/leave-types/", LeaveTypeListCreateView.as_view(), name="hr-leave-types"),
     path("hr/leave-types/<uuid:pk>/", LeaveTypeDetailView.as_view(), name="hr-leave-type-detail"),
+    path(
+        "hr/attendance-permit-types/",
+        AttendancePermitTypeListCreateView.as_view(),
+        name="hr-attendance-permit-types",
+    ),
+    path(
+        "hr/attendance-permit-types/<uuid:pk>/",
+        AttendancePermitTypeDetailView.as_view(),
+        name="hr-attendance-permit-type-detail",
+    ),
+    path(
+        "hr/identity-document-types/",
+        IdentityDocumentTypeListCreateView.as_view(),
+        name="hr-identity-document-types",
+    ),
+    path(
+        "hr/identity-document-types/<uuid:pk>/",
+        IdentityDocumentTypeDetailView.as_view(),
+        name="hr-identity-document-type-detail",
+    ),
     path("hr/leaves/", EmployeeLeaveListCreateView.as_view(), name="hr-leaves"),
     path("hr/official-holidays/", OfficialHolidayListCreateView.as_view(), name="hr-official-holidays"),
     path(
@@ -851,7 +954,13 @@ urlpatterns = [
         name="hr-payment-type-detail",
     ),
     path("hr/payroll-payments/", PayrollPaymentListCreateView.as_view(), name="hr-payroll-payments"),
+    path(
+        "hr/payroll-payments/<uuid:pk>/",
+        PayrollPaymentDetailView.as_view(),
+        name="hr-payroll-payment-detail",
+    ),
     path("hr/advances/", EmployeeAdvanceListCreateView.as_view(), name="hr-advances"),
+    path("hr/advances/<uuid:pk>/", EmployeeAdvanceDetailView.as_view(), name="hr-advance-detail"),
     path("purchases/invoices/", PurchaseInvoiceListCreateView.as_view(), name="purchase-invoices"),
     path("purchases/returns/", PurchaseReturnListCreateView.as_view(), name="purchase-returns"),
     path(
@@ -904,6 +1013,16 @@ urlpatterns = [
         PurchaseOrderReceiveView.as_view(),
         name="purchase-order-receive",
     ),
+    path(
+        "purchases/shipping-companies/",
+        ShippingCompanyListCreateView.as_view(),
+        name="shipping-companies",
+    ),
+    path(
+        "purchases/shipping-companies/<uuid:pk>/",
+        ShippingCompanyDetailView.as_view(),
+        name="shipping-company-detail",
+    ),
     path("pos/context/", PosContextView.as_view(), name="pos-context"),
     path("pos/products/", PosProductSearchView.as_view(), name="pos-products"),
     path("pos/sales/", PosSaleListCreateView.as_view(), name="pos-sales"),
@@ -925,6 +1044,7 @@ urlpatterns = [
     path("sales/invoices/", SalesInvoiceListCreateView.as_view(), name="sales-invoices"),
     path("sales/invoices/<uuid:pk>/", SalesInvoiceDetailView.as_view(), name="sales-invoice-detail"),
     path("sales/returns/", SaleReturnListCreateView.as_view(), name="sales-returns"),
+    path("sales/returns/<uuid:pk>/", SaleReturnDetailView.as_view(), name="sales-return-detail"),
     path("sales/tax-invoices/", TaxInvoiceListView.as_view(), name="tax-invoices"),
     path("sales/quotations/", SalesQuotationListCreateView.as_view(), name="sales-quotations"),
     path("sales/quotations/lookup/", SalesQuotationLookupView.as_view(), name="sales-quotations-lookup"),
@@ -955,6 +1075,16 @@ urlpatterns = [
     path("accounting/gl-accounts/", GlAccountListView.as_view(), name="gl-accounts"),
     path("accounting/cost-centers/", CostCenterListView.as_view(), name="cost-centers"),
     path("accounting/treasuries/", TreasuryListView.as_view(), name="treasuries"),
+    path(
+        "accounting/establishment-owners/",
+        EstablishmentOwnerListCreateView.as_view(),
+        name="establishment-owners",
+    ),
+    path(
+        "accounting/establishment-owners/<uuid:pk>/",
+        EstablishmentOwnerDetailView.as_view(),
+        name="establishment-owner-detail",
+    ),
     path("accounting/cash-vouchers/meta/", CashVoucherMetaView.as_view(), name="cash-voucher-meta"),
     path(
         "accounting/cash-vouchers/<str:kind>/",

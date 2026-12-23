@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Q, Sum
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from erp.models import Branch, BranchWarehouse
@@ -25,8 +28,47 @@ from erp.services.inventory_extended import (
     _variant_unit_price,
 )
 
-_USING = "tenant"
+_USING = erp_alias()
 _MONEY = Decimal("0.01")
+
+
+def _user_display_name(user) -> str:
+    if user is None:
+        return ""
+    try:
+        name = str(getattr(user, "full_name", None) or "").strip()
+        if not name and hasattr(user, "get_full_name"):
+            name = str(user.get_full_name() or "").strip()
+        return name or str(getattr(user, "username", "") or "")
+    except Exception:
+        return str(getattr(user, "username", "") or "")
+
+
+def _ensure_notice_columns() -> None:
+    from erp.services.inventory_extended import ensure_price_adjustment_extra_columns
+
+    ensure_price_adjustment_extra_columns()
+
+
+def _load_okazion_adjustments(*, limit: int):
+    import erp.services.inventory_extended as inv_ext
+
+    _ensure_notice_columns()
+    base = (
+        PriceAdjustment.objects.using(_USING)
+        .filter(code__startswith="OKZ")
+        .select_related("supplier", "season", "created_by")
+        .order_by("-created_at")
+    )
+    try:
+        return list(base[:limit])
+    except Exception:
+        inv_ext._PRICE_ADJ_COLS_READY = False
+        _ensure_notice_columns()
+        try:
+            return list(base[:limit])
+        except Exception:
+            return list(base.defer("notes", "is_bulk")[:limit])
 
 
 def _line_map(lines: list | None) -> dict:
@@ -75,22 +117,53 @@ def _product_stock_qty_for_branch(product: Product, branch_id=None) -> Decimal:
     return Decimal(str(total or 0))
 
 
+def _notice_offer_active(notice: PriceAdjustment | None) -> bool:
+    if notice is None:
+        return True
+    if "[STOPPED]" in str(notice.notes or ""):
+        return False
+    today = timezone.localdate()
+    if notice.offer_starts_at and today < notice.offer_starts_at:
+        return False
+    if notice.offer_ends_at and today > notice.offer_ends_at:
+        return False
+    return True
+
+
+def _latest_product_notice(product: Product) -> PriceAdjustment | None:
+    line = (
+        OkazionNoticeLine.objects.using(_USING)
+        .filter(product=product, excluded=False, notice__code__startswith="OKZ")
+        .select_related("notice")
+        .order_by("-notice__created_at")
+        .first()
+    )
+    return line.notice if line else None
+
+
 def _effective_offer_price(product: Product, branch_id=None) -> Decimal | None:
     if branch_id:
         bo = (
             BranchOfferPrice.objects.using(_USING)
             .filter(branch_id=branch_id, product=product)
+            .select_related("notice")
             .first()
         )
-        if bo and bo.offer_price is not None:
+        if bo and bo.offer_price is not None and _notice_offer_active(bo.notice):
             return Decimal(str(bo.offer_price))
     if product.offer_price is not None and product.offer_price > 0:
-        return Decimal(str(product.offer_price))
+        if _notice_offer_active(_latest_product_notice(product)):
+            return Decimal(str(product.offer_price))
     return None
 
 
 def get_branch_offer_price(*, product: Product, branch_id) -> Decimal | None:
     """سعر العرض الفعّال لفرع — للاستخدام من POS."""
+    return _effective_offer_price(product, branch_id)
+
+
+def get_effective_offer_price(*, product: Product, branch_id=None) -> Decimal | None:
+    """سعر العرض الفعّال مع مراعاة إيقاف الإشعار ونافذة التاريخ."""
     return _effective_offer_price(product, branch_id)
 
 
@@ -144,7 +217,11 @@ def _calc_row(
         enabled = enabled.lower() not in ("0", "false", "no")
 
     old_purchase = Decimal(str(product.purchase_price or 0))
+    if override.get("old_purchase_price") not in (None, ""):
+        old_purchase = Decimal(str(override.get("old_purchase_price")))
     old_sale = Decimal(str(product.sale_price or 0))
+    if override.get("old_sale_price") not in (None, ""):
+        old_sale = Decimal(str(override.get("old_sale_price")))
     stock_qty = _product_stock_qty_for_branch(product, branch_id)
     qty_raw = override.get("qty")
     if qty_raw not in (None, ""):
@@ -229,6 +306,12 @@ def preview_okazion_notice(*, data: dict) -> dict:
     branch_id = data.get("branch_id")
 
     products = list(_product_queryset(data)[:800])
+    line_ids = set(_line_map(data.get("lines")))
+    if line_ids:
+        products = [product for product in products if str(product.id) in line_ids]
+        missing = line_ids - {str(product.id) for product in products}
+        if missing:
+            raise ValidationError("بعض الأصناف لا تتبع المورد أو الموسم المحدد.")
     rows = []
     total_discount = Decimal("0")
     total_account = Decimal("0")
@@ -256,55 +339,18 @@ def preview_okazion_notice(*, data: dict) -> dict:
     }
 
 
-def list_okazion_notices(*, limit: int = 200) -> list[dict]:
-    qs = (
-        PriceAdjustment.objects.using(_USING)
-        .filter(code__startswith="OKZ")
-        .select_related("supplier", "season", "created_by")
-        .order_by("-created_at")[:limit]
-    )
-    rows = []
-    for adj in qs:
-        user_name = ""
-        if adj.created_by_id:
-            user_name = adj.created_by.get_full_name() or adj.created_by.username
-        rows.append(
-            {
-                "id": str(adj.id),
-                "code": adj.code,
-                "season_id": str(adj.season_id) if adj.season_id else "",
-                "season_name": adj.season.name_ar if adj.season_id else "",
-                "supplier_id": str(adj.supplier_id) if adj.supplier_id else "",
-                "supplier_name": adj.supplier.name_ar if adj.supplier_id else "",
-                "notice_date": adj.created_at.date().isoformat() if adj.created_at else "",
-                "user_name": user_name,
-                "total_value": str((adj.supplier_account_amount or Decimal("0")).quantize(_MONEY)),
-                "products_affected": adj.products_affected,
-            }
-        )
-    return rows
-
-
-def get_okazion_notice(*, notice_id) -> dict:
-    try:
-        adj = (
-            PriceAdjustment.objects.using(_USING)
-            .select_related("supplier", "season", "created_by")
-            .get(pk=notice_id, code__startswith="OKZ")
-        )
-    except PriceAdjustment.DoesNotExist:
-        raise ValidationError("إشعار الأوكازيون غير موجود.")
-
-    lines = (
-        OkazionNoticeLine.objects.using(_USING)
-        .filter(notice=adj, excluded=False)
-        .select_related("product__brand", "product__section", "product__supplier")
-        .order_by("product__code")
-    )
+def _notice_header(adj: PriceAdjustment) -> dict:
     user_name = ""
     if adj.created_by_id:
-        user_name = adj.created_by.get_full_name() or adj.created_by.username
-
+        try:
+            user_name = _user_display_name(adj.created_by)
+        except Exception:
+            user_name = ""
+    notes = ""
+    try:
+        notes = str(adj.notes or "")
+    except Exception:
+        notes = ""
     return {
         "id": str(adj.id),
         "code": adj.code,
@@ -318,6 +364,49 @@ def get_okazion_notice(*, notice_id) -> dict:
         "products_affected": adj.products_affected,
         "offer_starts_at": adj.offer_starts_at.isoformat() if adj.offer_starts_at else None,
         "offer_ends_at": adj.offer_ends_at.isoformat() if adj.offer_ends_at else None,
+        "offer_end_date": adj.offer_ends_at.isoformat() if adj.offer_ends_at else None,
+        "is_offer_stopped": "[STOPPED]" in notes,
+        "notes": notes.replace("[STOPPED]", "").strip(),
+    }
+
+
+def list_okazion_notices(*, limit: int = 200) -> list[dict]:
+    return [_notice_header(adj) for adj in _load_okazion_adjustments(limit=limit)]
+
+
+def get_okazion_notice(*, notice_id) -> dict:
+    _ensure_notice_columns()
+    try:
+        adj = (
+            PriceAdjustment.objects.using(_USING)
+            .select_related("supplier", "season", "created_by")
+            .get(pk=notice_id, code__startswith="OKZ")
+        )
+    except PriceAdjustment.DoesNotExist:
+        raise ValidationError("إشعار الأوكازيون غير موجود.")
+    except Exception:
+        import erp.services.inventory_extended as inv_ext
+
+        inv_ext._PRICE_ADJ_COLS_READY = False
+        _ensure_notice_columns()
+        try:
+            adj = (
+                PriceAdjustment.objects.using(_USING)
+                .select_related("supplier", "season", "created_by")
+                .defer("notes", "is_bulk")
+                .get(pk=notice_id, code__startswith="OKZ")
+            )
+        except PriceAdjustment.DoesNotExist:
+            raise ValidationError("إشعار الأوكازيون غير موجود.")
+
+    lines = (
+        OkazionNoticeLine.objects.using(_USING)
+        .filter(notice=adj, excluded=False)
+        .select_related("product__brand", "product__section", "product__supplier")
+        .order_by("product__code")
+    )
+    return {
+        **_notice_header(adj),
         "lines": [
             {
                 "product_id": str(ln.product_id),
@@ -363,6 +452,7 @@ def _scale_barcode(barcode: str, price: Decimal) -> str:
 @transaction.atomic(using=_USING)
 def apply_okazion_notice(*, data: dict, user) -> dict:
     branch_id = data.get("branch_id")
+    _ensure_notice_columns()
     preview = preview_okazion_notice(data=data)
     rows = [r for r in preview["rows"] if r["has_discount"]]
     if not rows:
@@ -385,10 +475,11 @@ def apply_okazion_notice(*, data: dict, user) -> dict:
         season_id=data["season"],
         brand_id=data.get("brand"),
         section_id=data.get("section"),
-        offer_starts_at=data.get("offer_starts_at"),
-        offer_ends_at=data.get("offer_ends_at"),
+        offer_starts_at=data.get("offer_starts_at") or None,
+        offer_ends_at=data.get("offer_ends_at") or None,
         products_affected=0,
         supplier_account_amount=Decimal("0"),
+        notes=str(data.get("notes") or ""),
         created_by=user,
     )
 
@@ -576,3 +667,67 @@ def okazion_barcode_labels(
             if len(labels) >= limit:
                 return labels
     return labels
+
+
+def _get_notice(notice_id) -> PriceAdjustment:
+    try:
+        return (
+            PriceAdjustment.objects.using(_USING)
+            .select_related("supplier", "season")
+            .get(pk=notice_id, code__startswith="OKZ")
+        )
+    except PriceAdjustment.DoesNotExist:
+        raise ValidationError("إشعار الأوكازيون غير موجود.")
+
+
+def _clear_notice_offer(notice: PriceAdjustment) -> None:
+    lines = OkazionNoticeLine.objects.using(_USING).filter(notice=notice, excluded=False)
+    for ln in lines:
+        product = Product.objects.using(_USING).get(pk=ln.product_id)
+        if product.offer_price is not None and Decimal(str(product.offer_price)) == Decimal(str(ln.new_offer_price)):
+            product.offer_price = None
+            product.save(using=_USING, update_fields=["offer_price", "updated_at"])
+        for variant in product.variants.filter(is_active=True):
+            if variant.offer_price is not None and Decimal(str(variant.offer_price)) == Decimal(str(ln.new_offer_price)):
+                variant.offer_price = None
+                variant.save(using=_USING, update_fields=["offer_price"])
+    BranchOfferPrice.objects.using(_USING).filter(notice=notice).delete()
+
+
+@transaction.atomic(using=_USING)
+def stop_okazion_notice(*, notice_id) -> dict:
+    notice = _get_notice(notice_id)
+    notes = str(notice.notes or "")
+    if "[STOPPED]" not in notes:
+        notice.notes = f"{notes} [STOPPED]".strip()
+        notice.save(using=_USING, update_fields=["notes"])
+    _clear_notice_offer(notice)
+    return _notice_header(notice)
+
+
+@transaction.atomic(using=_USING)
+def delete_okazion_notice(*, notice_id) -> None:
+    notice = _get_notice(notice_id)
+    lines = list(
+        OkazionNoticeLine.objects.using(_USING).filter(notice=notice, excluded=False).select_related("product")
+    )
+    for ln in lines:
+        product = ln.product
+        if Decimal(str(product.purchase_price or 0)) == Decimal(str(ln.new_purchase_price)):
+            product.purchase_price = ln.old_purchase_price
+        if product.offer_price is not None and Decimal(str(product.offer_price)) == Decimal(str(ln.new_offer_price)):
+            product.offer_price = None
+        product.save(using=_USING, update_fields=["purchase_price", "offer_price", "updated_at"])
+        for variant in product.variants.filter(is_active=True):
+            changed = []
+            if Decimal(str(variant.purchase_price or 0)) == Decimal(str(ln.new_purchase_price)):
+                variant.purchase_price = ln.old_purchase_price
+                changed.append("purchase_price")
+            if variant.offer_price is not None and Decimal(str(variant.offer_price)) == Decimal(str(ln.new_offer_price)):
+                variant.offer_price = None
+                changed.append("offer_price")
+            if changed:
+                variant.save(using=_USING, update_fields=changed)
+    BranchOfferPrice.objects.using(_USING).filter(notice=notice).delete()
+    SupplierAccountEntry.objects.using(_USING).filter(price_adjustment=notice).delete()
+    notice.delete()

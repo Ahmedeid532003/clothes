@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from datetime import date
 from decimal import Decimal
 
@@ -10,7 +12,7 @@ from rest_framework.exceptions import ValidationError
 
 from erp.purchase_models import PurchaseInvoice, PurchaseInvoiceLine
 
-_USING = "tenant"
+_USING = erp_alias()
 _ZERO = Decimal("0")
 
 

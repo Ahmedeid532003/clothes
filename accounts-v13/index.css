@@ -88,7 +88,7 @@
     padding-top: 8px !important;
     padding-bottom: 8px !important;
     height: auto !important;
-    white-space: normal !important;
-    word-break: break-word !important;
+    white-space: nowrap !important;
+    word-break: normal !important;
   }
 }

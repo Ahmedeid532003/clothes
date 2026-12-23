@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Columns3,
+  Settings,
   Download,
   FileText,
   Landmark,
@@ -347,7 +347,7 @@ export function SupplierAccountStatementPage() {
           <div className="no-print flex flex-wrap items-center gap-2 px-4 py-2 border-b bg-slate-50">
             <div className="relative">
               <Button size="sm" variant="outline" onClick={() => { setDraftCols(visibleCols); setShowCols((v) => !v); }}>
-                <Columns3 className="h-4 w-4 me-1" />
+                <Settings className="h-4 w-4 me-1" />
                 {st('columns')}
               </Button>
               {showCols && (

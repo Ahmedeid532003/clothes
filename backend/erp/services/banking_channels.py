@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from datetime import date
 from decimal import Decimal
 
@@ -24,7 +26,7 @@ from erp.banking_models import (
 from erp.services import banking as banking_service
 from erp.services import catalog as catalog_service
 
-_USING = "tenant"
+_USING = erp_alias()
 
 _WALLET_INFLOW = (
     EWalletMovement.MovementType.DEPOSIT,
@@ -89,9 +91,74 @@ def _serialize_card_network(n: CardNetwork) -> dict:
     }
 
 
+def ensure_channel_category_columns() -> None:
+    from django.db import connections
+
+    conn = connections[_USING]
+    with conn.cursor() as cursor:
+        cursor.execute("PRAGMA table_info(erp_cardmerchantaccount)")
+        card_cols = {row[1] for row in cursor.fetchall()}
+        if "branch_name" not in card_cols:
+            cursor.execute(
+                "ALTER TABLE erp_cardmerchantaccount ADD COLUMN branch_name varchar(200) NOT NULL DEFAULT ''"
+            )
+        cursor.execute("PRAGMA table_info(erp_ewalletaccount)")
+        wallet_cols = {row[1] for row in cursor.fetchall()}
+        if "responsible_name" not in wallet_cols:
+            cursor.execute(
+                "ALTER TABLE erp_ewalletaccount ADD COLUMN responsible_name varchar(200) NOT NULL DEFAULT ''"
+            )
+
+
+def _as_bool(val, default=True) -> bool:
+    if val is None:
+        return default
+    if isinstance(val, str):
+        return val.lower() not in ("0", "false", "no")
+    return bool(val)
+
+
+def _note_parts(notes: str) -> list[str]:
+    raw = (notes or "").replace("\r\n", "\n").replace("|", "\n")
+    return [p.strip() for p in raw.split("\n") if p.strip()]
+
+
+def _branch_from_notes(notes: str) -> str:
+    for part in _note_parts(notes):
+        if part.lower().startswith("branch:"):
+            return part.split(":", 1)[1].strip()
+    return ""
+
+
+def _employee_from_notes(notes: str) -> str:
+    for part in _note_parts(notes):
+        if part.lower().startswith("employee:"):
+            return part.split(":", 1)[1].strip()
+    return ""
+
+
+def _merge_note_tags(notes: str, **tags: str) -> str:
+    """يحافظ على باقي الملاحظات ويستبدل مفاتيح branch/employee."""
+    strip = {k.lower() for k, v in tags.items() if v is not None}
+    kept = []
+    for part in _note_parts(notes):
+        key = part.split(":", 1)[0].strip().lower()
+        if key in strip:
+            continue
+        kept.append(part)
+    for key, value in tags.items():
+        val = (value or "").strip()
+        if val:
+            kept.insert(0, f"{key}:{val}")
+    return "\n".join(kept)
+
+
 def _serialize_card_account(a: CardMerchantAccount) -> dict:
     pending = _card_pending(a.pk)
     settled = _card_settled_total(a.pk)
+    branch = getattr(a, "branch_name", "") or _branch_from_notes(a.notes)
+    employee = _employee_from_notes(a.notes)
+    bank_label = f"{a.bank_account.bank.name_ar} - {a.bank_account.account_number}"
     return {
         "id": str(a.pk),
         "code": a.code,
@@ -101,11 +168,15 @@ def _serialize_card_account(a: CardMerchantAccount) -> dict:
         "card_network_name": a.card_network.name_ar,
         "bank_account": str(a.bank_account_id),
         "bank_account_name": a.bank_account.name_ar,
+        "bank_account_number": a.bank_account.account_number,
         "bank_name": a.bank_account.bank.name_ar,
+        "bank_account_label": bank_label,
         "opening_balance": str(a.opening_balance),
         "pending_balance": str(pending),
         "settled_balance": str(settled),
         "current_balance": str((a.opening_balance + settled).quantize(Decimal("0.01"))),
+        "branch_name": branch,
+        "employee_name": employee,
         "notes": a.notes,
         "is_active": a.is_active,
     }
@@ -151,6 +222,13 @@ def _serialize_wallet_provider(p: EWalletProvider) -> dict:
 
 def _serialize_wallet_account(a: EWalletAccount) -> dict:
     bal = _wallet_balance(a.pk)
+    responsible = getattr(a, "responsible_name", "") or _employee_from_notes(a.notes)
+    bank_label = None
+    if a.bank_account_id and a.bank_account:
+        bank = getattr(a.bank_account, "bank", None)
+        bank_name = bank.name_ar if bank else ""
+        acc_no = getattr(a.bank_account, "account_number", "") or a.bank_account.name_ar
+        bank_label = f"{bank_name} - {acc_no}".strip(" -")
     return {
         "id": str(a.pk),
         "code": a.code,
@@ -161,8 +239,10 @@ def _serialize_wallet_account(a: EWalletAccount) -> dict:
         "wallet_number": a.wallet_number,
         "bank_account": str(a.bank_account_id) if a.bank_account_id else None,
         "bank_account_name": a.bank_account.name_ar if a.bank_account else None,
+        "bank_account_label": bank_label,
         "opening_balance": str(a.opening_balance),
         "current_balance": str(bal),
+        "responsible_name": responsible,
         "notes": a.notes,
         "is_active": a.is_active,
     }
@@ -325,13 +405,15 @@ def delete_card_network(pk) -> None:
 # ——— Card merchant accounts ———
 
 
-def list_card_accounts(*, network_id=None) -> list[dict]:
+def list_card_accounts(*, network_id=None, include_inactive: bool = True) -> list[dict]:
+    ensure_channel_category_columns()
     qs = (
         CardMerchantAccount.objects.using(_USING)
-        .filter(is_active=True)
         .select_related("card_network", "bank_account", "bank_account__bank")
         .order_by("code")
     )
+    if not include_inactive:
+        qs = qs.filter(is_active=True)
     if network_id:
         qs = qs.filter(card_network_id=network_id)
     return [_serialize_card_account(a) for a in qs]
@@ -339,7 +421,20 @@ def list_card_accounts(*, network_id=None) -> list[dict]:
 
 @transaction.atomic(using=_USING)
 def create_card_account(*, data: dict) -> CardMerchantAccount:
+    ensure_channel_category_columns()
     code = (data.get("code") or "").strip() or catalog_service._next_code("CMA", CardMerchantAccount)
+    branch = (data.get("branch_name") or data.get("branch") or "").strip()
+    if not branch:
+        branch = _branch_from_notes(data.get("notes") or "")
+    employee = (
+        data.get("employee_name")
+        or data.get("responsible_name")
+        or data.get("responsible_employee")
+        or ""
+    ).strip()
+    if not employee:
+        employee = _employee_from_notes(data.get("notes") or "")
+    notes = _merge_note_tags(data.get("notes") or "", branch=branch, employee=employee)
     return CardMerchantAccount.objects.using(_USING).create(
         code=code,
         name_ar=data["name_ar"],
@@ -347,20 +442,44 @@ def create_card_account(*, data: dict) -> CardMerchantAccount:
         card_network_id=data["card_network"],
         bank_account_id=data["bank_account"],
         opening_balance=Decimal(str(data.get("opening_balance") or 0)),
-        notes=(data.get("notes") or "").strip(),
+        branch_name=branch,
+        notes=notes,
+        is_active=_as_bool(data.get("is_active"), True),
     )
 
 
 @transaction.atomic(using=_USING)
 def update_card_account(pk, *, data: dict) -> CardMerchantAccount:
-    item = CardMerchantAccount.objects.using(_USING).get(pk=pk, is_active=True)
-    for field in ("name_ar", "name_en", "notes"):
+    ensure_channel_category_columns()
+    item = CardMerchantAccount.objects.using(_USING).get(pk=pk)
+    for field in ("name_ar", "name_en"):
         if field in data:
             setattr(item, field, data[field])
     if "card_network" in data:
         item.card_network_id = data["card_network"]
     if "bank_account" in data:
         item.bank_account_id = data["bank_account"]
+    if "branch_name" in data or "branch" in data:
+        item.branch_name = (data.get("branch_name") or data.get("branch") or "").strip()
+    elif "notes" in data and not item.branch_name:
+        item.branch_name = _branch_from_notes(data.get("notes") or "")
+    employee = None
+    if any(k in data for k in ("employee_name", "responsible_name", "responsible_employee")):
+        employee = (
+            data.get("employee_name")
+            or data.get("responsible_name")
+            or data.get("responsible_employee")
+            or ""
+        ).strip()
+    notes_in = data["notes"] if "notes" in data else item.notes
+    if employee is not None or "branch_name" in data or "branch" in data or "notes" in data:
+        item.notes = _merge_note_tags(
+            notes_in or "",
+            branch=item.branch_name or _branch_from_notes(notes_in or ""),
+            employee=employee if employee is not None else _employee_from_notes(notes_in or ""),
+        )
+    if "is_active" in data:
+        item.is_active = _as_bool(data.get("is_active"), item.is_active)
     item.save(using=_USING)
     return item
 
@@ -584,13 +703,15 @@ def delete_wallet_provider(pk) -> None:
 # ——— E-wallet accounts ———
 
 
-def list_wallet_accounts(*, provider_id=None) -> list[dict]:
+def list_wallet_accounts(*, provider_id=None, include_inactive: bool = True) -> list[dict]:
+    ensure_channel_category_columns()
     qs = (
         EWalletAccount.objects.using(_USING)
-        .filter(is_active=True)
-        .select_related("provider", "bank_account")
+        .select_related("provider", "bank_account", "bank_account__bank")
         .order_by("code")
     )
+    if not include_inactive:
+        qs = qs.filter(is_active=True)
     if provider_id:
         qs = qs.filter(provider_id=provider_id)
     return [_serialize_wallet_account(a) for a in qs]
@@ -598,7 +719,11 @@ def list_wallet_accounts(*, provider_id=None) -> list[dict]:
 
 @transaction.atomic(using=_USING)
 def create_wallet_account(*, data: dict) -> EWalletAccount:
+    ensure_channel_category_columns()
     code = (data.get("code") or "").strip() or catalog_service._next_code("EWA", EWalletAccount)
+    responsible = (data.get("responsible_name") or data.get("responsible_employee") or "").strip()
+    if not responsible:
+        responsible = _employee_from_notes(data.get("notes") or "")
     return EWalletAccount.objects.using(_USING).create(
         code=code,
         name_ar=data["name_ar"],
@@ -607,13 +732,16 @@ def create_wallet_account(*, data: dict) -> EWalletAccount:
         wallet_number=(data.get("wallet_number") or "").strip(),
         bank_account_id=data.get("bank_account"),
         opening_balance=Decimal(str(data.get("opening_balance") or 0)),
+        responsible_name=responsible,
         notes=(data.get("notes") or "").strip(),
+        is_active=_as_bool(data.get("is_active"), True),
     )
 
 
 @transaction.atomic(using=_USING)
 def update_wallet_account(pk, *, data: dict) -> EWalletAccount:
-    item = EWalletAccount.objects.using(_USING).get(pk=pk, is_active=True)
+    ensure_channel_category_columns()
+    item = EWalletAccount.objects.using(_USING).get(pk=pk)
     for field in ("name_ar", "name_en", "wallet_number", "notes"):
         if field in data:
             setattr(item, field, data[field])
@@ -621,12 +749,20 @@ def update_wallet_account(pk, *, data: dict) -> EWalletAccount:
         item.provider_id = data["provider"]
     if "bank_account" in data:
         item.bank_account_id = data.get("bank_account")
+    if "responsible_name" in data or "responsible_employee" in data:
+        item.responsible_name = (
+            data.get("responsible_name") or data.get("responsible_employee") or ""
+        ).strip()
+    elif "notes" in data and not item.responsible_name:
+        item.responsible_name = _employee_from_notes(data.get("notes") or "")
     if "opening_balance" in data:
         if EWalletMovement.objects.using(_USING).filter(
             e_wallet_account=item, status=EWalletMovement.Status.POSTED
         ).exists():
             raise ValidationError("لا يمكن تغيير الرصيد الافتتاحي بعد وجود حركات مرحّلة.")
         item.opening_balance = Decimal(str(data["opening_balance"]))
+    if "is_active" in data:
+        item.is_active = _as_bool(data.get("is_active"), item.is_active)
     item.save(using=_USING)
     return item
 

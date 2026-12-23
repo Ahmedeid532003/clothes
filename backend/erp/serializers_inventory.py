@@ -8,8 +8,10 @@ from erp.catalog_models import (
     Brand,
     ProductClassification,
     ProductColor,
+    ProductItem,
     ProductSection,
     ProductSize,
+    ProductUnit,
 )
 from erp.models import Branch, InventorySettings, Season, Warehouse
 from erp.product_models import (
@@ -69,6 +71,20 @@ class ProductClassificationSerializer(CatalogSerializer):
 class ProductSizeSerializer(CatalogSerializer):
     class Meta(CatalogSerializer.Meta):
         model = ProductSize
+
+
+class ProductItemSerializer(CatalogSerializer):
+    section = serializers.UUIDField(source="section_id", allow_null=True, required=False)
+    section_name = serializers.CharField(source="section.name_ar", read_only=True)
+
+    class Meta(CatalogSerializer.Meta):
+        model = ProductItem
+        fields = CatalogSerializer.Meta.fields + ("section", "section_name")
+
+
+class ProductUnitSerializer(CatalogSerializer):
+    class Meta(CatalogSerializer.Meta):
+        model = ProductUnit
 
 
 class ProductColorSerializer(CatalogSerializer):
@@ -216,6 +232,7 @@ class SupplierSerializer(serializers.ModelSerializer):
             "linked_customer_code",
             "linked_customer_name",
             "notes",
+            "profile_data",
             "is_active",
             "created_at",
             "updated_at",
@@ -352,11 +369,46 @@ class InventorySettingsSerializer(serializers.ModelSerializer):
         )
 
 
+class RelatedPathField(serializers.Field):
+    """Walks a relation path and returns '' when any step is missing."""
+
+    def __init__(self, path: str, **kwargs):
+        self.path = [part for part in path.split(".") if part]
+        kwargs["read_only"] = True
+        kwargs["source"] = "*"
+        super().__init__(**kwargs)
+
+    def to_representation(self, value):
+        current = value
+        for part in self.path:
+            if current is None:
+                return ""
+            current = getattr(current, part, None)
+        return "" if current is None else current
+
+
+class RelatedLabelField(serializers.Field):
+    """اسم مرتبط اختياري. العلاقة الفارغة ترجع نصاً فارغاً بدل 500."""
+
+    def __init__(self, relation: str, attr: str = "name_ar", **kwargs):
+        self.relation = relation
+        self.attr = attr
+        kwargs["read_only"] = True
+        kwargs["source"] = "*"
+        super().__init__(**kwargs)
+
+    def to_representation(self, value):
+        related = getattr(value, self.relation, None)
+        if related is None:
+            return ""
+        return getattr(related, self.attr, "") or ""
+
+
 class ProductVariantSerializer(serializers.ModelSerializer):
-    size_code = serializers.CharField(source="size.code", read_only=True)
-    color_code = serializers.CharField(source="color.code", read_only=True)
-    size_name = serializers.CharField(source="size.name_ar", read_only=True)
-    color_name = serializers.CharField(source="color.name_ar", read_only=True)
+    size_code = RelatedLabelField("size", "code")
+    color_code = RelatedLabelField("color", "code")
+    size_name = RelatedLabelField("size")
+    color_name = RelatedLabelField("color")
 
     class Meta:
         model = ProductVariant
@@ -377,13 +429,15 @@ class ProductVariantSerializer(serializers.ModelSerializer):
 
 
 class ProductSerializer(serializers.ModelSerializer):
-    brand_name = serializers.CharField(source="brand.name_ar", read_only=True)
-    section_name = serializers.CharField(source="section.name_ar", read_only=True)
-    classification_name = serializers.CharField(
-        source="classification.name_ar", read_only=True
-    )
-    supplier_name = serializers.CharField(source="supplier.name_ar", read_only=True)
-    season_name = serializers.CharField(source="season.name_ar", read_only=True)
+    brand_name = RelatedLabelField("brand")
+    section_name = RelatedLabelField("section")
+    classification_name = RelatedLabelField("classification")
+    item_name = RelatedLabelField("item")
+    supplier_name = RelatedLabelField("supplier")
+    season_name = RelatedLabelField("season")
+    main_image_url = serializers.SerializerMethodField()
+    gallery_urls = serializers.SerializerMethodField()
+    on_hand = serializers.SerializerMethodField()
     variants = ProductVariantSerializer(many=True, read_only=True)
 
     class Meta:
@@ -398,11 +452,13 @@ class ProductSerializer(serializers.ModelSerializer):
             "brand",
             "section",
             "classification",
+            "item",
             "supplier",
             "season",
             "brand_name",
             "section_name",
             "classification_name",
+            "item_name",
             "supplier_name",
             "season_name",
             "purchase_price",
@@ -410,12 +466,71 @@ class ProductSerializer(serializers.ModelSerializer):
             "sale_price",
             "offer_price",
             "reorder_percent",
+            "reorder_qty",
+            "show_in_store",
+            "commission_type",
+            "commission_value",
+            "extra_units",
+            "main_image",
+            "main_image_url",
+            "gallery",
+            "gallery_urls",
+            "on_hand",
             "is_active",
             "variants",
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("id", "code", "sale_price", "created_at", "updated_at")
+        read_only_fields = (
+            "id",
+            "code",
+            "sale_price",
+            "main_image",
+            "gallery",
+            "main_image_url",
+            "gallery_urls",
+            "on_hand",
+            "created_at",
+            "updated_at",
+        )
+
+    def get_on_hand(self, obj):
+        annotated = getattr(obj, "on_hand_qty", None)
+        if annotated is not None:
+            return str(annotated)
+        total = Decimal("0")
+        for variant in obj.variants.all():
+            for balance in variant.balances.all():
+                total += balance.quantity or Decimal("0")
+        return str(total)
+
+    def get_main_image_url(self, obj):
+        if not obj.main_image:
+            return None
+        try:
+            url = obj.main_image.url
+        except Exception:
+            return None
+        request = self.context.get("request")
+        if request:
+            return request.build_absolute_uri(url)
+        return url
+
+    def get_gallery_urls(self, obj):
+        request = self.context.get("request")
+        out = []
+        for path in obj.gallery or []:
+            if not path:
+                continue
+            if str(path).startswith("http"):
+                out.append(path)
+                continue
+            url = f"/media/{str(path).lstrip('/')}"
+            if request:
+                out.append(request.build_absolute_uri(url))
+            else:
+                out.append(url)
+        return out
 
 
 class ProductWriteSerializer(serializers.Serializer):
@@ -427,6 +542,7 @@ class ProductWriteSerializer(serializers.Serializer):
     brand = serializers.UUIDField(required=False, allow_null=True)
     section = serializers.UUIDField(required=False, allow_null=True)
     classification = serializers.UUIDField(required=False, allow_null=True)
+    item = serializers.UUIDField(required=False, allow_null=True)
     supplier = serializers.UUIDField(required=False, allow_null=True)
     season = serializers.UUIDField(required=False, allow_null=True)
     purchase_price = serializers.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
@@ -439,6 +555,19 @@ class ProductWriteSerializer(serializers.Serializer):
     )
     reorder_percent = serializers.DecimalField(
         max_digits=6, decimal_places=2, required=False, allow_null=True
+    )
+    reorder_qty = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False, allow_null=True
+    )
+    show_in_store = serializers.BooleanField(required=False)
+    commission_type = serializers.ChoiceField(
+        choices=("none", "fixed", "percent"), required=False
+    )
+    commission_value = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False, allow_null=True
+    )
+    extra_units = serializers.ListField(
+        child=serializers.DictField(), required=False, allow_empty=True
     )
     size_ids = serializers.ListField(
         child=serializers.UUIDField(), required=False, allow_empty=True
@@ -458,10 +587,25 @@ class StockTransferLineSerializer(serializers.ModelSerializer):
     product_name = serializers.CharField(source="variant.product.name_ar", read_only=True)
     size_name = serializers.CharField(source="variant.size.name_ar", read_only=True)
     color_name = serializers.CharField(source="variant.color.name_ar", read_only=True)
+    unit_cost = serializers.DecimalField(
+        source="variant.product.purchase_price",
+        max_digits=12,
+        decimal_places=2,
+        read_only=True,
+    )
 
     class Meta:
         model = StockTransferLine
-        fields = ("id", "variant", "quantity", "product_code", "product_name", "size_name", "color_name")
+        fields = (
+            "id",
+            "variant",
+            "quantity",
+            "product_code",
+            "product_name",
+            "size_name",
+            "color_name",
+            "unit_cost",
+        )
 
 
 class StockTransferSerializer(serializers.ModelSerializer):
@@ -469,6 +613,7 @@ class StockTransferSerializer(serializers.ModelSerializer):
     to_warehouse_name = serializers.CharField(source="to_warehouse.name_ar", read_only=True)
     from_branch_name = serializers.CharField(source="from_branch.name_ar", read_only=True)
     to_branch_name = serializers.CharField(source="to_branch.name_ar", read_only=True)
+    created_by_name = serializers.SerializerMethodField()
     lines = StockTransferLineSerializer(many=True, read_only=True)
 
     class Meta:
@@ -489,8 +634,19 @@ class StockTransferSerializer(serializers.ModelSerializer):
             "requires_approval",
             "notes",
             "lines",
+            "created_by_name",
             "created_at",
             "approved_at",
+        )
+
+    def get_created_by_name(self, obj):
+        user = getattr(obj, "created_by", None)
+        if not user:
+            return ""
+        return (
+            getattr(user, "full_name", None)
+            or getattr(user, "username", None)
+            or str(user)
         )
 
 
@@ -626,6 +782,8 @@ class StockAdditionWriteSerializer(serializers.Serializer):
 class StockBalanceSerializer(serializers.ModelSerializer):
     warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
     warehouse_name = serializers.CharField(source="warehouse.name_ar", read_only=True)
+    branch_id = serializers.SerializerMethodField()
+    branch_name = serializers.SerializerMethodField()
     product_code = serializers.CharField(source="variant.product.code", read_only=True)
     product_name = serializers.CharField(source="variant.product.name_ar", read_only=True)
     size_name = serializers.CharField(source="variant.size.name_ar", read_only=True)
@@ -647,6 +805,8 @@ class StockBalanceSerializer(serializers.ModelSerializer):
             "warehouse",
             "warehouse_code",
             "warehouse_name",
+            "branch_id",
+            "branch_name",
             "variant",
             "product_code",
             "product_name",
@@ -657,6 +817,31 @@ class StockBalanceSerializer(serializers.ModelSerializer):
             "sale_price",
             "offer_price",
         )
+
+    def _branch_for_warehouse(self, warehouse):
+        cache = self.context.setdefault("_wh_branch", {})
+        key = str(warehouse.id)
+        if key not in cache:
+            link = (
+                warehouse.branch_links.select_related("branch")
+                .order_by("-is_default")
+                .first()
+            )
+            if link and link.branch_id:
+                cache[key] = link.branch
+            else:
+                cache[key] = warehouse.primary_branch
+        return cache[key]
+
+    def get_branch_id(self, obj):
+        branch = self._branch_for_warehouse(obj.warehouse)
+        return str(branch.id) if branch else None
+
+    def get_branch_name(self, obj):
+        branch = self._branch_for_warehouse(obj.warehouse)
+        if branch:
+            return branch.name_ar or branch.name_en or branch.code
+        return obj.warehouse.name_ar
 
 
 class StockCountLineSerializer(serializers.ModelSerializer):
@@ -717,6 +902,7 @@ class StockCountSerializer(serializers.ModelSerializer):
     addition_code = serializers.CharField(source="addition_voucher.code", read_only=True)
     disbursement_code = serializers.CharField(source="disbursement_voucher.code", read_only=True)
     count_mode_label = serializers.SerializerMethodField()
+    created_by_name = serializers.SerializerMethodField()
     lines = StockCountLineSerializer(many=True, read_only=True)
     line_count = serializers.SerializerMethodField()
     total_variance_value = serializers.SerializerMethodField()
@@ -755,12 +941,23 @@ class StockCountSerializer(serializers.ModelSerializer):
             "lines",
             "line_count",
             "total_variance_value",
+            "created_by_name",
             "created_at",
             "approved_at",
         )
 
     def get_count_mode_label(self, obj):
         return dict(StockCount.CountMode.choices).get(obj.count_mode, obj.count_mode)
+
+    def get_created_by_name(self, obj):
+        user = getattr(obj, "created_by", None)
+        if not user:
+            return ""
+        return (
+            getattr(user, "full_name", None)
+            or getattr(user, "username", None)
+            or str(user)
+        )
 
     def get_line_count(self, obj):
         return obj.lines.count()
@@ -793,10 +990,11 @@ class StockCountWriteSerializer(serializers.Serializer):
 
 
 class CompositeLineSerializer(serializers.ModelSerializer):
-    product_code = serializers.CharField(source="variant.product.code", read_only=True)
-    product_name = serializers.CharField(source="variant.product.name_ar", read_only=True)
-    size_name = serializers.CharField(source="variant.size.name_ar", read_only=True)
-    color_name = serializers.CharField(source="variant.color.name_ar", read_only=True)
+    product_code = RelatedPathField("variant.product.code")
+    product_name = RelatedPathField("variant.product.name_ar")
+    size_name = RelatedPathField("variant.size.name_ar")
+    color_name = RelatedPathField("variant.color.name_ar")
+    cost_price = serializers.SerializerMethodField()
 
     class Meta:
         model = CompositeProductLine
@@ -808,11 +1006,18 @@ class CompositeLineSerializer(serializers.ModelSerializer):
             "product_name",
             "size_name",
             "color_name",
+            "cost_price",
         )
+
+    def get_cost_price(self, obj) -> str:
+        price = getattr(getattr(obj.variant, "product", None), "purchase_price", None) or Decimal("0")
+        return str(price)
 
 
 class CompositeProductSerializer(serializers.ModelSerializer):
     lines = CompositeLineSerializer(many=True, read_only=True)
+    classification_name = RelatedLabelField("classification")
+    cost_price = serializers.SerializerMethodField()
 
     class Meta:
         model = CompositeProduct
@@ -824,11 +1029,21 @@ class CompositeProductSerializer(serializers.ModelSerializer):
             "name_en",
             "sale_price",
             "offer_price",
+            "cost_price",
+            "classification",
+            "classification_name",
             "is_active",
             "lines",
             "created_at",
             "updated_at",
         )
+
+    def get_cost_price(self, obj) -> str:
+        total = Decimal("0")
+        for line in obj.lines.all():
+            price = getattr(getattr(line.variant, "product", None), "purchase_price", None) or Decimal("0")
+            total += Decimal(str(price)) * Decimal(str(line.quantity or 0))
+        return str(total.quantize(Decimal("0.01")))
 
 
 class CompositeWriteSerializer(serializers.Serializer):
@@ -841,12 +1056,14 @@ class CompositeWriteSerializer(serializers.Serializer):
         max_digits=12, decimal_places=2, required=False, allow_null=True
     )
     is_active = serializers.BooleanField(required=False, default=True)
+    classification = serializers.UUIDField(required=False, allow_null=True)
     lines = serializers.ListField(child=serializers.DictField(), min_length=1)
 
 
 class PriceAdjustmentSerializer(serializers.ModelSerializer):
     supplier_name = serializers.CharField(source="supplier.name_ar", read_only=True)
     season_name = serializers.CharField(source="season.name_ar", read_only=True)
+    created_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = PriceAdjustment
@@ -868,7 +1085,20 @@ class PriceAdjustmentSerializer(serializers.ModelSerializer):
             "offer_ends_at",
             "products_affected",
             "supplier_account_amount",
+            "notes",
+            "is_bulk",
+            "created_by_name",
             "created_at",
+        )
+
+    def get_created_by_name(self, obj):
+        user = getattr(obj, "created_by", None)
+        if not user:
+            return ""
+        return (
+            getattr(user, "full_name", None)
+            or getattr(user, "username", None)
+            or str(user)
         )
 
 
@@ -891,6 +1121,13 @@ class PriceAdjustmentWriteSerializer(serializers.Serializer):
     offer_starts_at = serializers.DateField(required=False, allow_null=True)
     offer_ends_at = serializers.DateField(required=False, allow_null=True)
     q = serializers.CharField(required=False, allow_blank=True)
+    notes = serializers.CharField(required=False, allow_blank=True)
+    is_bulk = serializers.BooleanField(required=False, default=False)
+    product_ids = serializers.ListField(
+        child=serializers.UUIDField(),
+        required=False,
+        allow_empty=True,
+    )
 
     def validate(self, attrs):
         scope = attrs.get("scope", PriceAdjustment.Scope.CARD)

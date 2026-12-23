@@ -16,7 +16,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { MoreHorizontalIcon, FolderIcon, ArrowRightIcon, Trash2Icon } from "lucide-react"
+import { MoreVerticalIcon, FolderIcon, ArrowRightIcon, Trash2Icon } from "lucide-react"
 
 export function NavProjects({
   projects,
@@ -47,7 +47,7 @@ export function NavProjects({
                   />
                 }
               >
-                <MoreHorizontalIcon
+                <MoreVerticalIcon
                 />
                 <span className="sr-only">More</span>
               </DropdownMenuTrigger>

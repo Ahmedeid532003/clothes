@@ -8,10 +8,14 @@ from tenancy.db import create_postgres_tenant_database, register_tenant_connecti
 def provision_tenant_database(tenant: Tenant) -> tuple[str, str]:
     """إنشاء قاعدة المحل وتطبيق migrations الـ ERP فقط."""
     if getattr(settings, "CLOUD_SHARED_DB", False):
-        cfg = settings.DATABASES["default"]
-        tenant.db_name = cfg["NAME"]
-        tenant.db_user = cfg.get("USER", "")
-        tenant.save(update_fields=["db_name", "db_user", "updated_at"])
+        # Shared cloud DB (Turso / Neon): connection always uses DATABASES["default"].
+        # Keep a unique per-tenant label in db_name — never store the libsql/postgres
+        # URL here (unique constraint + Turso update_fields rowcount bugs).
+        prefix = getattr(settings, "TENANT_DB_PREFIX", "mahaly_t_")
+        label = f"{prefix}{tenant.slug}"[:63]
+        Tenant.objects.filter(pk=tenant.pk).update(db_name=label, db_user="")
+        tenant.db_name = label
+        tenant.db_user = ""
         register_tenant_connection(tenant)
         call_command("migrate", "erp", database="tenant", verbosity=0, interactive=False)
         return tenant.db_user, ""

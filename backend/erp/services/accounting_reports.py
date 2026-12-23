@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from django.db.models import Q, Sum
 from django.db.models.functions import Coalesce
 
 from erp.accounting_models import GlAccount, JournalEntry, JournalLine
-from erp.services.accounting_chart import ensure_default_chart
 
-_USING = "tenant"
+_USING = erp_alias()
 _QUANT = Decimal("0.01")
 
 _DEBIT_NORMAL = frozenset(
@@ -53,7 +54,6 @@ def _signed_balance(account: GlAccount, debit: Decimal, credit: Decimal) -> Deci
 
 
 def trial_balance(*, as_of=None, from_date=None, to_date=None, branch_id=None) -> dict:
-    ensure_default_chart()
     accounts = GlAccount.objects.using(_USING).filter(is_active=True).order_by("code")
     rows = []
     total_d = Decimal("0")
@@ -107,7 +107,6 @@ def _section_total(account_type: str, *, as_of, branch_id=None) -> Decimal:
 
 
 def balance_sheet(*, as_of, branch_id=None) -> dict:
-    ensure_default_chart()
     assets = []
     liabilities = []
     equity = []
@@ -135,9 +134,10 @@ def balance_sheet(*, as_of, branch_id=None) -> dict:
         else:
             equity.append(row)
 
-    total_assets = sum(Decimal(r["balance"]) for r in assets)
-    total_liab = sum(Decimal(r["balance"]) for r in liabilities)
-    total_equity = sum(Decimal(r["balance"]) for r in equity)
+    # sum(..., Decimal("0")) — bare sum() on empty lists returns int and breaks .quantize
+    total_assets = sum((Decimal(r["balance"]) for r in assets), Decimal("0"))
+    total_liab = sum((Decimal(r["balance"]) for r in liabilities), Decimal("0"))
+    total_equity = sum((Decimal(r["balance"]) for r in equity), Decimal("0"))
     return {
         "as_of": as_of.isoformat(),
         "assets": assets,
@@ -154,7 +154,6 @@ def balance_sheet(*, as_of, branch_id=None) -> dict:
 
 
 def income_statement(*, from_date, to_date, branch_id=None) -> dict:
-    ensure_default_chart()
     revenues = []
     expenses = []
     for acc in GlAccount.objects.using(_USING).filter(is_active=True).order_by("code"):
@@ -177,8 +176,8 @@ def income_statement(*, from_date, to_date, branch_id=None) -> dict:
                     {"code": acc.code, "name_ar": acc.name_ar, "amount": str(amount)}
                 )
 
-    total_rev = sum(Decimal(r["amount"]) for r in revenues)
-    total_exp = sum(Decimal(r["amount"]) for r in expenses)
+    total_rev = sum((Decimal(r["amount"]) for r in revenues), Decimal("0"))
+    total_exp = sum((Decimal(r["amount"]) for r in expenses), Decimal("0"))
     net = (total_rev - total_exp).quantize(_QUANT)
     return {
         "from_date": from_date.isoformat(),

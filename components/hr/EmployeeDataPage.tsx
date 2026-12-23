@@ -275,8 +275,8 @@ export function EmployeeDataPage() {
       await loadMeta();
       setRows(await employeeDataApi.list());
     } catch (e) {
+      // Keep previous rows on failure — empty wipe looks like "data was deleted".
       setError(e instanceof Error ? e.message : 'Error');
-      setRows([]);
     } finally {
       setLoading(false);
     }

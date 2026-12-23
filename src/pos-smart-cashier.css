@@ -3,7 +3,7 @@
   --psc-navy: #0a1628;
   --psc-navy-mid: #0f2744;
   --psc-blue: #2563eb;
-  --psc-orange: #f97316;
+  --psc-orange: var(--mahaly-accent);
   --psc-purple: #7c3aed;
   --psc-green: #059669;
   --psc-line: #e2e8f0;
@@ -842,7 +842,7 @@
   color: #ffffff;
 }
 
-.psc-modal-head--orange { background: linear-gradient(135deg, #fb923c, #ea580c); }
+.psc-modal-head--orange { background: linear-gradient(135deg, var(--mahaly-accent-400, var(--mahaly-accent)), var(--mahaly-accent-hover)); }
 .psc-modal-head--purple { background: linear-gradient(135deg, #a78bfa, #7c3aed); }
 .psc-modal-head--green { background: linear-gradient(135deg, #34d399, #059669); }
 .psc-modal-head--red { background: linear-gradient(135deg, #f87171, #dc2626); }
@@ -906,7 +906,7 @@
   font-weight: 1000;
 }
 
-.psc-modal-badge--orange { background: #ffedd5; color: #c2410c; }
+.psc-modal-badge--orange { background: var(--mahaly-accent-100, var(--mahaly-accent-soft)); color: var(--mahaly-accent-hover); }
 .psc-modal-badge--blue { background: #dbeafe; color: #1d4ed8; }
 .psc-modal-badge--green { background: #d1fae5; color: #047857; }
 .psc-modal-badge--gray { background: #f1f5f9; color: #475569; }
@@ -998,7 +998,7 @@
   cursor: pointer;
 }
 
-.psc-modal-load-btn--orange { background: linear-gradient(135deg, #fb923c, #ea580c); }
+.psc-modal-load-btn--orange { background: linear-gradient(135deg, var(--mahaly-accent-400, var(--mahaly-accent)), var(--mahaly-accent-hover)); }
 .psc-modal-load-btn--purple { background: linear-gradient(135deg, #a78bfa, #7c3aed); }
 .psc-modal-load-btn--green { background: linear-gradient(135deg, #34d399, #059669); }
 .psc-modal-load-btn--red { background: linear-gradient(135deg, #f87171, #dc2626); }

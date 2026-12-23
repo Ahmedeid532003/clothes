@@ -1,5 +1,5 @@
 import React from 'react';
-import { LucideIcon, Plus } from 'lucide-react';
+import { LucideIcon, Plus, Icon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export type MahalyActionButtonProps = {

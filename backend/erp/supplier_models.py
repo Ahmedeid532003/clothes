@@ -209,6 +209,7 @@ class Supplier(models.Model):
         help_text="حساب العميل المرتبط عند تفعيل «مورد عميل أيضاً»",
     )
     notes = models.TextField(blank=True)
+    profile_data = models.JSONField(default=dict, blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -382,3 +383,29 @@ class SupplierWeeklyInventoryReport(models.Model):
 
     def __str__(self):
         return f"{self.code} — {self.supplier_id} @ {self.report_date}"
+
+
+class ShippingCompany(models.Model):
+    """شركات الشحن المستخدمة في فواتير الشراء/البيع."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=30, unique=True)
+    name_ar = models.CharField(max_length=200)
+    name_en = models.CharField(max_length=200, blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    contact_person = models.CharField(max_length=200, blank=True)
+    coverage = models.CharField(max_length=200, blank=True)
+    address = models.CharField(max_length=400, blank=True)
+    notes = models.TextField(blank=True)
+    sell_price = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["code"]
+        verbose_name = "شركة شحن"
+        verbose_name_plural = "شركات الشحن"
+
+    def __str__(self):
+        return f"{self.code} — {self.name_ar}"

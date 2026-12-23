@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from django.db import transaction
 from django.utils.text import slugify
 from rest_framework.exceptions import ValidationError
 
 from erp.branch_access import apply_branch_access
 from erp.hr_structure_models import (
+    EmployeeGroup,
     EmployeeProfile,
     HrSection,
     WEEKDAY_KEYS,
@@ -20,7 +23,7 @@ from tenancy.context import get_current_tenant
 
 def _next_code(prefix: str, model, field: str = "code") -> str:
     existing = (
-        model.objects.using("tenant")
+        model.objects.using(erp_alias())
         .filter(**{f"{field}__startswith": prefix})
         .order_by(f"-{field}")
         .values_list(field, flat=True)
@@ -31,13 +34,13 @@ def _next_code(prefix: str, model, field: str = "code") -> str:
         try:
             n = int(str(existing).split("-")[-1]) + 1
         except ValueError:
-            n = model.objects.using("tenant").count() + 1
+            n = model.objects.using(erp_alias()).count() + 1
     return f"{prefix}-{n:03d}"
 
 
 def next_department_code() -> str:
     nums: list[int] = []
-    for code in Department.objects.using("tenant").values_list("code", flat=True):
+    for code in Department.objects.using(erp_alias()).values_list("code", flat=True):
         c = str(code).strip()
         if c.isdigit():
             nums.append(int(c))
@@ -47,7 +50,7 @@ def next_department_code() -> str:
 def next_hr_section_code(department_id) -> str:
     prefix = "S"
     existing = (
-        HrSection.objects.using("tenant")
+        HrSection.objects.using(erp_alias())
         .filter(department_id=department_id, code__startswith=prefix)
         .order_by("-code")
         .values_list("code", flat=True)
@@ -58,7 +61,7 @@ def next_hr_section_code(department_id) -> str:
         try:
             n = int(str(existing).split("-")[-1]) + 1
         except ValueError:
-            n = HrSection.objects.using("tenant").filter(department_id=department_id).count() + 1
+            n = HrSection.objects.using(erp_alias()).filter(department_id=department_id).count() + 1
     return f"{prefix}-{n:02d}"
 
 
@@ -71,15 +74,10 @@ def next_employee_code() -> str:
 
 
 def assert_can_add_user() -> None:
+    """ملفات الموظفين غير محدودة. حد الباقة يخص الدخول المتزامن فقط."""
     tenant = get_current_tenant()
     if not tenant:
         raise ValidationError("المنشأة غير محددة.")
-    count = User.objects.using("tenant").filter(is_active=True).count()
-    if count >= tenant.plan.max_users:
-        raise ValidationError(
-            f"تم الوصول للحد الأقصى للمستخدمين ({tenant.plan.max_users}) حسب باقة "
-            f"'{tenant.plan.name}'. يرجى ترقية الباقة."
-        )
 
 
 def _validate_branch_access(data: dict) -> None:
@@ -95,7 +93,7 @@ def _validate_branch_access(data: dict) -> None:
     elif not branch_ids:
         raise ValidationError("اختر فرعاً واحداً على الأقل.")
     existing = set(
-        Branch.objects.using("tenant")
+        Branch.objects.using(erp_alias())
         .filter(id__in=branch_ids, is_active=True)
         .values_list("id", flat=True)
     )
@@ -105,7 +103,7 @@ def _validate_branch_access(data: dict) -> None:
 
 def assert_username_available(username: str) -> None:
     username = username.strip().lower()
-    if User.objects.using("tenant").filter(username=username).exists():
+    if User.objects.using(erp_alias()).filter(username=username).exists():
         raise ValidationError(
             f"اسم المستخدم '{username}' مستخدم بالفعل داخل هذه المنشأة. "
             "اختر اسماً آخر، مثل: sara@shop أو cashier2@shop"
@@ -127,7 +125,7 @@ def _allocate_employee_username(*, code: str, tenant) -> str:
     n = 1
     while (
         GlobalUsername.objects.filter(username=candidate).exists()
-        or User.objects.using("tenant").filter(username=candidate).exists()
+        or User.objects.using(erp_alias()).filter(username=candidate).exists()
     ):
         candidate = f"{base}-{n}@{slug}"
         n += 1
@@ -143,7 +141,76 @@ def _normalize_new_username(raw: str, *, code: str, tenant) -> str:
     return username
 
 
-@transaction.atomic(using="tenant")
+def tenant_users_qs():
+    """Shared Turso: scope ERP users to the current tenant slug."""
+    qs = User.objects.using(erp_alias())
+    tenant = get_current_tenant()
+    slug = (getattr(tenant, "slug", None) or "").strip().lower()
+    if slug:
+        # Prefer @slug usernames; also keep rows registered in GlobalUsername for this tenant
+        # so staff never "vanish" after a username/slug edge case.
+        from django.db.models import Q
+
+        usernames = list(
+            GlobalUsername.objects.filter(tenant=tenant).values_list("username", flat=True)[:5000]
+        )
+        scope = Q(username__iendswith=f"@{slug}")
+        if usernames:
+            scope = scope | Q(username__in=usernames)
+        qs = qs.filter(scope)
+    return qs
+
+
+def reactivate_tenant_staff(*, slug: str | None = None) -> int:
+    """Re-activate soft-deactivated employees for a tenant so HR lists refill."""
+    tenant = get_current_tenant()
+    use_slug = (slug or getattr(tenant, "slug", None) or "").strip().lower()
+    qs = User.objects.using(erp_alias()).filter(is_active=False)
+    if use_slug:
+        qs = qs.filter(username__iendswith=f"@{use_slug}")
+    updated = 0
+    for user in qs.iterator():
+        user.is_active = True
+        user.save(using=erp_alias(), update_fields=["is_active", "updated_at"])
+        updated += 1
+    return updated
+
+
+def _apply_employee_profile(user: User, data: dict) -> None:
+    profile, _ = EmployeeProfile.objects.using(erp_alias()).get_or_create(user=user)
+    update_fields: list[str] = []
+    if "hire_date" in data:
+        profile.hire_date = data.get("hire_date")
+        update_fields.append("hire_date")
+    if "hire_salary" in data and data.get("hire_salary") is not None:
+        profile.hire_salary = data["hire_salary"]
+        update_fields.append("hire_salary")
+    if "basic_salary" in data and data.get("basic_salary") is not None:
+        profile.basic_salary = data["basic_salary"]
+        update_fields.append("basic_salary")
+    if "employee_group_id" in data:
+        gid = data.get("employee_group_id")
+        if gid:
+            try:
+                profile.employee_group = EmployeeGroup.objects.using(erp_alias()).get(
+                    pk=gid, is_active=True
+                )
+            except EmployeeGroup.DoesNotExist:
+                raise ValidationError("مجموعة الموظفين غير موجودة.")
+        else:
+            profile.employee_group = None
+        update_fields.append("employee_group")
+    extra = data.get("extra_data")
+    if isinstance(extra, dict):
+        current = dict(profile.extra_data or {})
+        current.update(extra)
+        profile.extra_data = current
+        update_fields.append("extra_data")
+    if update_fields:
+        profile.save(using=erp_alias(), update_fields=list(dict.fromkeys(update_fields)))
+
+
+@transaction.atomic(using=erp_alias())
 def create_employee(*, actor: User, data: dict) -> User:
     assert_can_add_user()
     uses_system = data.get("uses_system", True)
@@ -157,14 +224,14 @@ def create_employee(*, actor: User, data: dict) -> User:
     work_shift = None
     if data.get("department_id"):
         try:
-            department = Department.objects.using("tenant").get(
+            department = Department.objects.using(erp_alias()).get(
                 pk=data["department_id"], is_active=True
             )
         except Department.DoesNotExist:
             raise ValidationError("الإدارة غير موجودة.")
     if data.get("hr_section_id"):
         try:
-            hr_section = HrSection.objects.using("tenant").select_related("department").get(
+            hr_section = HrSection.objects.using(erp_alias()).select_related("department").get(
                 pk=data["hr_section_id"], is_active=True
             )
         except HrSection.DoesNotExist:
@@ -175,7 +242,7 @@ def create_employee(*, actor: User, data: dict) -> User:
             department = hr_section.department
     if data.get("work_shift_id"):
         try:
-            work_shift = WorkShift.objects.using("tenant").get(
+            work_shift = WorkShift.objects.using(erp_alias()).get(
                 pk=data["work_shift_id"], is_active=True
             )
         except WorkShift.DoesNotExist:
@@ -185,7 +252,7 @@ def create_employee(*, actor: User, data: dict) -> User:
     if data.get("grant_all_permissions"):
         perms = full_permissions()
 
-    if User.objects.using("tenant").filter(employee_code=code).exists():
+    if User.objects.using(erp_alias()).filter(employee_code=code).exists():
         raise ValidationError(f"كود الموظف '{code}' مستخدم بالفعل.")
 
     mode = data.get("branch_access_mode", User.BranchAccessMode.ALL)
@@ -215,7 +282,7 @@ def create_employee(*, actor: User, data: dict) -> User:
         user.branch_access_mode = User.BranchAccessMode.SINGLE
         user.default_branch = None
         user.allowed_branches.clear()
-        user.save(using="tenant", update_fields=["password", "permissions", "branch_access_mode", "default_branch"])
+        user.save(using=erp_alias(), update_fields=["password", "permissions", "branch_access_mode", "default_branch"])
     if uses_system:
         apply_branch_access(
             user,
@@ -224,14 +291,11 @@ def create_employee(*, actor: User, data: dict) -> User:
             default_branch_id=data.get("default_branch_id"),
         )
     GlobalUsername.objects.create(username=username, tenant=tenant)
-    profile, _ = EmployeeProfile.objects.using("tenant").get_or_create(user=user)
-    if data.get("hire_date"):
-        profile.hire_date = data["hire_date"]
-        profile.save(using="tenant", update_fields=["hire_date"])
+    _apply_employee_profile(user, data)
     return user
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def update_employee(*, actor: User, instance: User, data: dict) -> User:
     if "full_name" in data:
         instance.full_name = data["full_name"]
@@ -239,12 +303,25 @@ def update_employee(*, actor: User, instance: User, data: dict) -> User:
         instance.email = data["email"]
     if "phone" in data:
         instance.phone = data["phone"]
+    if "employee_code" in data:
+        code = (data.get("employee_code") or "").strip()
+        if code and code != (instance.employee_code or ""):
+            if (
+                User.objects.using(erp_alias())
+                .filter(employee_code=code)
+                .exclude(pk=instance.pk)
+                .exists()
+            ):
+                raise ValidationError(f"كود الموظف '{code}' مستخدم بالفعل.")
+            instance.employee_code = code
+        elif not code and not instance.employee_code:
+            instance.employee_code = next_employee_code()
     if "is_active" in data and not instance.is_owner:
         instance.is_active = data["is_active"]
     if "department_id" in data:
         if data["department_id"]:
             try:
-                instance.department = Department.objects.using("tenant").get(
+                instance.department = Department.objects.using(erp_alias()).get(
                     pk=data["department_id"], is_active=True
                 )
             except Department.DoesNotExist:
@@ -255,7 +332,7 @@ def update_employee(*, actor: User, instance: User, data: dict) -> User:
     if "hr_section_id" in data:
         if data["hr_section_id"]:
             try:
-                sec = HrSection.objects.using("tenant").select_related("department").get(
+                sec = HrSection.objects.using(erp_alias()).select_related("department").get(
                     pk=data["hr_section_id"], is_active=True
                 )
             except HrSection.DoesNotExist:
@@ -270,7 +347,7 @@ def update_employee(*, actor: User, instance: User, data: dict) -> User:
     if "work_shift_id" in data:
         if data["work_shift_id"]:
             try:
-                instance.work_shift = WorkShift.objects.using("tenant").get(
+                instance.work_shift = WorkShift.objects.using(erp_alias()).get(
                     pk=data["work_shift_id"], is_active=True
                 )
             except WorkShift.DoesNotExist:
@@ -314,11 +391,8 @@ def update_employee(*, actor: User, instance: User, data: dict) -> User:
             default_branch_id=branch_payload.get("default_branch_id"),
         )
     instance.updated_by = actor
-    instance.save(using="tenant")
-    if "hire_date" in data:
-        profile, _ = EmployeeProfile.objects.using("tenant").get_or_create(user=instance)
-        profile.hire_date = data.get("hire_date")
-        profile.save(using="tenant", update_fields=["hire_date"])
+    instance.save(using=erp_alias())
+    _apply_employee_profile(instance, data)
     return instance
 
 
@@ -373,7 +447,7 @@ def serialize_hr_section(sec: HrSection) -> dict:
 
 
 def serialize_work_shift(shift: WorkShift) -> dict:
-    employee_count = User.objects.using("tenant").filter(work_shift=shift, is_active=True).count()
+    employee_count = User.objects.using(erp_alias()).filter(work_shift=shift, is_active=True).count()
     return {
         "id": str(shift.pk),
         "code": shift.code,
@@ -389,7 +463,7 @@ def serialize_work_shift(shift: WorkShift) -> dict:
     }
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_hr_section(
     *, actor: User, department_id, name: str, code: str | None = None
 ) -> HrSection:
@@ -397,34 +471,34 @@ def create_hr_section(
     if not name:
         raise ValidationError("اسم القسم مطلوب.")
     try:
-        dept = Department.objects.using("tenant").get(pk=department_id, is_active=True)
+        dept = Department.objects.using(erp_alias()).get(pk=department_id, is_active=True)
     except Department.DoesNotExist:
         raise ValidationError("الإدارة غير موجودة.")
     final_code = (code or next_hr_section_code(dept.pk)).strip().upper()
-    if HrSection.objects.using("tenant").filter(department=dept, code=final_code).exists():
+    if HrSection.objects.using(erp_alias()).filter(department=dept, code=final_code).exists():
         raise ValidationError(f"كود القسم '{final_code}' مستخدم في هذه الإدارة.")
-    sec = HrSection.objects.using("tenant").create(
+    sec = HrSection.objects.using(erp_alias()).create(
         department=dept,
         code=final_code,
         name=name,
         created_by=actor,
         updated_by=actor,
     )
-    return HrSection.objects.using("tenant").select_related("department").get(pk=sec.pk)
+    return HrSection.objects.using(erp_alias()).select_related("department").get(pk=sec.pk)
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def update_hr_section(*, actor: User, instance: HrSection, name: str) -> HrSection:
     name = name.strip()
     if not name:
         raise ValidationError("اسم القسم مطلوب.")
     instance.name = name
     instance.updated_by = actor
-    instance.save(using="tenant")
-    return HrSection.objects.using("tenant").select_related("department").get(pk=instance.pk)
+    instance.save(using=erp_alias())
+    return HrSection.objects.using(erp_alias()).select_related("department").get(pk=instance.pk)
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_work_shift(
     *,
     actor: User,
@@ -439,10 +513,10 @@ def create_work_shift(
     if not name:
         raise ValidationError("اسم الشيفت مطلوب.")
     final_code = (code or next_work_shift_code()).strip().upper()
-    if WorkShift.objects.using("tenant").filter(code=final_code).exists():
+    if WorkShift.objects.using(erp_alias()).filter(code=final_code).exists():
         raise ValidationError(f"كود الشيفت '{final_code}' مستخدم.")
     periods = max(1, min(3, int(period_count or 1)))
-    return WorkShift.objects.using("tenant").create(
+    return WorkShift.objects.using(erp_alias()).create(
         code=final_code,
         name=name,
         name_en=(name_en or "").strip(),
@@ -454,7 +528,7 @@ def create_work_shift(
     )
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def update_work_shift(
     *,
     actor: User,
@@ -480,11 +554,11 @@ def update_work_shift(
         periods = instance.period_count if period_count is None else max(1, min(3, int(period_count)))
         instance.weekly_schedule = _normalize_weekly_schedule(weekly_schedule, periods)
     instance.updated_by = actor
-    instance.save(using="tenant")
+    instance.save(using=erp_alias())
     return instance
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def seed_hr_org_defaults(*, actor: User | None = None) -> dict:
     """بيانات افتراضية للإدارات والأقسام والشيفتات."""
     created = {"departments": 0, "sections": 0, "shifts": 0}
@@ -496,7 +570,7 @@ def seed_hr_org_defaults(*, actor: User | None = None) -> dict:
     ]
     dept_by_code: dict[str, Department] = {}
     for code, name in dept_specs:
-        dept, was_created = Department.objects.using("tenant").get_or_create(
+        dept, was_created = Department.objects.using(erp_alias()).get_or_create(
             code=code,
             defaults={"name": name, "created_by": actor, "updated_by": actor},
         )
@@ -515,7 +589,7 @@ def seed_hr_org_defaults(*, actor: User | None = None) -> dict:
         dept = dept_by_code.get(dept_code)
         if not dept:
             continue
-        _, was_created = HrSection.objects.using("tenant").get_or_create(
+        _, was_created = HrSection.objects.using(erp_alias()).get_or_create(
             department=dept,
             code=sec_code,
             defaults={"name": sec_name, "created_by": actor, "updated_by": actor},
@@ -540,7 +614,7 @@ def seed_hr_org_defaults(*, actor: User | None = None) -> dict:
                 if not row["is_off"]:
                     row["start_time"] = "22:00"
                     row["end_time"] = "06:00"
-        _, was_created = WorkShift.objects.using("tenant").get_or_create(
+        _, was_created = WorkShift.objects.using(erp_alias()).get_or_create(
             code=code,
             defaults={
                 "name": name,
@@ -555,7 +629,7 @@ def seed_hr_org_defaults(*, actor: User | None = None) -> dict:
     return created
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_department(
     *,
     actor: User,
@@ -569,9 +643,9 @@ def create_department(
     if not name:
         raise ValidationError("اسم الإدارة مطلوب.")
     final_code = (code or next_department_code()).strip()
-    if Department.objects.using("tenant").filter(code=final_code).exists():
+    if Department.objects.using(erp_alias()).filter(code=final_code).exists():
         raise ValidationError(f"كود الإدارة '{final_code}' مستخدم بالفعل.")
-    return Department.objects.using("tenant").create(
+    return Department.objects.using(erp_alias()).create(
         code=final_code,
         name=name,
         manager_name=(manager_name or "").strip(),
@@ -582,7 +656,7 @@ def create_department(
     )
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def update_department(
     *,
     actor: User,
@@ -603,5 +677,5 @@ def update_department(
     if description is not None:
         instance.description = (description or "").strip()
     instance.updated_by = actor
-    instance.save(using="tenant")
+    instance.save(using=erp_alias())
     return instance

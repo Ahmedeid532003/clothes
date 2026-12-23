@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import { invalidateApiCache } from './request-cache';
 
 export type PosContext = {
   branch: { id: string; code: string; name_ar: string; name_en: string };
@@ -28,11 +29,34 @@ export type PosProductHit = {
   name_ar: string;
   barcode: string;
   sale_price: string;
+  offer_price?: string | null;
   season?: string;
   season_name?: string;
   is_current_season?: boolean;
   variants: PosVariantHit[];
 };
+
+/** سعر البيع الفعلي: سعر العرض إن كان أقل من سعر البيع. */
+export function effectivePosSellPrice(
+  salePrice: string | number | null | undefined,
+  offerPrice?: string | number | null,
+): number {
+  const sale = Number(salePrice) || 0;
+  const offer = Number(offerPrice) || 0;
+  if (offer > 0 && (sale <= 0 || offer < sale)) return offer;
+  return sale;
+}
+
+export function posProductSellPrice(product: {
+  sale_price?: string | number | null;
+  offer_price?: string | number | null;
+  variants?: Array<{ sale_price?: string | null; offer_price?: string | null; unit_price?: string | null }>;
+}): number {
+  const variant = (product.variants || []).find((row) => Number(row.offer_price) > 0) || product.variants?.[0];
+  const sale = variant?.sale_price || variant?.unit_price || product.sale_price;
+  const offer = [variant?.offer_price, product.offer_price].find((value) => Number(value) > 0);
+  return effectivePosSellPrice(sale, offer);
+}
 
 export type PosCompositeComponent = {
   variant_id: string;
@@ -153,14 +177,58 @@ export async function searchPosProducts(params: {
   if (params.catalog) sp.set('catalog', '1');
   if (params.limit) sp.set('limit', String(params.limit));
   const qs = sp.toString();
-  return apiFetch<PosSearchResult>(qs ? `/pos/products/?${qs}` : '/pos/products/');
+  const result = await apiFetch<PosSearchResult>(qs ? `/pos/products/?${qs}` : '/pos/products/');
+  return withCatalogOfferPrices(result);
+}
+
+function posHitMissingOffer(product: PosProductHit): boolean {
+  if (!Object.prototype.hasOwnProperty.call(product, 'offer_price')) return true;
+  return (product.variants || []).some(
+    (variant) => !Object.prototype.hasOwnProperty.call(variant, 'offer_price'),
+  );
+}
+
+async function withCatalogOfferPrices(result: PosSearchResult): Promise<PosSearchResult> {
+  const products = result.products || [];
+  if (!products.some(posHitMissingOffer)) return result;
+  try {
+    const { fetchProducts } = await import('./inventory');
+    const catalog = await fetchProducts();
+    const byId = new Map(catalog.map((row) => [String(row.id), row]));
+    const byCode = new Map(catalog.map((row) => [String(row.code), row]));
+    return {
+      ...result,
+      products: products.map((product) => {
+        const source = byId.get(String(product.id)) || byCode.get(String(product.code));
+        const catalogOffer = source?.offer_price ?? null;
+        const offer = Object.prototype.hasOwnProperty.call(product, 'offer_price')
+          ? product.offer_price
+          : catalogOffer;
+        return {
+          ...product,
+          offer_price: offer ?? null,
+          variants: (product.variants || []).map((variant) => ({
+            ...variant,
+            offer_price: Object.prototype.hasOwnProperty.call(variant, 'offer_price')
+              ? variant.offer_price
+              : offer ?? null,
+          })),
+        };
+      }),
+    };
+  } catch {
+    return result;
+  }
 }
 
 export async function createPosSale(payload: Record<string, unknown>): Promise<SaleDto> {
-  return apiFetch<SaleDto>('/pos/sales/', {
+  const sale = await apiFetch<SaleDto>('/pos/sales/', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+  invalidateApiCache('/inventory/products/');
+  invalidateApiCache('/inventory/stock-balances/');
+  return sale;
 }
 
 export async function fetchPosSales(code?: string): Promise<SaleDto[]> {
@@ -169,10 +237,13 @@ export async function fetchPosSales(code?: string): Promise<SaleDto[]> {
 }
 
 export async function createPosExchange(payload: Record<string, unknown>): Promise<PosExchangeResult> {
-  return apiFetch<PosExchangeResult>('/pos/exchanges/', {
+  const result = await apiFetch<PosExchangeResult>('/pos/exchanges/', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+  invalidateApiCache('/inventory/products/');
+  invalidateApiCache('/inventory/stock-balances/');
+  return result;
 }
 
 export type PosCustomerReviewRow = {

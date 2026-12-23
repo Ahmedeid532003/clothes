@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm install",
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "https://mahalyerp-api.fly.dev/api/$1"
+    },
+    { "source": "/canvas/product", "destination": "/canvas/product/index.html" },
+    { "source": "/canvas/purchases", "destination": "/canvas/purchases/index.html" },
+    { "source": "/canvas/employees", "destination": "/canvas/employees/index.html" },
+    { "source": "/canvas/suppliers", "destination": "/canvas/suppliers/index.html" },
+    { "source": "/canvas/customers", "destination": "/canvas/customers/index.html" },
+    { "source": "/canvas/sales", "destination": "/canvas/sales/index.html" },
+    { "source": "/canvas/vouchers", "destination": "/canvas/vouchers/index.html" },
+    { "source": "/canvas/accounts", "destination": "/canvas/accounts/index.html" },
+    { "source": "/canvas/reports", "destination": "/canvas/reports/index.html" },
+    { "source": "/((?!assets/|canvas/|api/).*)", "destination": "/index.html" }
+  ]
+}

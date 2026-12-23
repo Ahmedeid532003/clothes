@@ -605,7 +605,7 @@ export function AddProductModal({ isOpen, onClose, lang, onSave, initialData }: 
                             <input
                               type="text"
                               required
-                              disabled={formAutoBarcode}
+                              disabled={false}
                               value={formBarcode}
                               onChange={(e) => setFormBarcode(e.target.value)}
                               className={cn(
@@ -1171,7 +1171,7 @@ export function AddProductModal({ isOpen, onClose, lang, onSave, initialData }: 
                                 <div className="col-span-3 flex items-center gap-1.5 bg-slate-50 border border-gray-300 rounded-lg px-1.5 h-8">
                                   <input
                                     type="text"
-                                    disabled={item.autoBarcode}
+                                    disabled={false}
                                     value={item.barcode}
                                     onKeyDown={(e) =>
                                       handleVariantKeyDown(e, idx)

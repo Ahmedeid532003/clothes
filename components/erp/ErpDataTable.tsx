@@ -4,7 +4,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   CheckSquare,
-  Columns3,
+  Settings,
   Copy,
   FileDown,
   FileSpreadsheet,
@@ -13,7 +13,6 @@ import {
   Minimize2,
   Printer,
   Search,
-  Settings,
   Table2,
   X,
 } from 'lucide-react';
@@ -357,7 +356,7 @@ export function ErpDataTable<T>({
         <div className="emp-data-toolbar-start">
           <div className="relative">
             <button type="button" className="emp-data-tool-btn" onClick={toggleColumnsPopover} aria-expanded={showColumns}>
-              <Columns3 className="h-4 w-4" />
+              <Settings className="h-4 w-4" />
               <span>{t('erpTable.columns')}</span>
             </button>
             {showColumns ? (

@@ -5,6 +5,8 @@ export type BankDto = {
   code: string;
   name_ar: string;
   name_en: string;
+  address?: string;
+  notes?: string;
   is_active: boolean;
   created_at?: string;
 };
@@ -66,6 +68,7 @@ export type ChequeDto = {
   delivery_date: string | null;
   status: ChequeStatus;
   party_name: string;
+  supplier_name?: string | null;
   notes: string;
   alert_sent: boolean;
   pay_source?: 'cash' | 'bank' | null;
@@ -186,11 +189,15 @@ export type CardAccountDto = {
   card_network_name: string;
   bank_account: string;
   bank_account_name: string;
+  bank_account_number?: string;
   bank_name: string;
+  bank_account_label?: string;
   opening_balance: string;
   pending_balance: string;
   settled_balance: string;
   current_balance: string;
+  branch_name?: string;
+  employee_name?: string;
   notes: string;
   is_active: boolean;
 };
@@ -231,8 +238,10 @@ export type EWalletAccountDto = {
   wallet_number: string;
   bank_account: string | null;
   bank_account_name: string | null;
+  bank_account_label?: string | null;
   opening_balance: string;
   current_balance: string;
+  responsible_name?: string;
   notes: string;
   is_active: boolean;
 };

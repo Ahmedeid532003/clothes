@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 import os
 from datetime import date
 from decimal import Decimal
@@ -23,7 +25,7 @@ from erp.models import User
 from erp.permissions import can_access_page
 from erp.services.hr import next_employee_code, seed_hr_org_defaults
 
-_USING = "tenant"
+_USING = erp_alias()
 _QUANT = Decimal("0.01")
 _PHOTO_MAX_BYTES = 3 * 1024 * 1024
 _ID_CARD_MAX_BYTES = 10 * 1024 * 1024
@@ -101,7 +103,7 @@ def list_job_titles() -> list[dict]:
     ]
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_job_title(*, name: str, code: str | None = None, job_level: str = "B") -> dict:
     name = name.strip()
     if not name:
@@ -120,7 +122,7 @@ def create_job_title(*, name: str, code: str | None = None, job_level: str = "B"
     }
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def update_job_title(pk, *, name: str, job_level: str | None = None) -> dict:
     t = JobTitle.objects.using(_USING).get(pk=pk, is_active=True)
     t.name = name.strip()
@@ -152,7 +154,7 @@ def list_employee_groups() -> list[dict]:
     ]
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_employee_group(
     *,
     name: str,
@@ -182,7 +184,7 @@ def create_employee_group(
     }
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def update_employee_group(
     pk,
     *,
@@ -341,7 +343,7 @@ def get_employee_data(user_id, *, request=None, viewer: User | None = None) -> d
     return row
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def upsert_employee_data(user_id, data: dict, *, request=None, viewer: User | None = None) -> dict:
     user = User.objects.using(_USING).get(pk=user_id)
     if "department_id" in data:
@@ -422,7 +424,7 @@ def upsert_employee_data(user_id, data: dict, *, request=None, viewer: User | No
     return get_employee_data(user_id, request=request, viewer=viewer)
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def upload_employee_photo(user_id, upload, *, request=None, viewer: User | None = None) -> dict:
     _validate_photo(upload)
     user = User.objects.using(_USING).get(pk=user_id)
@@ -434,7 +436,7 @@ def upload_employee_photo(user_id, upload, *, request=None, viewer: User | None 
     return get_employee_data(user_id, request=request, viewer=viewer)
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def upload_employee_id_card(user_id, upload, *, request=None, viewer: User | None = None) -> dict:
     _validate_id_card(upload)
     user = User.objects.using(_USING).get(pk=user_id)
@@ -457,7 +459,7 @@ def get_employee_id_card_file(user_id, *, viewer: User):
     return profile
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def add_allowance(user_id, *, name: str, amount) -> dict:
     user = User.objects.using(_USING).get(pk=user_id)
     name = name.strip()
@@ -469,12 +471,12 @@ def add_allowance(user_id, *, name: str, amount) -> dict:
     return _serialize_allowance(a)
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def delete_allowance(allowance_id) -> None:
     EmployeeAllowance.objects.using(_USING).filter(pk=allowance_id).update(is_active=False)
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def add_salary_increase(user_id, *, amount, effective_date: str, notes: str = "") -> dict:
     user = User.objects.using(_USING).get(pk=user_id)
     inc = EmployeeSalaryIncrease.objects.using(_USING).create(
@@ -486,7 +488,7 @@ def add_salary_increase(user_id, *, amount, effective_date: str, notes: str = ""
     return _serialize_increase(inc)
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def delete_salary_increase(increase_id) -> None:
     EmployeeSalaryIncrease.objects.using(_USING).filter(pk=increase_id).delete()
 

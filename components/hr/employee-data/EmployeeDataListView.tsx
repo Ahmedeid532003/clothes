@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Download, LayoutGrid, Settings2, UsersRound } from 'lucide-react';
+import { Download, LayoutGrid, Settings, UsersRound } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { EmployeeDataRow } from '@/lib/api/employee-data';
 import { ErpAddButton } from '@/components/erp/ErpAddButton';
@@ -9,6 +9,7 @@ import { useTablePagination } from '@/components/erp/useTablePagination';
 import { EmployeeColumnPicker } from '@/components/hr/employee-data/EmployeeColumnPicker';
 import { EmployeeDataCardsView } from '@/components/hr/employee-data/EmployeeDataCardsView';
 import { EmployeeDataTableView } from '@/components/hr/employee-data/EmployeeDataTableView';
+import { ExportShareModal } from '@/lib/studioExportShare';
 import {
   DEFAULT_VISIBLE_COLUMNS,
   emptyColumnFilters,
@@ -38,6 +39,7 @@ export function EmployeeDataListView({
   const [columnFilters, setColumnFilters] = useState(emptyColumnFilters);
   const [visibleColumns, setVisibleColumns] = useState<EmpColumnId[]>(DEFAULT_VISIBLE_COLUMNS);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [pickerDraft, setPickerDraft] = useState<EmpColumnId[]>(DEFAULT_VISIBLE_COLUMNS);
   const columnsBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -92,10 +94,17 @@ export function EmployeeDataListView({
             </div>
           </div>
           <div className="emp-data-action-buttons">
-            <button type="button" className="emp-data-export-btn">
+            <button type="button" className="emp-data-export-btn" onClick={() => setExportOpen(true)}>
               <Download className="h-4 w-4" strokeWidth={2.25} />
               {isRtl ? 'تصدير البيانات' : 'Export data'}
             </button>
+            <ExportShareModal
+              isOpen={exportOpen}
+              onClose={() => setExportOpen(false)}
+              title={isRtl ? 'بيانات الموظفين' : 'Employee data'}
+              data={filtered as any}
+              lang={isRtl ? 'ar' : 'en'}
+            />
             <ErpAddButton onClick={onAdd}>{isRtl ? 'إضافة موظف' : 'Add employee'}</ErpAddButton>
           </div>
         </div>
@@ -117,7 +126,7 @@ export function EmployeeDataListView({
                 className={`emp-data-tool-btn emp-data-tool-btn-columns ${pickerOpen ? 'is-open' : ''}`}
                 onClick={() => (pickerOpen ? setPickerOpen(false) : openPicker())}
               >
-                <Settings2 className="h-4 w-4" />
+                <Settings className="h-4 w-4" />
                 {isRtl ? 'تخصيص الأعمدة' : 'Customize columns'}
               </button>
               <EmployeeColumnPicker

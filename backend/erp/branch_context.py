@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 import uuid
 
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -48,7 +50,7 @@ def get_request_branch(request, *, required: bool = True) -> Branch | None:
         raise PermissionDenied("ليس لديك صلاحية البيع من هذا الفرع.")
 
     try:
-        return Branch.objects.using("tenant").get(pk=branch_uuid, is_active=True)
+        return Branch.objects.using(erp_alias()).get(pk=branch_uuid, is_active=True)
     except Branch.DoesNotExist:
         raise ValidationError("الفرع غير موجود أو غير نشط.")
 
@@ -56,20 +58,21 @@ def get_request_branch(request, *, required: bool = True) -> Branch | None:
 def get_branch_sale_warehouse(branch: Branch) -> Warehouse:
     """مخزن البيع للفرع — من ربط الفرع بالمخزن عند الإعداد."""
     link = (
-        BranchWarehouse.objects.using("tenant")
+        BranchWarehouse.objects.using(erp_alias())
         .filter(branch=branch, is_default=True)
         .select_related("warehouse")
         .first()
     )
     if not link:
         link = (
-            BranchWarehouse.objects.using("tenant")
+            BranchWarehouse.objects.using(erp_alias())
             .filter(branch=branch)
             .select_related("warehouse")
             .first()
         )
     if not link or not link.warehouse.is_active:
-        raise ValidationError(
-            f"لا يوجد مخزن مرتبط بفرع «{branch.name_ar}» — راجع إعداد الفروع."
-        )
+        # Structural auto-heal after wipe / incomplete branch setup.
+        from erp.services.branches import ensure_branch_sale_warehouse
+
+        return ensure_branch_sale_warehouse(branch)
     return link.warehouse

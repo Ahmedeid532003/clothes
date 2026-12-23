@@ -1,3 +1,4 @@
+from erp.db import erp_alias
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -42,7 +43,7 @@ class ChartOfAccountsDetailView(APIView):
 
     def patch(self, request, pk):
         try:
-            row = GlAccount.objects.using("tenant").get(pk=pk, is_active=True)
+            row = GlAccount.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except GlAccount.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         ser = ChartAccountWriteSerializer(data=request.data, partial=True)
@@ -54,7 +55,7 @@ class ChartOfAccountsDetailView(APIView):
 
     def delete(self, request, pk):
         try:
-            row = GlAccount.objects.using("tenant").get(pk=pk, is_active=True)
+            row = GlAccount.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except GlAccount.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         chart_service.soft_delete_chart_account(row)
@@ -111,7 +112,7 @@ class CurrencyDetailView(APIView):
 
     def patch(self, request, pk):
         try:
-            row = Currency.objects.using("tenant").get(pk=pk, is_active=True)
+            row = Currency.objects.using(erp_alias()).get(pk=pk)
         except Currency.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         ser = CurrencyWriteSerializer(data=request.data, partial=True)

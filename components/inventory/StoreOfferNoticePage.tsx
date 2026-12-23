@@ -7,7 +7,7 @@ import {
   Printer,
   RefreshCw,
   Save,
-  SlidersHorizontal,
+  Settings,
   Trash2,
 } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
@@ -313,7 +313,7 @@ export function StoreOfferNoticePage({ onBack }: Props = {}) {
           </div>
 
           <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-violet-700">
-            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <Settings className="h-3.5 w-3.5" />
             {t('reports.movement.filters')}
           </div>
 

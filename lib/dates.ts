@@ -15,6 +15,8 @@ export const NULLABLE_DATE_KEYS = new Set([
   'offer_starts_at',
   'offer_ends_at',
   'birth_date',
+  'receipt_date',
+  'inventory_date',
   'due_date',
   'paper_due_date',
   'valid_until',

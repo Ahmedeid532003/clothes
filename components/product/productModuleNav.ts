@@ -18,8 +18,8 @@ export const PRODUCT_MODULE_SUBMENUS: {
   labelEn: string;
   labelAr: string;
 }[] = [
-  { id: 'product-categories', labelEn: 'Product Classifications', labelAr: 'تصنيفات المنتجات' },
   { id: 'products-list', labelEn: 'Products Registry', labelAr: 'المنتجات' },
+  { id: 'product-categories', labelEn: 'Product Classifications', labelAr: 'تصنيفات المنتجات' },
   { id: 'composite-items', labelEn: 'Composite Items', labelAr: 'أصناف مركبة' },
   { id: 'bundled-items', labelEn: 'Bundled Items', labelAr: 'صنف مجمع' },
   { id: 'item-transfer', labelEn: 'Item Transfer Orders', labelAr: 'اذون تحويل اصناف' },
@@ -33,10 +33,19 @@ export const PRODUCT_MODULE_SUBMENUS: {
   { id: 'product-reports-shortcut', labelEn: 'Product Reports', labelAr: 'تقارير المنتجات' },
 ];
 
+/** Old ERP inventory tabs → Studio product canvas (no CoreUI blue pages). */
+const LEGACY_PRODUCT_TAB_MAP: Record<string, ProductModuleSubTabId> = {
+  products: 'products-list',
+  'price-adjustments': 'product-offers',
+  'composite-products': 'composite-items',
+  'barcode-print': 'barcode-printing',
+};
+
 const PRODUCT_MODULE_ROUTE_IDS = new Set<string>([
   'product',
   'product-management',
   ...PRODUCT_MODULE_SUBMENUS.map((m) => m.id),
+  ...Object.keys(LEGACY_PRODUCT_TAB_MAP),
 ]);
 
 export function isProductModuleRoute(tab: string): boolean {
@@ -51,5 +60,5 @@ export function tabToProductModuleSubTab(tab: string): ProductModuleSubTabId {
   if (PRODUCT_MODULE_SUBMENUS.some((m) => m.id === tab)) {
     return tab as ProductModuleSubTabId;
   }
-  return 'products-list';
+  return LEGACY_PRODUCT_TAB_MAP[tab] ?? 'products-list';
 }

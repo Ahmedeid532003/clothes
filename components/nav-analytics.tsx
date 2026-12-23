@@ -23,24 +23,32 @@ export function NavAnalytics({
 
   return (
     <SidebarGroup className="sidebar-analytics-group">
-      {/* Group label intentionally hidden — no "التحليلات" in sidebar */}
       <SidebarMenu>
         {analytics.map((item) => (
-          <SidebarMenuItem key={item.id} className={`sidebar-analytics-item sidebar-analytics-item-${item.id}`}>
+          <SidebarMenuItem
+            key={item.id}
+            className={`sidebar-analytics-item sidebar-analytics-item-${item.id}`}
+          >
             <SidebarMenuButton
               onClick={() => onItemClick?.(item.tab)}
               isActive={item.isActive}
-              tooltip={state === 'collapsed' ? item.name : undefined}
-              className={`sidebar-analytics-button sidebar-analytics-button-${item.id}`}
+              tooltip={state === "collapsed" ? item.name : undefined}
+              className={`sidebar-analytics-button sidebar-analytics-button-${item.id} kipu-nav-row`}
             >
-              <div className="flex min-w-0 items-center gap-3">
-                {item.icon}
-                <span className="app-sidebar-item-label">{item.name}</span>
+              <div className="kipu-nav-main">
+                <span className="kipu-nav-icon" aria-hidden>
+                  {item.icon}
+                </span>
+                <span className="app-sidebar-item-label kipu-nav-label">{item.name}</span>
               </div>
             </SidebarMenuButton>
-            {state === 'collapsed' && (
+            {state === "collapsed" && (
               <div className="sidebar-collapsed-flyout sidebar-collapsed-flyout-single">
-                <button type="button" onClick={() => onItemClick?.(item.tab)} data-active={item.isActive ? 'true' : undefined}>
+                <button
+                  type="button"
+                  onClick={() => onItemClick?.(item.tab)}
+                  data-active={item.isActive ? "true" : undefined}
+                >
                   {item.icon}
                   <span>{item.name}</span>
                 </button>

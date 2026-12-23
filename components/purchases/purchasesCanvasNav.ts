@@ -1,4 +1,4 @@
-/** ERP tab keys ↔ original purchases-v13 sub-tabs (6 branches) — same as ma7aly-erp.ai.studio */
+/** ERP tab keys ↔ purchases-v13 sub-tabs (6 branches) — Kipu purchases module. */
 
 export const PURCHASES_CANVAS_TABS = [
   'purchase-invoices',

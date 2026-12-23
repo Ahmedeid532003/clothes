@@ -265,8 +265,10 @@ from erp.catalog_models import (  # noqa: E402, F401
     Brand,
     ProductClassification,
     ProductColor,
+    ProductItem,
     ProductSection,
     ProductSize,
+    ProductUnit,
 )
 from erp.product_models import (  # noqa: E402, F401
     BranchOfferPrice,
@@ -337,6 +339,7 @@ from erp.customer_models import (  # noqa: E402, F401
     CustomerActivityLog,
     CustomerAttachment,
     CustomerGroup,
+    CustomerLookup,
     CustomerType,
 )
 from erp.consignment_models import (  # noqa: E402, F401
@@ -357,6 +360,7 @@ from erp.receivable_models import (  # noqa: E402, F401
     ReceivablePayment,
 )
 from erp.supplier_models import (  # noqa: E402, F401
+    ShippingCompany,
     Supplier,
     SupplierAccountEntry,
     SupplierCategory,

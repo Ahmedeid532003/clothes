@@ -72,6 +72,15 @@ class DepartmentSerializer(AuditMixin, serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class DepartmentCompactSerializer(serializers.ModelSerializer):
+    """Studio / canvas lists — skip audit avatars and heavy text fields."""
+
+    class Meta:
+        model = Department
+        fields = ("id", "code", "name", "manager_name", "is_active")
+        read_only_fields = fields
+
+
 class DepartmentWriteSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200)
     code = serializers.CharField(max_length=20, required=False, allow_blank=True)
@@ -137,6 +146,10 @@ class EmployeeSerializer(AuditMixin, serializers.ModelSerializer):
     allowed_branch_ids = serializers.SerializerMethodField()
     hire_date = serializers.SerializerMethodField()
     uses_system = serializers.SerializerMethodField()
+    hire_salary = serializers.SerializerMethodField()
+    basic_salary = serializers.SerializerMethodField()
+    employee_group = serializers.SerializerMethodField()
+    extra_data = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -157,6 +170,10 @@ class EmployeeSerializer(AuditMixin, serializers.ModelSerializer):
             "work_shift_name",
             "work_shift_code",
             "hire_date",
+            "hire_salary",
+            "basic_salary",
+            "employee_group",
+            "extra_data",
             "uses_system",
             "is_active",
             "is_owner",
@@ -191,6 +208,117 @@ class EmployeeSerializer(AuditMixin, serializers.ModelSerializer):
             profile = None
         return profile.hire_date if profile else None
 
+    def get_hire_salary(self, obj):
+        try:
+            profile = obj.employee_profile
+        except Exception:
+            profile = None
+        return str(getattr(profile, "hire_salary", 0) or 0)
+
+    def get_basic_salary(self, obj):
+        try:
+            profile = obj.employee_profile
+        except Exception:
+            profile = None
+        return str(getattr(profile, "basic_salary", 0) or 0)
+
+    def get_employee_group(self, obj):
+        try:
+            profile = obj.employee_profile
+        except Exception:
+            profile = None
+        gid = getattr(profile, "employee_group_id", None) if profile else None
+        return str(gid) if gid else None
+
+    def get_extra_data(self, obj):
+        try:
+            profile = obj.employee_profile
+        except Exception:
+            profile = None
+        extra = getattr(profile, "extra_data", None) if profile else None
+        return extra if isinstance(extra, dict) else {}
+
+
+class EmployeeCompactSerializer(serializers.ModelSerializer):
+    """Studio staff directory — omit permissions tree (dominant list payload/CPU)."""
+
+    department_name = serializers.CharField(source="department.name", read_only=True, default="")
+    hr_section_name = serializers.CharField(source="hr_section.name", read_only=True, default="")
+    work_shift_name = serializers.CharField(source="work_shift.name", read_only=True, default="")
+    hire_date = serializers.SerializerMethodField()
+    uses_system = serializers.SerializerMethodField()
+    hire_salary = serializers.SerializerMethodField()
+    basic_salary = serializers.SerializerMethodField()
+    employee_group = serializers.SerializerMethodField()
+    extra_data = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = (
+            "id",
+            "employee_code",
+            "username",
+            "full_name",
+            "email",
+            "phone",
+            "department",
+            "department_name",
+            "hr_section",
+            "hr_section_name",
+            "work_shift",
+            "work_shift_name",
+            "hire_date",
+            "hire_salary",
+            "basic_salary",
+            "employee_group",
+            "extra_data",
+            "uses_system",
+            "is_active",
+            "is_owner",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_uses_system(self, obj):
+        return obj.has_usable_password()
+
+    def get_hire_date(self, obj):
+        try:
+            profile = obj.employee_profile
+        except Exception:
+            profile = None
+        return profile.hire_date if profile else None
+
+    def get_hire_salary(self, obj):
+        try:
+            profile = obj.employee_profile
+        except Exception:
+            profile = None
+        return str(getattr(profile, "hire_salary", 0) or 0)
+
+    def get_basic_salary(self, obj):
+        try:
+            profile = obj.employee_profile
+        except Exception:
+            profile = None
+        return str(getattr(profile, "basic_salary", 0) or 0)
+
+    def get_employee_group(self, obj):
+        try:
+            profile = obj.employee_profile
+        except Exception:
+            profile = None
+        gid = getattr(profile, "employee_group_id", None) if profile else None
+        return str(gid) if gid else None
+
+    def get_extra_data(self, obj):
+        try:
+            profile = obj.employee_profile
+        except Exception:
+            profile = None
+        extra = getattr(profile, "extra_data", None) if profile else None
+        return extra if isinstance(extra, dict) else {}
+
 
 class EmployeeWriteSerializer(serializers.Serializer):
     username = serializers.CharField(max_length=150, required=False, allow_blank=True)
@@ -204,6 +332,14 @@ class EmployeeWriteSerializer(serializers.Serializer):
     department_id = serializers.UUIDField(required=False, allow_null=True)
     hr_section_id = serializers.UUIDField(required=False, allow_null=True)
     work_shift_id = serializers.UUIDField(required=False, allow_null=True)
+    employee_group_id = serializers.UUIDField(required=False, allow_null=True)
+    hire_salary = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False, allow_null=True
+    )
+    basic_salary = serializers.DecimalField(
+        max_digits=14, decimal_places=2, required=False, allow_null=True
+    )
+    extra_data = serializers.JSONField(required=False)
     is_active = serializers.BooleanField(required=False)
     permissions = serializers.JSONField(required=False)
     grant_all_permissions = serializers.BooleanField(required=False, default=False)

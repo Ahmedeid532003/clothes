@@ -66,6 +66,7 @@ const PAGE_ALIASES: Record<string, string[]> = {
   'item-addition': ['inventory-management', 'stock-additions', 'mgmt-permits'],
   'item-destruction': ['inventory-management', 'stock-scrap', 'mgmt-permits'],
   'price-modification': ['inventory-management', 'price-adjustments'],
+  'product-offers': ['inventory-management', 'price-adjustments', 'price-modification', 'store-discounts'],
   'inventory-check': ['inventory-management', 'stock-count', 'mgmt-audit', 'mgmt-inventory'],
   'barcode-printing': ['inventory-management', 'barcode-print'],
   'product-reports-shortcut': ['inventory-management', 'products', 'mgmt-dashboard'],
@@ -77,6 +78,7 @@ const PAGE_ALIASES: Record<string, string[]> = {
   'voucher-cheques': ['cheques'],
   'voucher-expenses': ['expense-vouchers', 'expense-types'],
   'voucher-installments': ['installment-collection', 'customer-installments'],
+  'voucher-payment-systems': ['customer-payment-systems', 'customer-installments', 'installment-collection'],
   'customer-payments': ['customer-payments', 'customer-installments', 'installment-collection'],
   'reorder-alerts': ['purchase-invoices', 'purchase-alerts'],
   'purchase-orders': ['purchase-invoices'],
@@ -90,9 +92,12 @@ const PAGE_ALIASES: Record<string, string[]> = {
   'supplier-inventories': ['general-item-movement'],
   'customer-stock-count': ['customer-consignment'],
   'customer-consignment': ['customer-stock-count'],
-  'supplier-discounts': ['price-adjustments'],
+  'supplier-discounts': ['price-adjustments', 'sale-discount-note'],
+  'sale-discount-note': ['supplier-discounts', 'price-adjustments'],
   'store-discounts': ['price-adjustments'],
   'customer-categories': ['customer-types', 'customer-groups', 'customer-dashboard', 'customers'],
+  'supplier-data': ['suppliers', 'supplier-types', 'supplier-groups'],
+  suppliers: ['supplier-data'],
   'customer-data': ['customers', 'customer-types'],
   'customer-data-corporate': ['customers', 'customer-types'],
   'customer-payment-systems': ['customer-installments', 'installment-collection'],
@@ -115,6 +120,12 @@ export function canViewPage(user: AuthUser | null, pageKey: string): boolean {
     pageKey === 'profile' ||
     pageKey === 'settings' ||
     pageKey === 'interface-settings' ||
+    pageKey === 'control' ||
+    pageKey === 'general-settings' ||
+    pageKey === 'settings-users' ||
+    pageKey === 'permission-groups' ||
+    pageKey === 'user-permissions' ||
+    pageKey === 'user-activity' ||
     pageKey === 'product' ||
     pageKey === 'product-management'
   )

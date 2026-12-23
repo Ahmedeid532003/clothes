@@ -53,7 +53,7 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     "corsheaders",
     "drf_spectacular",
-    "core",
+    "core.apps.CoreConfig",
     "saas",
     "tenancy",
     "erp",
@@ -106,16 +106,65 @@ DATABASES = {
         "PORT": env("DB_PORT", default="5432"),
     },
 }
+
+# Turso / libSQL (preferred for cloud). Accepts TURSO_* or libsql/https DATABASE_URL.
+_turso_url = (
+    os.environ.get("TURSO_DATABASE_URL", "").strip()
+    or os.environ.get("TURSO_DB_URL", "").strip()
+)
+_turso_token = (
+    os.environ.get("TURSO_AUTH_TOKEN", "").strip()
+    or os.environ.get("TURSO_TOKEN", "").strip()
+)
 _database_url = os.environ.get("DATABASE_URL", "").strip()
-if _database_url:
+_using_turso = False
+
+def _looks_like_turso(url: str) -> bool:
+    u = (url or "").lower()
+    return u.startswith(("libsql://", "https://")) and (
+        "turso.io" in u or "libsql.com" in u or u.startswith("libsql://")
+    )
+
+if _turso_url:
+    if "://" not in _turso_url and not _turso_url.endswith((".db", ".sqlite", ".sqlite3")):
+        # bare hostname → HTTPS Turso endpoint
+        _turso_url = f"https://{_turso_url}"
+    DATABASES["default"] = {
+        "ENGINE": "django_libsql",
+        "NAME": _turso_url,
+        "AUTH_TOKEN": _turso_token,
+        "OPTIONS": {"timeout": int(os.environ.get("TURSO_TIMEOUT", "60") or "60")},
+    }
+    _using_turso = True
+elif _database_url and _looks_like_turso(_database_url):
+    # Allow DATABASE_URL=libsql://.../?authToken=... (or TURSO_AUTH_TOKEN separately)
+    from urllib.parse import parse_qs, urlparse, unquote
+
+    parsed = urlparse(_database_url)
+    qs = parse_qs(parsed.query)
+    token_from_url = (qs.get("authToken") or qs.get("auth_token") or [""])[0]
+    token = unquote(token_from_url) or _turso_token
+    host = parsed.netloc or parsed.path
+    name = f"https://{host}" if parsed.scheme in ("libsql", "https") else _database_url
+    DATABASES["default"] = {
+        "ENGINE": "django_libsql",
+        "NAME": name.split("?")[0],
+        "AUTH_TOKEN": token,
+        "OPTIONS": {"timeout": int(os.environ.get("TURSO_TIMEOUT", "60") or "60")},
+    }
+    _using_turso = True
+elif _database_url:
+    # Legacy Neon / Postgres connection string
     DATABASES["default"] = env.db("DATABASE_URL")
     DATABASES["default"]["CONN_MAX_AGE"] = 600
 
 DATABASE_ROUTERS = ["tenancy.router.TenantRouter"]
 
 TENANT_DB_PREFIX = env("TENANT_DB_PREFIX", default="mahaly_t_")
-# Neon / managed PostgreSQL: shared DB only when DATABASE_URL is set
-CLOUD_SHARED_DB = env.bool("CLOUD_SHARED_DB", default=False) and bool(_database_url)
+# Shared single DB for SaaS + tenant ERP (Turso / Neon / managed cloud)
+CLOUD_SHARED_DB = env.bool("CLOUD_SHARED_DB", default=False) and (
+    _using_turso or bool(_database_url)
+)
 if CLOUD_SHARED_DB:
     DATABASES["tenant"] = DATABASES["default"].copy()
 
@@ -150,9 +199,10 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "auth.User"
 
 CORS_ALLOWED_ORIGINS = list(env("CORS_ALLOWED_ORIGINS"))
-# Always allow the production Cloudflare Pages origin (demo / live site)
+# Always allow production frontends (direct Fly calls + Vercel previews)
 _production_origins = [
     "https://mahalyerp.pages.dev",
+    "https://kipu-web-seven.vercel.app",
 ]
 for _origin in _production_origins:
     if _origin not in CORS_ALLOWED_ORIGINS:
@@ -164,11 +214,13 @@ for _origin in _production_origins:
     if _origin not in CSRF_TRUSTED_ORIGINS:
         CSRF_TRUSTED_ORIGINS.append(_origin)
 
-# Allow Cloudflare Pages / Netlify preview URLs even when CLOUD_SHARED_DB is off
-# (missing ACAO on preflight looks like a CORS error in the browser).
+# Allow Cloudflare Pages / Netlify / Vercel preview URLs even when env is stale
+# (Fly edge errors without ACAO look like CORS in the browser).
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https://.*\.netlify\.app$",
     r"^https://.*\.pages\.dev$",
+    r"^https://.*\.vercel\.app$",
+    r"^https://kipu-web-seven\.vercel\.app$",
     # Local Vite (`npm run dev` / `dev:online`) against Fly API
     r"^http://(localhost|127\.0\.0\.1):8787$",
     r"^http://(localhost|127\.0\.0\.1):3000$",

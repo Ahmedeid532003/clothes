@@ -1,10 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Package, Plus, Trash2, Edit, Save, X, Search, FileDown, CheckCircle2, ImagePlus, Printer } from 'lucide-react';
+import { Package, Plus, Trash2, Edit, Save, X, Search, FileDown, CheckCircle2, ImagePlus, Printer, Download, Layers } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { ProductsListContainer } from './ProductsListContainer';
 import { useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ExportDataButton } from './ui/ExportDataButton';
+import {
+  persistCanvasComposite,
+  removeCanvasComposite,
+} from '@/lib/canvas/productPersistence';
+import { salesInvoicesApi, salesReturnsApi } from '@/lib/api/sales';
+import { fetchOkazionNotices, fetchOkazionNotice, fetchStoreOfferNotices, fetchStoreOfferNotice } from '@/lib/api/inventory';
 
 interface CompositeComponent {
   productId: string;
@@ -23,6 +29,53 @@ export interface CompositeItem {
   components: CompositeComponent[];
 }
 
+function findComponentProduct(products: any[], comp: { productId?: string; productCode?: string }) {
+  const id = String(comp.productId || '').trim();
+  const code = String(comp.productCode || '').trim().toLowerCase();
+  return (
+    products.find((p) => String(p.id) === id) ||
+    products.find((p) => String(p.code || '').toLowerCase() === id.toLowerCase()) ||
+    (code ? products.find((p) => String(p.code || '').toLowerCase() === code) : null) ||
+    products.find((p) => (p.variants || []).some((v: any) => String(v.id) === id)) ||
+    null
+  );
+}
+
+function componentAvailable(prod: any, branchId?: string) {
+  if (!prod) return 0;
+  if (branchId) {
+    const hit = (prod.branchStocks || []).find(
+      (b: any) => String(b.branchId) === String(branchId) || String(b.branchName) === String(branchId),
+    );
+    return Number(hit?.qty) || 0;
+  }
+  if (prod.allBranchesStock !== undefined && prod.allBranchesStock !== null) {
+    return Number(prod.allBranchesStock) || 0;
+  }
+  return Number(prod.qty) || 0;
+}
+
+function compositeKitQty(products: any[], components: any[], branchId?: string) {
+  if (!components?.length) return 0;
+  const ratios = components.map((comp) => {
+    const prod = findComponentProduct(products, comp);
+    const need = Math.max(1, Number(comp.qty) || 1);
+    return Math.floor(componentAvailable(prod, branchId) / need);
+  });
+  const qty = Math.min(...ratios);
+  return Number.isFinite(qty) ? Math.max(0, qty) : 0;
+}
+
+function compositeCost(products: any[], item: { costPrice?: number; components?: any[] }) {
+  const fromComponents = (item.components || []).reduce((sum, comp) => {
+    const prod = findComponentProduct(products, comp);
+    const unit = Number(prod?.costPrice ?? comp.costPrice) || 0;
+    return sum + unit * (Number(comp.qty) || 0);
+  }, 0);
+  if (fromComponents > 0) return Number(fromComponents.toFixed(2));
+  return Number(item.costPrice) || 0;
+}
+
 interface CompositeItemsTabProps {
   lang: "ar" | "en";
   products: any[];
@@ -39,6 +92,14 @@ export function CompositeItemsTab({ lang, products, compositeItems, setComposite
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [printType, setPrintType] = useState<'thermal' | 'a4' | 'a5'>('thermal');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [soldById, setSoldById] = useState<Record<string, number>>({});
+  const [saleMoves, setSaleMoves] = useState<any[]>([]);
+  const [viewTab, setViewTab] = useState<'data' | 'movement' | 'offers'>('data');
+  const [moveBranch, setMoveBranch] = useState('all');
+  const [moveFrom, setMoveFrom] = useState('2026-01-01');
+  const [moveTo, setMoveTo] = useState('2026-12-31');
+  const [moveAll, setMoveAll] = useState(false);
+  const [offerRows, setOfferRows] = useState<any[]>([]);
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
@@ -99,6 +160,147 @@ export function CompositeItemsTab({ lang, products, compositeItems, setComposite
   const qtyInputRef = useRef<HTMLInputElement>(null);
 
   const isAr = lang === "ar";
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [invoices, returns] = await Promise.all([
+          salesInvoicesApi.list().catch(() => []),
+          salesReturnsApi.list().catch(() => []),
+        ]);
+        if (cancelled) return;
+        const sold: Record<string, number> = {};
+        const moves: any[] = [];
+        for (const inv of invoices || []) {
+          if (String(inv.status || '').toLowerCase() === 'cancelled') continue;
+          for (const ln of inv.lines || []) {
+            const cid = String(ln.composite_product || '');
+            const codeKey = String(ln.product_code || '');
+            if (!cid && !ln.is_composite) continue;
+            const qty = Number(ln.quantity) || 0;
+            if (cid) sold[cid] = (sold[cid] || 0) + qty;
+            if (codeKey) sold[codeKey] = (sold[codeKey] || 0) + qty;
+            moves.push({
+              compositeId: cid || codeKey,
+              compositeCode: codeKey,
+              date: String(inv.created_at || '').slice(0, 10),
+              docNo: inv.code,
+              desc: isAr
+                ? `فاتورة بيع${inv.customer_name ? ` - ${inv.customer_name}` : ''}`
+                : `Sales invoice${inv.customer_name ? ` - ${inv.customer_name}` : ''}`,
+              inQty: null,
+              inPrice: null,
+              outQty: qty,
+              outPrice: Number(ln.unit_price) || 0,
+              branch: inv.branch_name || '',
+            });
+          }
+        }
+        for (const ret of returns || []) {
+          if (String(ret.status || '').toLowerCase() === 'cancelled') continue;
+          for (const ln of ret.lines || []) {
+            const cid = String((ln as any).composite_product || '');
+            const codeKey = String(ln.product_code || '');
+            const knownComposite = compositeItems.some((item) => item.code === codeKey || item.id === cid);
+            if (!cid && !knownComposite) continue;
+            const qty = Number(ln.quantity) || 0;
+            if (cid) sold[cid] = Math.max(0, (sold[cid] || 0) - qty);
+            if (codeKey) sold[codeKey] = Math.max(0, (sold[codeKey] || 0) - qty);
+            moves.push({
+              compositeId: cid || codeKey,
+              compositeCode: codeKey,
+              date: String(ret.created_at || '').slice(0, 10),
+              docNo: ret.code,
+              desc: isAr ? 'مرتجع مبيعات' : 'Sales return',
+              inQty: qty,
+              inPrice: Number(ln.unit_price) || 0,
+              outQty: null,
+              outPrice: null,
+              branch: ret.branch_name || '',
+            });
+          }
+        }
+        setSoldById(sold);
+        setSaleMoves(moves);
+      } catch (err) {
+        console.error(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAr, compositeItems]);
+
+  useEffect(() => {
+    if (!isViewModalOpen || !viewingItem) return;
+    let cancelled = false;
+    (async () => {
+      const rows: any[] = [];
+      if (viewingItem.offerPrice) {
+        rows.push({
+          date: '',
+          docNo: viewingItem.code,
+          docType: isAr ? 'عرض الصنف المركب' : 'Composite offer',
+          qty: viewingItem.qty || 0,
+          prevBuy: viewingItem.costPrice || 0,
+          prevSell: viewingItem.sellPrice || 0,
+          change: '',
+          buy: viewingItem.costPrice || 0,
+          sell: viewingItem.sellPrice || 0,
+          offer: viewingItem.offerPrice,
+        });
+      }
+      try {
+        const notices = await fetchOkazionNotices(40).catch(() => []);
+        for (const notice of notices.slice(0, 12)) {
+          const detail = await fetchOkazionNotice(notice.id).catch(() => null);
+          const line = detail?.lines?.find(
+            (ln: any) => ln.code === viewingItem.code || ln.product_id === viewingItem.id,
+          );
+          if (!line) continue;
+          rows.push({
+            date: detail?.notice_date || '',
+            docNo: detail?.code || notice.code,
+            docType: isAr ? 'اوكازيون مواسم' : 'Season okazion',
+            qty: Number(line.stock_qty || line.qty) || 0,
+            prevBuy: Number(line.old_purchase_price || viewingItem.costPrice) || 0,
+            prevSell: Number(line.old_sale_price || viewingItem.sellPrice) || 0,
+            change: line.value ? `خصم ${line.value}${line.mode === 'percent' ? '%' : ''}` : '',
+            buy: Number(line.new_purchase_price || viewingItem.costPrice) || 0,
+            sell: Number(line.new_sale_price || viewingItem.sellPrice) || 0,
+            offer: Number(line.new_offer_price || line.new_sale_price) || 0,
+          });
+        }
+        const offers = await fetchStoreOfferNotices(20).catch(() => []);
+        for (const notice of offers.slice(0, 8)) {
+          const detail = await fetchStoreOfferNotice(notice.id).catch(() => null);
+          const line = detail?.lines?.find(
+            (ln) => ln.code === viewingItem.code || ln.product_id === viewingItem.id,
+          );
+          if (!line) continue;
+          rows.push({
+            date: detail?.notice_date || notice.notice_date || '',
+            docNo: detail?.code || notice.code,
+            docType: isAr ? 'عرض باكدج' : 'Package offer',
+            qty: Number(line.stock_qty || line.qty) || 0,
+            prevBuy: viewingItem.costPrice || 0,
+            prevSell: Number(line.old_sale_price) || viewingItem.sellPrice || 0,
+            change: line.value ? `خصم ${line.value}${line.mode === 'percent' ? '%' : ''}` : '',
+            buy: viewingItem.costPrice || 0,
+            sell: Number(line.new_sale_price) || viewingItem.sellPrice || 0,
+            offer: Number(line.new_offer_price) || 0,
+          });
+        }
+      } catch (err) {
+        console.error(err);
+      }
+      if (!cancelled) setOfferRows(rows);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isViewModalOpen, viewingItem, isAr]);
 
   // Filtered products list for component selection autocomplete
   const filteredProductsList = useMemo(() => {
@@ -177,29 +379,33 @@ export function CompositeItemsTab({ lang, products, compositeItems, setComposite
         ? (isAr ? groupObj.nameAr : groupObj.nameEn) 
         : (isAr ? "غير محدد" : "Unassigned");
 
-      let stockQty = 25;
-      if (item.components?.length) {
-        const ratios = item.components.map((comp) => {
-          const prod = products.find((p) => p.id === comp.productId);
-          const avail = prod
-            ? (prod.allBranchesStock !== undefined ? prod.allBranchesStock : prod.qty || 40)
-            : 0;
-          return Math.floor(avail / Math.max(1, comp.qty));
-        });
-        stockQty = Math.min(...ratios);
-        if (stockQty === Infinity || isNaN(stockQty)) stockQty = 25;
-      } else {
-        stockQty = 30;
+      const stockQty = compositeKitQty(products, item.components || []);
+      const soldQty = Number(soldById[item.id] || soldById[item.code] || 0);
+      const inbound = stockQty + soldQty;
+      const branchNames = new Map<string, string>();
+      for (const comp of item.components || []) {
+        const prod = findComponentProduct(products, comp);
+        for (const b of prod?.branchStocks || []) {
+          branchNames.set(String(b.branchId || b.branchName), String(b.branchName || b.branchId));
+        }
       }
-      
+      const branchStocks = Array.from(branchNames.entries()).map(([branchId, branchName]) => ({
+        branchId,
+        branchName,
+        qty: compositeKitQty(products, item.components || [], branchId),
+      }));
+
       return {
         ...item,
         nameAr: item.name,
         nameEn: item.name,
         qty: stockQty,
-        initialQty: Math.round(stockQty * 1.6),
+        soldQty,
+        initialQty: inbound,
+        salesPercent: inbound > 0 ? (soldQty / inbound) * 100 : 0,
         allBranchesStock: stockQty,
-        costPrice: item.costPrice || 0,
+        branchStocks,
+        costPrice: compositeCost(products, item),
         brandId: '',
         groupId: item.groupId || '',
         group: groupName,
@@ -210,7 +416,7 @@ export function CompositeItemsTab({ lang, products, compositeItems, setComposite
         barcode: item.barcode || ''
       };
     });
-  }, [compositeItems, groups, isAr, products]);
+  }, [compositeItems, groups, isAr, products, soldById]);
 
   const filteredMappedItems = useMemo(() => {
     return mappedCompositeItems.filter((p: any) => {
@@ -234,12 +440,12 @@ export function CompositeItemsTab({ lang, products, compositeItems, setComposite
   }, [mappedCompositeItems, prodSearchQuery, advCode, advBarcode, advSellMin, advSellMax]);
 
 
-  const handleAddComposite = () => {
+  const handleAddComposite = async () => {
     if (!name || !code || components.length === 0 || sellPrice === "") {
       alert(isAr ? "يرجى تعبئة جميع الحقول وإضافة صنف واحد على الأقل للمكونات." : "Please fill all fields and add at least one component.");
       return;
     }
-    const newItem: CompositeItem = {
+    const draft: CompositeItem = {
       id: "COMP-" + Date.now(),
       name,
       code,
@@ -250,27 +456,68 @@ export function CompositeItemsTab({ lang, products, compositeItems, setComposite
       image: image || undefined,
       components
     };
-    setCompositeItems([...compositeItems, newItem]);
-    resetForm();
-    setIsModalOpen(false);
-    triggerToast(isAr ? "تمت إضافة الصنف المركب بنجاح" : "Composite item added successfully");
+    try {
+      const saved = await persistCanvasComposite(draft, products, true);
+      setCompositeItems([...compositeItems, { ...draft, ...saved, image: draft.image }]);
+      resetForm();
+      setIsModalOpen(false);
+      triggerToast(isAr ? "تمت إضافة الصنف المركب بنجاح" : "Composite item added successfully");
+    } catch (err) {
+      console.error(err);
+      triggerToast(
+        isAr
+          ? `تعذر الحفظ على الخادم: ${err instanceof Error ? err.message : String(err)}`
+          : `Save failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   };
 
-  const handleUpdateComposite = () => {
-    if (!name || !code || components.length === 0 || sellPrice === "") return;
-    setCompositeItems(compositeItems.map(item => 
-      item.id === editingId 
-        ? { ...item, name, code, barcode, sellPrice: Number(sellPrice), costPrice, groupId, image: image || undefined, components }
-        : item
-    ));
-    resetForm();
-    setIsModalOpen(false);
-    triggerToast(isAr ? "تم تحديث الصنف المركب بنجاح" : "Composite item updated successfully");
+  const handleUpdateComposite = async () => {
+    if (!name || !code || components.length === 0 || sellPrice === "" || !editingId) return;
+    const draft: CompositeItem = {
+      id: editingId,
+      name,
+      code,
+      barcode,
+      sellPrice: Number(sellPrice),
+      costPrice,
+      groupId,
+      image: image || undefined,
+      components
+    };
+    try {
+      const saved = await persistCanvasComposite(draft, products, false);
+      setCompositeItems(
+        compositeItems.map((item) =>
+          item.id === editingId ? { ...item, ...saved, image: draft.image } : item,
+        ),
+      );
+      resetForm();
+      setIsModalOpen(false);
+      triggerToast(isAr ? "تم تحديث الصنف المركب بنجاح" : "Composite item updated successfully");
+    } catch (err) {
+      console.error(err);
+      triggerToast(
+        isAr
+          ? `تعذر التحديث على الخادم: ${err instanceof Error ? err.message : String(err)}`
+          : `Update failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   };
 
-  const handleDeleteComposite = (id: string) => {
-    if (confirm(isAr ? "هل أنت متأكد من الحذف؟" : "Are you sure you want to delete?")) {
-      setCompositeItems(compositeItems.filter(item => item.id !== id));
+  const handleDeleteComposite = async (id: string) => {
+    if (!confirm(isAr ? "هل أنت متأكد من الحذف؟" : "Are you sure you want to delete?")) return;
+    try {
+      await removeCanvasComposite(id);
+      setCompositeItems(compositeItems.filter((item) => item.id !== id));
+      triggerToast(isAr ? "تم الحذف" : "Deleted");
+    } catch (err) {
+      console.error(err);
+      triggerToast(
+        isAr
+          ? `تعذر الحذف من الخادم: ${err instanceof Error ? err.message : String(err)}`
+          : `Delete failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   };
 
@@ -829,6 +1076,15 @@ export function CompositeItemsTab({ lang, products, compositeItems, setComposite
                           placeholder="1"
                         />
                       </div>
+                      <button
+                        type="button"
+                        onClick={handleAddComponent}
+                        disabled={!selectedProductId || selectedProductQty === ""}
+                        className="w-full md:w-[42px] h-[38px] shrink-0 rounded-lg bg-[#FF6900] hover:bg-[#e65c00] text-white flex items-center justify-center shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none active:scale-95"
+                        title={isAr ? "إضافة الصنف للمكونات" : "Add item to components"}
+                      >
+                        <Plus size={18} className="stroke-[3]" />
+                      </button>
                     </div>
 
                     {components.length > 0 ? (
@@ -938,7 +1194,42 @@ export function CompositeItemsTab({ lang, products, compositeItems, setComposite
 
         {/* View Modal */}
         <AnimatePresence>
-          {isViewModalOpen && viewingItem && (
+          {isViewModalOpen && viewingItem && (() => {
+            const cost = Number(viewingItem.costPrice) || 0;
+            const sell = Number(viewingItem.sellPrice) || 0;
+            const margin = cost > 0 ? Math.round(((sell - cost) / cost) * 100) : 0;
+            const groupObj = groups.find((g) => g.id === viewingItem.groupId);
+            const groupName = groupObj ? (isAr ? groupObj.nameAr : groupObj.nameEn) : (viewingItem.group || "—");
+            const componentRows = (viewingItem.components || []).map((c: any) => {
+              const prod = findComponentProduct(products, c);
+              const unit = Number(prod?.costPrice ?? c.costPrice) || 0;
+              const qty = Number(c.qty) || 0;
+              return {
+                name: prod ? (isAr ? prod.nameAr || prod.name : prod.nameEn || prod.name) : (c.productCode || "—"),
+                code: prod?.code || c.productCode || "—",
+                unit,
+                qty,
+                total: unit * qty,
+              };
+            });
+            const componentTotal = componentRows.reduce((sum: number, row: any) => sum + row.total, 0);
+            const branchOptions = Array.from(
+              new Set((viewingItem.branchStocks || []).map((b: any) => String(b.branchName || "")).filter(Boolean)),
+            );
+            const moves = saleMoves
+              .filter((m) => m.compositeId === viewingItem.id || m.compositeCode === viewingItem.code || m.compositeId === viewingItem.code)
+              .filter((m) => moveAll || ((!moveFrom || m.date >= moveFrom) && (!moveTo || m.date <= moveTo)))
+              .filter((m) => moveBranch === "all" || !m.branch || m.branch === moveBranch)
+              .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+            const inTotal = moves.reduce((sum, m) => sum + (Number(m.inQty) || 0), 0);
+            const outTotal = moves.reduce((sum, m) => sum + (Number(m.outQty) || 0), 0);
+            let running = (Number(viewingItem.qty) || 0) - inTotal + outTotal;
+            const moveRows = moves.map((m) => {
+              running += (Number(m.inQty) || 0) - (Number(m.outQty) || 0);
+              return { ...m, balance: running };
+            });
+            const money = (n: number) => "$" + (Number(n) || 0).toFixed(2);
+            return (
             <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
               <motion.div
                 initial={{ opacity: 0 }}
@@ -951,106 +1242,258 @@ export function CompositeItemsTab({ lang, products, compositeItems, setComposite
                 initial={{ opacity: 0, scale: 0.95, y: 20 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200"
+                className="relative w-full max-w-5xl bg-white rounded-[8px] shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[90vh]"
               >
-                <div className="p-4 border-b border-orange-600 flex items-center justify-between bg-orange-500 text-white">
-                  <div className="flex items-center gap-3">
-                    <Package className="w-5 h-5" />
-                    <h3 className="text-lg font-black">{isAr ? "عرض بيانات الصنف المركب" : "View Composite Item Details"}</h3>
+                <div className="px-4 h-[56px] bg-[#FF6900] text-white flex items-center justify-between shrink-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Package className="w-5 h-5 shrink-0" />
+                    <h3 className="text-[15px] font-black truncate">
+                      {isAr
+                        ? "تفاصيل الصنف المركب (انشاء صنف مكون من عده اصناف مختلفه ل باكدج بكود واحد)"
+                        : "Composite item details"}
+                    </h3>
                   </div>
-                  <button onClick={() => setIsViewModalOpen(false)} className="p-2 hover:bg-white/20 rounded-lg transition-all">
-                    <X className="w-6 h-6" />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onClick={() => window.print()} className="w-8 h-8 rounded-[6px] bg-white/20 hover:bg-white/30 flex items-center justify-center" title={isAr ? "طباعة" : "Print"}>
+                      <Printer className="w-4 h-4" />
+                    </button>
+                    <button type="button" onClick={() => window.print()} className="w-8 h-8 rounded-[6px] bg-white/20 hover:bg-white/30 flex items-center justify-center" title={isAr ? "تنزيل" : "Download"}>
+                      <Download className="w-4 h-4" />
+                    </button>
+                    <button type="button" onClick={() => setIsViewModalOpen(false)} className="w-8 h-8 rounded-[6px] bg-white/20 hover:bg-white/30 flex items-center justify-center" title={isAr ? "إغلاق" : "Close"}>
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="p-6 space-y-6 overflow-y-auto max-h-[80vh]">
-                  <div className="flex flex-col md:flex-row gap-6">
-                    {viewingItem.image && (
-                      <div className="w-full md:w-48 h-48 rounded-2xl overflow-hidden border border-slate-200 shadow-sm shrink-0">
-                        <img src={viewingItem.image} alt={viewingItem.name} className="w-full h-full object-cover" />
-                      </div>
-                    )}
-                    <div className="flex-1 space-y-4">
-                      <div>
-                        <h4 className="text-2xl font-black text-slate-800">{viewingItem.name}</h4>
-                        <p className="text-slate-500 font-bold">{viewingItem.code} | {viewingItem.barcode || "---"}</p>
-                      </div>
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="bg-slate-50 p-3 rounded-xl border border-slate-100">
-                          <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">{isAr ? "سعر التكلفة" : "Cost Price"}</span>
-                          <span className="text-lg font-black text-slate-700">${viewingItem.costPrice}</span>
-                        </div>
-                        <div className="bg-orange-50 p-3 rounded-xl border border-orange-100">
-                          <span className="block text-[10px] font-bold text-orange-400 uppercase tracking-wider">{isAr ? "سعر البيع" : "Sell Price"}</span>
-                          <span className="text-lg font-black text-orange-600">${viewingItem.sellPrice}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                <div className="px-4 pt-3 grid grid-cols-3 gap-2 shrink-0">
+                  {[
+                    { id: "data", ar: "بيانات الصنف", en: "Item data" },
+                    { id: "movement", ar: "حركة الصنف", en: "Item movement" },
+                    { id: "offers", ar: "خصومات / عروض", en: "Discounts / offers" },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setViewTab(tab.id as any)}
+                      className={"h-9 rounded-[6px] text-[12px] font-black " + (viewTab === tab.id ? "bg-[#FF6900] text-white" : "bg-slate-50 text-slate-500")}
+                    >
+                      {isAr ? tab.ar : tab.en}
+                    </button>
+                  ))}
+                </div>
 
-                  <div className="space-y-3">
-                    <h5 className="font-bold text-slate-700 border-b border-slate-100 pb-2">{isAr ? "مكونات الصنف" : "Item Components"}</h5>
-                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                      <table className="w-full text-sm">
-                        <thead className="bg-slate-50 text-slate-500 border-b border-slate-100">
+                <div className="p-4 overflow-y-auto flex-1 space-y-4">
+                  {viewTab === "data" && (
+                    <>
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        <label className="text-[11px] font-bold text-slate-500">{isAr ? "كود الصنف المركب" : "Code"}
+                          <input readOnly value={viewingItem.code || ""} className="mt-1 w-full h-10 rounded-[6px] border border-slate-200 bg-slate-50 px-3 text-sm font-black text-slate-800" />
+                        </label>
+                        <label className="text-[11px] font-bold text-slate-500">{isAr ? "باركود الصنف" : "Barcode"}
+                          <input readOnly value={viewingItem.barcode || ""} className="mt-1 w-full h-10 rounded-[6px] border border-slate-200 bg-slate-50 px-3 text-sm font-black text-slate-800" />
+                        </label>
+                        <label className="text-[11px] font-bold text-slate-500">{isAr ? "اسم الصنف المركب" : "Name"}
+                          <input readOnly value={viewingItem.name || ""} className="mt-1 w-full h-10 rounded-[6px] border border-slate-200 bg-slate-50 px-3 text-sm font-black text-slate-800" />
+                        </label>
+                        <label className="text-[11px] font-bold text-slate-500">{isAr ? "مجموعة الصنف" : "Group"}
+                          <input readOnly value={groupName} className="mt-1 w-full h-10 rounded-[6px] border border-slate-200 bg-slate-50 px-3 text-sm font-black text-slate-800" />
+                        </label>
+                      </div>
+                      <label className="block text-[11px] font-bold text-slate-500">{isAr ? "وصف الصنف المركب" : "Description"}
+                        <span className="text-slate-400 font-bold"> {isAr ? "( يظهر الوصف على المتجر الالكترونى )" : "(shown on the online store)"}</span>
+                        <textarea readOnly value={viewingItem.description || ""} className="mt-1 w-full min-h-[72px] rounded-[6px] border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-700" />
+                      </label>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div>
+                          <div className="text-[11px] font-bold text-slate-500 mb-1">{isAr ? "إجمالي سعر التكلفة" : "Total cost"}</div>
+                          <div className="h-10 rounded-[6px] border border-slate-200 bg-slate-50 px-3 flex items-center justify-between font-black">
+                            <span>{money(cost)}</span>
+                            <span className="text-[11px] text-slate-400">{isAr ? "ثابت" : "Fixed"}</span>
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold text-slate-500 mb-1">
+                            {isAr ? "هامش الربح (%)" : "Margin (%)"}
+                            <span className="text-orange-500"> {isAr ? "(محسوب من المكونات)" : "(from components)"}</span>
+                          </div>
+                          <div className="h-10 rounded-[6px] border border-slate-200 bg-slate-50 px-3 flex items-center justify-between font-black text-orange-600">
+                            <span>%{margin}</span>
+                            <span>{margin}</span>
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold text-slate-500 mb-1">{isAr ? "سعر البيع النهائي" : "Final sell price"}</div>
+                          <div className="h-10 rounded-[6px] border border-slate-200 bg-slate-50 px-3 flex items-center justify-between font-black">
+                            <span>{money(sell)}</span>
+                            <span className="text-[11px] text-emerald-600">{isAr ? "سعر البيع النهائي" : "Sell price"}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <div className="text-[12px] font-black text-slate-700 flex items-center gap-2">
+                          <Layers className="w-4 h-4 text-[#FF6900]" />
+                          {isAr ? "مكونات الصنف المركب (الباكدج)" : "Package components"}
+                        </div>
+                        <div className="text-[11px] font-bold text-slate-500">{isAr ? "إجمالي المكونات:" : "Components:"} {componentRows.length}</div>
+                      </div>
+                      <div className="border border-slate-200 rounded-[6px] overflow-hidden">
+                        <table className="w-full text-[12px] text-center">
+                          <thead className="bg-[#0a1945] text-white">
+                            <tr>
+                              <th className="p-2 font-black">{isAr ? "اسم الصنف المكون" : "Component"}</th>
+                              <th className="p-2 font-black">{isAr ? "كود الصنف" : "Code"}</th>
+                              <th className="p-2 font-black">{isAr ? "سعر التكلفة" : "Cost"}</th>
+                              <th className="p-2 font-black">{isAr ? "الكمية بالباكدج" : "Qty"}</th>
+                              <th className="p-2 font-black">{isAr ? "إجمالي التكلفة" : "Total cost"}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {componentRows.map((row: any, idx: number) => (
+                              <tr key={idx} className="border-t border-slate-100">
+                                <td className="p-2 text-start font-bold">{row.name}</td>
+                                <td className="p-2 font-mono font-bold">{row.code}</td>
+                                <td className="p-2 font-mono">{money(row.unit)}</td>
+                                <td className="p-2 font-black text-orange-600">{row.qty}</td>
+                                <td className="p-2 font-mono font-black text-emerald-700">{money(row.total)}</td>
+                              </tr>
+                            ))}
+                            <tr className="bg-emerald-50 border-t border-emerald-100">
+                              <td className="p-2 text-start font-black text-orange-600" colSpan={4}>{isAr ? "إجمالي تكلفة المكونات:" : "Components cost:"}</td>
+                              <td className="p-2 font-mono font-black text-emerald-700">{money(componentTotal || cost)}</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+
+                  {viewTab === "movement" && (
+                    <>
+                      <label className="flex items-center gap-2 text-[12px] font-bold text-slate-600">
+                        <input type="checkbox" checked={moveAll} onChange={(e) => setMoveAll(e.target.checked)} />
+                        {isAr ? "عرض كافة الحركات للصنف" : "Show all item movements"}
+                      </label>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <label className="text-[11px] font-bold text-slate-500">{isAr ? "الفرع:" : "Branch:"}
+                          <select value={moveBranch} onChange={(e) => setMoveBranch(e.target.value)} className="mt-1 w-full h-10 rounded-[6px] border border-slate-200 px-3 text-sm font-bold">
+                            <option value="all">{isAr ? "جميع الفروع" : "All branches"}</option>
+                            {branchOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+                          </select>
+                        </label>
+                        <label className="text-[11px] font-bold text-slate-500">{isAr ? "من:" : "From:"}
+                          <input type="date" value={moveFrom} onChange={(e) => setMoveFrom(e.target.value)} className="mt-1 w-full h-10 rounded-[6px] border border-slate-200 px-3 text-sm font-bold" />
+                        </label>
+                        <label className="text-[11px] font-bold text-slate-500">{isAr ? "إلى:" : "To:"}
+                          <input type="date" value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className="mt-1 w-full h-10 rounded-[6px] border border-slate-200 px-3 text-sm font-bold" />
+                        </label>
+                      </div>
+                      <div className="grid grid-cols-3 gap-3">
+                        <div className="rounded-[8px] border border-emerald-200 bg-emerald-50 p-3">
+                          <div className="text-[11px] font-bold text-emerald-700">{isAr ? "إجمالي الوارد" : "Total in"}</div>
+                          <div className="text-xl font-black text-emerald-700">{inTotal} <span className="text-xs">{isAr ? "قطع" : "pcs"}</span></div>
+                        </div>
+                        <div className="rounded-[8px] border border-rose-200 bg-rose-50 p-3">
+                          <div className="text-[11px] font-bold text-rose-700">{isAr ? "إجمالي المنصرف" : "Total out"}</div>
+                          <div className="text-xl font-black text-rose-600">{outTotal} <span className="text-xs">{isAr ? "قطع" : "pcs"}</span></div>
+                        </div>
+                        <div className="rounded-[8px] border border-orange-200 bg-orange-50 p-3">
+                          <div className="text-[11px] font-bold text-orange-700">{isAr ? "الرصيد الحالي" : "Current balance"}</div>
+                          <div className="text-xl font-black text-orange-600">{Number(viewingItem.qty) || 0} <span className="text-xs">{isAr ? "قطع" : "pcs"}</span></div>
+                        </div>
+                      </div>
+                      <div className="border border-slate-200 rounded-[6px] overflow-x-auto">
+                        <table className="w-full text-[12px] text-center min-w-[760px]">
+                          <thead className="bg-[#0a1945] text-white">
+                            <tr>
+                              <th className="p-2">{isAr ? "التاريخ" : "Date"}</th>
+                              <th className="p-2">{isAr ? "رقم المستند" : "Doc"}</th>
+                              <th className="p-2">{isAr ? "بيان الحركة" : "Description"}</th>
+                              <th className="p-2">{isAr ? "وارد كمية" : "In qty"}</th>
+                              <th className="p-2">{isAr ? "وارد سعر" : "In price"}</th>
+                              <th className="p-2">{isAr ? "صادر كمية" : "Out qty"}</th>
+                              <th className="p-2">{isAr ? "صادر سعر" : "Out price"}</th>
+                              <th className="p-2">{isAr ? "الرصيد" : "Balance"}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {moveRows.length === 0 ? (
+                              <tr><td colSpan={8} className="p-6 text-slate-400 font-bold">{isAr ? "لا توجد حركات مسجلة لهذا الصنف المركب" : "No movements for this composite item"}</td></tr>
+                            ) : moveRows.map((m, idx) => (
+                              <tr key={idx} className="border-t border-slate-100">
+                                <td className="p-2 font-mono">{m.date || "—"}</td>
+                                <td className="p-2 font-mono font-bold">{m.docNo}</td>
+                                <td className="p-2 text-start font-bold">{m.desc}</td>
+                                <td className="p-2 font-black text-emerald-600">{m.inQty ?? "—"}</td>
+                                <td className="p-2">{m.inPrice != null ? money(m.inPrice) : "—"}</td>
+                                <td className="p-2 font-black text-rose-600">{m.outQty ?? "—"}</td>
+                                <td className="p-2">{m.outPrice != null ? money(m.outPrice) : "—"}</td>
+                                <td className="p-2 font-black">{m.balance}</td>
+                              </tr>
+                            ))}
+                            <tr className="bg-slate-50 border-t">
+                              <td className="p-2 font-black text-orange-600" colSpan={3}>{isAr ? "إجماليات:" : "Totals:"}</td>
+                              <td className="p-2 font-black text-emerald-600">{inTotal}</td>
+                              <td className="p-2">—</td>
+                              <td className="p-2 font-black text-rose-600">{outTotal}</td>
+                              <td className="p-2">—</td>
+                              <td className="p-2 font-black">{Number(viewingItem.qty) || 0}</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+
+                  {viewTab === "offers" && (
+                    <div className="border border-slate-200 rounded-[6px] overflow-x-auto">
+                      <table className="w-full text-[12px] text-center min-w-[980px]">
+                        <thead className="bg-[#0a1945] text-white">
                           <tr>
-                            <th className="p-3 text-start font-bold uppercase text-[10px] tracking-wider">{isAr ? "الصنف" : "Item"}</th>
-                            <th className="p-3 w-32 text-center font-bold uppercase text-[10px] tracking-wider">{isAr ? "الكمية" : "Qty"}</th>
+                            <th className="p-2">{isAr ? "التاريخ" : "Date"}</th>
+                            <th className="p-2">{isAr ? "رقم مستند" : "Doc"}</th>
+                            <th className="p-2">{isAr ? "نوع المستند" : "Type"}</th>
+                            <th className="p-2">{isAr ? "كمية" : "Qty"}</th>
+                            <th className="p-2">{isAr ? "سعر شراء سابق" : "Prev cost"}</th>
+                            <th className="p-2">{isAr ? "سعر بيع سابق" : "Prev sell"}</th>
+                            <th className="p-2">{isAr ? "زيادة / خصم" : "Change"}</th>
+                            <th className="p-2">{isAr ? "شراء حالي" : "Cost"}</th>
+                            <th className="p-2">{isAr ? "سعر البيع" : "Sell"}</th>
+                            <th className="p-2">{isAr ? "سعر العرض" : "Offer"}</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-50">
-                          {viewingItem.components.map((c: any, idx: number) => {
-                            const prod = products.find(p => p.id === c.productId);
-                            return (
-                              <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
-                                <td className="p-3 font-medium text-slate-700">{prod ? (isAr ? prod.nameAr || prod.name : prod.nameEn || prod.name) : "Unknown"}</td>
-                                <td className="p-3 text-center">
-                                  <span className="px-3 py-1 bg-slate-100 rounded-full text-xs font-bold text-slate-600">
-                                    {c.qty}
-                                  </span>
-                                </td>
-                              </tr>
-                            );
-                          })}
+                        <tbody>
+                          {offerRows.length === 0 ? (
+                            <tr><td colSpan={10} className="p-6 text-slate-400 font-bold">{isAr ? "لا توجد خصومات أو عروض مسجلة على هذا الصنف" : "No discounts or offers on this item"}</td></tr>
+                          ) : offerRows.map((row, idx) => (
+                            <tr key={idx} className="border-t border-slate-100">
+                              <td className="p-2 font-mono">{row.date || "—"}</td>
+                              <td className="p-2 font-mono font-bold">{row.docNo}</td>
+                              <td className="p-2 font-bold">{row.docType}</td>
+                              <td className="p-2 font-black">{row.qty}</td>
+                              <td className="p-2">{money(row.prevBuy)}</td>
+                              <td className="p-2">{money(row.prevSell)}</td>
+                              <td className="p-2 font-black text-orange-600">{row.change || "—"}</td>
+                              <td className="p-2 text-emerald-700 font-bold">{money(row.buy)}</td>
+                              <td className="p-2">{money(row.sell)}</td>
+                              <td className="p-2 font-black text-rose-600">{money(row.offer)}</td>
+                            </tr>
+                          ))}
                         </tbody>
                       </table>
                     </div>
-                  </div>
+                  )}
+                </div>
 
-                  <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-4">
-                    <h5 className="font-bold text-slate-700">{isAr ? "خيارات الطباعة" : "Printing Options"}</h5>
-                    <div className="flex flex-col gap-3">
-                      <select 
-                        value={printType}
-                        onChange={(e) => setPrintType(e.target.value as any)}
-                        className="w-full bg-white border border-slate-200 rounded-xl p-3 text-sm font-bold text-slate-700 focus:border-orange-500 outline-none shadow-sm"
-                      >
-                        <option value="thermal">{isAr ? 'طباعة حرارية (80mm)' : 'Thermal Printing (80mm)'}</option>
-                        <option value="a4">{isAr ? 'طباعة A4' : 'A4 Printing'}</option>
-                        <option value="a5">{isAr ? 'طباعة A5' : 'A5 Printing'}</option>
-                      </select>
-                      
-                      <div className="flex gap-3">
-                        <button 
-                          onClick={handlePrint}
-                          className="flex-1 bg-orange-500 text-white py-3 rounded-lg font-black hover:bg-orange-600 transition-all flex items-center justify-center gap-2 shadow-lg shadow-orange-200"
-                        >
-                          <Printer className="w-4 h-4" />
-                          {isAr ? "طباعة" : "Print"}
-                        </button>
-                        <button 
-                          onClick={() => setIsViewModalOpen(false)}
-                          className="flex-1 bg-slate-200 text-slate-700 py-3 rounded-lg font-black hover:bg-slate-300 transition-all"
-                        >
-                          {isAr ? "خروج" : "Close"}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                <div className="px-4 h-[52px] bg-[#f8fafc] border-t border-slate-200 flex items-center shrink-0">
+                  <button type="button" onClick={() => setIsViewModalOpen(false)} className="h-9 px-4 rounded-[6px] border border-rose-200 text-rose-600 bg-white text-[12px] font-black">
+                    {isAr ? "← إلغاء ورجوع" : "← Cancel and back"}
+                  </button>
                 </div>
               </motion.div>
             </div>
-          )}
+            );
+          })()}
         </AnimatePresence>
 
         {/* Custom Toast */}
@@ -1103,6 +1546,7 @@ export function CompositeItemsTab({ lang, products, compositeItems, setComposite
             items={[]}
             setViewingProduct={(p) => {
               setViewingItem(p);
+              setViewTab('data');
               setIsViewModalOpen(true);
             }}
             openEditProductModal={(p) => handleEditComposite(p)}

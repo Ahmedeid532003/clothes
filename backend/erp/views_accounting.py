@@ -1,3 +1,5 @@
+from erp.db import erp_alias
+from django.db import IntegrityError
 from django.db.utils import OperationalError, ProgrammingError
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
@@ -26,8 +28,11 @@ class ExpenseTypeListCreateView(APIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         try:
-            accounting_service.ensure_default_expense_types()
-            return Response(accounting_service.list_expense_types_flat())
+            # بذور أول مرة فقط — لا تُعاد بعد حذف المستخدم (soft delete)
+            if not accounting_service.expense_types_any_exist():
+                accounting_service.ensure_default_expense_types()
+            rows = accounting_service.list_expense_types_flat()
+            return Response(rows)
         except (ProgrammingError, OperationalError):
             return Response(
                 {"detail": _MIGRATION_HINT, "code": "expense_types_not_migrated"},
@@ -54,6 +59,11 @@ class ExpenseTypeListCreateView(APIView):
         except ValidationError as exc:
             detail = exc.detail if hasattr(exc, "detail") else str(exc)
             return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
+        except IntegrityError:
+            return Response(
+                {"detail": "تعذر حفظ البند بسبب تكرار الكود أو الاسم."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         except (ProgrammingError, OperationalError):
             return Response(
                 {"detail": _MIGRATION_HINT, "code": "expense_types_not_migrated"},
@@ -73,7 +83,7 @@ class ExpenseTypeDetailView(APIView):
 
     def patch(self, request, pk):
         try:
-            item = GeneralExpenseType.objects.using("tenant").get(pk=pk, is_active=True)
+            item = GeneralExpenseType.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except GeneralExpenseType.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         accounting_service.update_expense_type(item, data=request.data)
@@ -83,7 +93,7 @@ class ExpenseTypeDetailView(APIView):
 
     def delete(self, request, pk):
         try:
-            item = GeneralExpenseType.objects.using("tenant").get(pk=pk, is_active=True)
+            item = GeneralExpenseType.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except GeneralExpenseType.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         accounting_service.soft_delete_expense_type(item)

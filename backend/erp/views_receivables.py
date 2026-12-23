@@ -1,3 +1,4 @@
+from erp.db import erp_alias
 """واجهات ذمم العملاء — لوحة CRM، تأخيرات، أقساط."""
 
 from rest_framework import status
@@ -14,8 +15,6 @@ class CustomerCrmDashboardView(APIView):
     customer_pages = ("customer-dashboard", "customers", "customer-arrears")
 
     def get(self, request):
-        if ReceivableInvoice.objects.using("tenant").count() == 0:
-            receivable_service.seed_receivables_demo()
         return Response(receivable_service.crm_dashboard())
 
 
@@ -25,8 +24,6 @@ class CustomerArrearsView(APIView):
     required_action = "view"
 
     def get(self, request):
-        if ReceivableInvoice.objects.using("tenant").count() == 0:
-            receivable_service.seed_receivables_demo()
         return Response(
             receivable_service.arrears_report(
                 salesperson_id=request.query_params.get("salesperson"),
@@ -99,15 +96,18 @@ class InstallmentPlanListView(APIView):
     required_action = "view"
 
     def get(self, request):
-        if ReceivableInvoice.objects.using("tenant").count() == 0:
-            receivable_service.seed_receivables_demo()
         active_only = request.query_params.get("active") in ("1", "true", "yes")
         return Response(receivable_service.list_installment_plans(active_only=active_only))
 
     def post(self, request):
         self.required_action = "update"
+        actor = (
+            getattr(request.user, "full_name", None)
+            or getattr(request.user, "username", None)
+            or ""
+        )
         return Response(
-            receivable_service.create_installment_plan(request.data),
+            receivable_service.create_installment_plan(request.data, actor_name=str(actor)),
             status=status.HTTP_201_CREATED,
         )
 
@@ -123,6 +123,11 @@ class InstallmentPlanDetailView(APIView):
     def patch(self, request, pk):
         self.required_action = "update"
         return Response(receivable_service.update_installment_plan(pk, request.data))
+
+    def delete(self, request, pk):
+        self.required_action = "update"
+        receivable_service.delete_installment_plan(pk)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class InstallmentPlanPreviewView(APIView):

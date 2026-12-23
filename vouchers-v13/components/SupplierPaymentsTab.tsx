@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import {
   Users, Plus, Search, X, Settings, LayoutGrid, List, Filter, Eye, Edit2, Trash2,
   MoreVertical, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Save, RotateCcw,
-  Printer, Download, CheckCircle2, FileText, User,
+  Printer, Download, CheckCircle2, FileText, User, GripVertical, Check,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
@@ -12,11 +13,26 @@ import { SupplierDetailsModal } from './SupplierDetailsModal';
 import { SupplierStatementParamsPopup, type StatementParams } from './SupplierStatementParamsPopup';
 import { SupplierStatementReport } from './SupplierStatementReport';
 import { ExportShareModal } from './ExportShareModal';
+import {
+  loadSupplierPaymentNotes,
+  persistSupplierPaymentNote,
+} from '@/lib/canvas/accountingPersistence';
+import { fetchSuppliers, fetchSupplierAccountStatement } from '@/lib/api/inventory';
+import { cancelSupplierPayment } from '@/lib/api/suppliers';
 
 type Lang = 'ar' | 'en';
 type CheckRow = { id: string; checkNo: string; dueDate: string; accountNo: string; checkAmount: string };
 type DocType = 'نقدى' | 'شيك' | 'حافظه شيكات';
-type ColKey = 'documentNo' | 'supplierName' | 'documentDate' | 'documentValue' | 'documentType' | 'user' | 'balance' | 'group' | 'phone' | 'contactPerson';
+type ColKey =
+  | 'documentNo' | 'supplierName' | 'documentDate' | 'documentValue' | 'documentType' | 'user'
+  | 'supplierNameAlt' | 'type' | 'group' | 'phone' | 'whatsapp' | 'inventoryDay'
+  | 'address' | 'contactPerson' | 'checkName' | 'departments' | 'balance' | 'status';
+
+const COLUMN_ORDER: ColKey[] = [
+  'documentNo', 'supplierName', 'documentDate', 'documentValue', 'documentType', 'user',
+  'supplierNameAlt', 'type', 'group', 'phone', 'whatsapp', 'inventoryDay',
+  'address', 'contactPerson', 'checkName', 'departments', 'balance', 'status',
+];
 
 type PaymentNote = {
   id: string; name: string; type: string; groupId: string; phone: string; whatsapp: string;
@@ -29,17 +45,38 @@ type PaymentNote = {
   printShortName?: boolean;
   showInSalesAsCustomer?: boolean;
   profitMargin?: number;
+  supplierId?: string;
 };
 
-const SUPPLIER_NAMES = [
-  'مؤسسة النساجون الراقية','شركة الدلتا للأقمشة والمفروشات','مصنع الأهرام للغزل والنسيج',
-  'مكتب السلام للملابس الجاهزة','مصنع تبارك فاشون للملابس','مؤسسة الأمل للتوريدات التجارية',
-  'شركة النور العالمية للمنسوجات','مصنع الصفا كيدز للأطفال','مكتب الرضا للتوكيلات التجارية',
-  'مؤسسة التوفيق للملابس الرجالية','مصنع الفجر تكستايل للقطنيات','شركة الأندلس للأزياء العصرية',
-  'مكتب الشروق للمستلزمات','مصنع الوفاء كلاسيك','مؤسسة الياسمين للتجارة والتوزيع',
-  'شركة الحمد للمستوردات','مصنع بركة تكس للملابس','مكتب الإيمان للمصنوعات الجلدية',
-  'شركة طيبة للأقمشة الفاخرة','مؤسسة القدس للتوريدات العامة',
-];
+function methodToDocType(method: string): DocType {
+  const value = String(method || '').toLowerCase();
+  if (value === 'cheque') return 'شيك';
+  if (value === 'promissory_note' || value === 'other_papers') return 'حافظه شيكات';
+  return 'نقدى';
+}
+
+function formatMoney(value: number, isAr: boolean) {
+  const amount = Number(value) || 0;
+  const text = amount.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  return isAr ? `${text} م` : `${text} EGP`;
+}
+
+async function loadSupplierBalances(ids: string[]): Promise<Record<string, number>> {
+  const unique = Array.from(new Set(ids.filter(Boolean)));
+  const pairs = await Promise.all(
+    unique.map(async (id) => {
+      try {
+        const statement = await fetchSupplierAccountStatement({ supplier: id, view: 'general' });
+        return [id, Number(statement.summary?.closing_balance) || 0] as const;
+      } catch {
+        return [id, 0] as const;
+      }
+    }),
+  );
+  return Object.fromEntries(pairs);
+}
+
+const SUPPLIER_NAMES = [];
 const DAYS = ['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
 const GROUPS = [
   { id: 'grp-1', nameAr: 'امانات', nameEn: 'Consignments' },
@@ -59,64 +96,37 @@ const COL_LABELS: Record<ColKey, { en: string; ar: string }> = {
   documentValue: { en: 'Amount', ar: 'قيمة الإذن' },
   documentType: { en: 'Payment Method', ar: 'طريقة الدفع' },
   user: { en: 'User', ar: 'المستخدم' },
-  balance: { en: 'Current Balance', ar: 'الرصيد الحالي' },
+  supplierNameAlt: { en: 'Supplier Name', ar: 'اسم المورد' },
+  type: { en: 'Type', ar: 'النوع' },
   group: { en: 'Group', ar: 'المجموعة' },
   phone: { en: 'Phone', ar: 'الهاتف' },
+  whatsapp: { en: 'WhatsApp', ar: 'واتساب' },
+  inventoryDay: { en: 'Inventory Day', ar: 'يوم الجرد' },
+  address: { en: 'Address', ar: 'العنوان' },
   contactPerson: { en: 'Contact Person', ar: 'المسؤول' },
+  checkName: { en: 'Check Name', ar: 'اسم الشيكات' },
+  departments: { en: 'Departments', ar: 'الأقسام' },
+  balance: { en: 'Current Balance', ar: 'الرصيد الحالي' },
+  status: { en: 'Status', ar: 'الحالة' },
 };
 const DEFAULT_COLS: Record<ColKey, boolean> = {
-  documentNo: true, supplierName: true, documentType: true, documentValue: true, documentDate: true,
-  group: false, phone: false, contactPerson: false, user: false, balance: true,
+  documentNo: true, supplierName: true, documentDate: true, documentValue: true, documentType: true,
+  user: false, supplierNameAlt: false, type: false, group: false, phone: false, whatsapp: false,
+  inventoryDay: false, address: false, contactPerson: false, checkName: false, departments: false,
+  balance: true, status: false,
 };
 
 function emptyCheck(): CheckRow {
   return { id: String(Date.now()), checkNo: '', dueDate: '', accountNo: '', checkAmount: '' };
 }
 function typeLabel(t: string, isAr: boolean) {
-  if (t === 'نقدى') return isAr ? 'نقدى' : 'Cash';
+  if (t === 'نقدى') return isAr ? 'نقدي' : 'Cash';
   if (t === 'شيك') return isAr ? 'شيك' : 'Check';
   return isAr ? 'حافظه شيكات' : 'Check Portfolio';
 }
 function buildInitialNotes(isAr: boolean): PaymentNote[] {
-  const types = ['مكتب', 'مصنع', 'مكتب + مصنع'];
-  const discounts = ['5000', '25850', '15000', '12000'];
-  const statuses = ['نشط', 'نشط', 'نشط', 'نشط', 'غير نشط', 'عليه مديونيه'];
-  return SUPPLIER_NAMES.map((name, a) => {
-    const status = statuses[a % statuses.length];
-    const documentType = (a % 3 === 0 ? 'نقدى' : a % 3 === 1 ? 'شيك' : 'حافظه شيكات') as DocType;
-    const documentValue = 1500 + ((a * 1373) % 5000);
-    const isWalletTransfer = documentType === 'نقدى' && a % 2 === 0;
-    let checks: CheckRow[] = [];
-    if (documentType === 'شيك') {
-      checks = [{ id: `chk-${a}-1`, checkNo: `CHK-${7700 + a}`, dueDate: '2026-06-30', accountNo: '222550 حساب بنك مصر', checkAmount: String(documentValue) }];
-    } else if (documentType === 'حافظه شيكات') {
-      const c1 = Math.round(documentValue * 0.45);
-      checks = [
-        { id: `chk-${a}-1`, checkNo: `CHK-${7700 + a * 2}`, dueDate: '2026-06-30', accountNo: '222550 حساب بنك مصر', checkAmount: String(c1) },
-        { id: `chk-${a}-2`, checkNo: `CHK-${7701 + a * 2}`, dueDate: '2026-07-30', accountNo: 'حساب البنك الاهلى 1', checkAmount: String(documentValue - c1) },
-      ];
-    }
-    const groupId = ['grp-1', 'grp-2', 'grp-3', 'grp-4'][a % 4];
-    const groupObj = GROUPS.find((g) => g.id === groupId);
-    const phone = `01${String(100000000 + ((a * 47321) % 900000000)).slice(0, 9)}`;
-    return {
-      id: `supp-${a + 1}`, name, type: types[a % types.length], groupId, phone, whatsapp: phone,
-      inventoryDay: DAYS[a % DAYS.length], autoSendInventory: status === 'نشط',
-      address: `المنطقة الصناعية، بلوك ${a + 1}، القاهرة`, contactPerson: `أ / محمد السعيد (مندوب ${a + 1})`,
-      checkName: discounts[a % discounts.length], departments: a % 3 === 0 ? ['حريمى', 'رجالى'] : ['اطفال'],
-      documentNo: String(123456 + a), supplierName: name, documentValue, documentDate: '2026-03-01',
-      documentType, isWalletTransfer,
-      selectedWallet: isWalletTransfer ? (isAr ? WALLETS[0].ar : WALLETS[0].en) : '',
-      checks, notes: a % 2 === 0 ? 'دفعة نقدية تحت حساب توريدات الموسم' : 'سداد مستحقات فواتير موردين',
-      user: 'أحمد علي', balance: 15000 + ((a * 4200) % 85000),
-      group: groupObj ? (isAr ? groupObj.nameAr : groupObj.nameEn) : isAr ? 'غير محدد' : 'Unassigned',
-      status,
-      shortName: name.split(' ')[0] || name,
-      printShortName: true,
-      showInSalesAsCustomer: true,
-      profitMargin: [35, 40, 45, 50, 30][a % 5],
-    };
-  });
+  return [];
+
 }
 
 
@@ -128,30 +138,47 @@ function ColumnsModal({ open, onClose, visible, onApply, lang }: {
   const [draft, setDraft] = useState(visible);
   useEffect(() => { if (open) setDraft(visible); }, [open, visible]);
   if (!open) return null;
-  const keys = Object.keys(COL_LABELS) as ColKey[];
+  const enabled = COLUMN_ORDER.filter((key) => draft[key]).length;
+  const allOn = enabled === COLUMN_ORDER.length;
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs" onClick={onClose} dir={isAr ? 'rtl' : 'ltr'}>
-      <div className="bg-white rounded-[8px] w-full max-w-md border border-gray-200 shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="bg-[#FF6900] h-[45px] px-4 flex items-center justify-between text-white">
-          <div>
-            <h3 className="font-black text-sm">{isAr ? 'شاشة تخصيص الأعمدة' : 'Customize Columns'}</h3>
-            <p className="text-[10px] text-white/80 font-bold">{isAr ? 'أذون دفع موردين' : 'Supplier Payment Notes'}</p>
+      <div className="bg-white rounded-[8px] w-full max-w-3xl lg:max-w-4xl border border-gray-200 shadow-2xl overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="bg-[#FF6900] text-white h-[56px] px-4 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center shrink-0"><Settings size={18} className="text-white" /></div>
+            <div className="flex flex-col justify-center">
+              <h3 className="text-[14px] font-black text-white leading-tight">{isAr ? 'شاشة تخصيص الأعمدة' : 'Customize Columns'}</h3>
+              <span className="text-[11px] text-white/95 font-bold leading-tight mt-0.5">{isAr ? 'قائمة الموردين' : 'Suppliers List'}</span>
+            </div>
           </div>
-          <button type="button" onClick={onClose} className="w-6 h-6 rounded-[5px] bg-white/20 hover:bg-white/30 flex items-center justify-center"><X size={14} /></button>
+          <button type="button" onClick={onClose} className="p-1.5 hover:bg-white/20 text-white rounded-lg" title={isAr ? 'إغلاق' : 'Close'}><X size={18} /></button>
         </div>
-        <div className="p-4 space-y-2 max-h-[50vh] overflow-y-auto">
-          {keys.map((key) => (
-            <label key={key} className="flex items-center gap-2 py-1.5 cursor-pointer select-none">
-              <input type="checkbox" checked={!!draft[key]} onChange={() => setDraft((p) => ({ ...p, [key]: !p[key] }))} className="w-4 h-4 accent-[#FF6900] cursor-pointer" />
-              <span className="text-xs font-bold text-slate-700">{isAr ? COL_LABELS[key].ar : COL_LABELS[key].en}</span>
-            </label>
-          ))}
+        <div className="p-4 sm:p-5 bg-white">
+          <div className="flex items-center justify-between mb-3 px-0.5">
+            <p className="text-xs font-bold text-slate-500">{isAr ? 'اختر الأعمدة المراد إظهارها في الجدول:' : 'Select columns to display:'}</p>
+            <span className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">{isAr ? `${enabled} من ${COLUMN_ORDER.length} أعمدة مفعلة` : `${enabled} of ${COLUMN_ORDER.length}`}</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+            {COLUMN_ORDER.map((key) => {
+              const on = !!draft[key];
+              return (
+                <button key={key} type="button" onClick={() => setDraft((prev) => ({ ...prev, [key]: !prev[key] }))} className={cn('h-[38px] px-3 rounded-[5px] border transition-all flex items-center gap-2.5 select-none cursor-pointer text-start', on ? 'border-[#FF6900] bg-orange-50/40 text-[#FF6900]' : 'border-transparent bg-slate-50 text-slate-700 hover:bg-slate-100')}>
+                  <GripVertical size={15} className={cn('shrink-0', on ? 'text-[#FF6900]' : 'text-slate-400')} />
+                  <span className={cn('text-[12px] font-bold truncate flex-1 leading-none', on ? 'text-[#FF6900]' : 'text-slate-700')}>{isAr ? COL_LABELS[key].ar : COL_LABELS[key].en}</span>
+                  {on && <Check size={14} className="text-[#FF6900] shrink-0 stroke-[2.5]" />}
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <div className="px-4 py-3 border-t border-gray-200 flex items-center justify-between gap-2 bg-[#f3f4f6]">
-          <button type="button" onClick={() => setDraft({ ...DEFAULT_COLS })} className="h-[32px] px-3 rounded-[5px] text-xs font-bold border border-gray-300 bg-white text-slate-700">{isAr ? 'إعادة' : 'Reset'}</button>
-          <div className="flex gap-2">
-            <button type="button" onClick={onClose} className="h-[32px] px-3 rounded-[5px] text-xs font-bold border border-gray-300 bg-white text-slate-700">{isAr ? 'إلغاء' : 'Cancel'}</button>
-            <button type="button" onClick={() => { onApply(draft); onClose(); }} className="h-[32px] px-3 rounded-[5px] text-xs font-black text-white bg-[#FF6900] hover:bg-[#e65c00]">{isAr ? 'تطبيق' : 'Apply'}</button>
+        <div className="bg-[#f3f4f6] px-4 h-[46px] border-t border-gray-200 flex items-center justify-between shrink-0">
+          <label className="flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" checked={allOn} onChange={() => { const next = !allOn; const updated = { ...draft }; COLUMN_ORDER.forEach((key) => { updated[key] = next; }); setDraft(updated); }} className="h-4 w-4 cursor-pointer accent-[#FF6900]" />
+            <span className="text-xs font-bold text-slate-700">{isAr ? 'اختيار الكل' : 'Select All'}</span>
+          </label>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onClose} className="h-[32px] px-3.5 border border-red-100 text-red-500 bg-red-50/50 hover:bg-red-50 rounded-[8px] text-xs font-bold flex items-center gap-1.5">{isAr ? 'الغاء ورجوع' : 'Cancel'}{isAr ? <ChevronLeft size={13} /> : <ChevronRight size={13} />}</button>
+            <button type="button" onClick={() => { onApply(draft); onClose(); }} className="h-[32px] px-4 bg-[#FF6900] hover:bg-[#e05d00] text-white rounded-[8px] text-xs font-bold flex items-center gap-1.5"><Check size={14} />{isAr ? 'تطبيق' : 'Apply'}</button>
           </div>
         </div>
       </div>
@@ -162,7 +189,75 @@ function ColumnsModal({ open, onClose, visible, onApply, lang }: {
 export function SupplierPaymentsTab({ lang }: { lang: Lang }) {
   const isAr = lang === 'ar';
   const [rows, setRows] = useState<PaymentNote[]>(() => buildInitialNotes(true));
+  const [supplierNames, setSupplierNames] = useState<string[]>(SUPPLIER_NAMES as string[]);
+  const [supplierIdByName, setSupplierIdByName] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [notes, suppliers] = await Promise.all([
+          loadSupplierPaymentNotes(),
+          fetchSuppliers(),
+        ]);
+        if (cancelled) return;
+        const idMap: Record<string, string> = {};
+        setSupplierNames(
+          suppliers.map((s) => {
+            const name = s.name_ar || s.name_en || s.code;
+            idMap[name] = s.id;
+            return name;
+          }),
+        );
+        setSupplierIdByName(idMap);
+        const visibleNotes = notes.filter((n: any) => n.status !== 'cancelled' && n.status !== 'draft');
+        const balances = await loadSupplierBalances(visibleNotes.map((n: any) => String(n.supplierId || '')));
+        if (cancelled) return;
+        const supplierById = Object.fromEntries(suppliers.map((s) => [s.id, s]));
+        setRows(
+          visibleNotes.map((n: any) => {
+            const supplier = supplierById[String(n.supplierId || '')];
+            const profile = (supplier?.profile_data || {}) as Record<string, unknown>;
+            return {
+            id: n.id,
+            name: n.supplierName,
+            type: supplier?.supplier_type_name || '',
+            groupId: supplier?.supplier_group || '',
+            phone: supplier?.phone || '',
+            whatsapp: supplier?.whatsapp || '',
+            inventoryDay: supplier?.weekly_inventory_day || '',
+            autoSendInventory: false,
+            address: String(profile.address || profile.address_ar || ''),
+            contactPerson: supplier?.contact_name || '',
+            checkName: n.supplierName,
+            departments: supplier?.supplier_department_name ? [supplier.supplier_department_name] : [],
+            documentNo: n.code,
+            supplierName: n.supplierName,
+            documentValue: n.amount,
+            documentDate: n.paymentDate,
+            documentType: methodToDocType(n.paymentMethod),
+            isWalletTransfer: false,
+            selectedWallet: '',
+            checks: [],
+            notes: n.notes || '',
+            user: n.createdByName || '',
+            balance: balances[String(n.supplierId || '')] || 0,
+            group: supplier?.supplier_group_name || '',
+            status: n.status === 'approved' ? 'نشط' : (n.status || 'نشط'),
+            supplierId: n.supplierId,
+          };
+          }),
+        );
+      } catch (err) {
+        console.error(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'table' | 'cards'>(() => (typeof window !== 'undefined' && window.innerWidth < 768 ? 'cards' : 'table'));
   const [advOpen, setAdvOpen] = useState(false);
@@ -221,8 +316,13 @@ export function SupplierPaymentsTab({ lang }: { lang: Lang }) {
       return true;
     });
     list = [...list].sort((a, b) => {
-      const av = (a[sortKey] ?? '') as any;
-      const bv = (b[sortKey] ?? '') as any;
+      const sortValue = (row: PaymentNote) => {
+        if (sortKey === 'supplierNameAlt') return row.supplierName;
+        if (sortKey === 'departments') return (row.departments || []).join('، ');
+        return ((row as any)[sortKey] ?? '') as any;
+      };
+      const av = sortValue(a);
+      const bv = sortValue(b);
       if (av < bv) return sortDir === 'asc' ? -1 : 1;
       if (av > bv) return sortDir === 'asc' ? 1 : -1;
       return 0;
@@ -264,44 +364,116 @@ export function SupplierPaymentsTab({ lang }: { lang: Lang }) {
     setModalOpen(true); setMenuId(null);
   };
   const openView = (nt: PaymentNote) => { setViewing(nt); setViewOpen(true); setMenuId(null); };
-  const onDelete = (id: string) => {
-    if (!confirm(isAr ? 'هل أنت متأكد من حذف إذن الدفع هذا؟' : 'Are you sure you want to delete this payment note?')) return;
-    setRows((prev) => prev.filter((r) => r.id !== id)); setMenuId(null);
-    notify(isAr ? 'تم حذف إذن الدفع بنجاح' : 'Payment note deleted successfully');
-  };
-  const onSave = () => {
-    if (!supplierName) { alert(isAr ? 'يرجى اختيار المورد.' : 'Please select a supplier.'); return; }
-    const value = Number(documentValue) || (checksTotal > 0 ? checksTotal : 1500);
-    if (editingId) {
-      setRows((prev) => prev.map((nt) => nt.id === editingId ? { ...nt, name: supplierName, supplierName, documentValue: value, documentType, isWalletTransfer, selectedWallet, checks, notes, documentDate: date } : nt));
-      notify(isAr ? 'تم تحديث إذن الدفع بنجاح' : 'Payment note updated successfully');
-    } else {
-      const nt: PaymentNote = {
-        id: `PAY-${Date.now()}`, name: supplierName, type: 'مكتب', groupId: '', phone: '01012344321', whatsapp: '01012344321',
-        inventoryDay: 'السبت', autoSendInventory: true, address: 'القاهرة', contactPerson: 'مسؤول المبيعات', checkName: supplierName,
-        departments: ['حريمى'], documentNo: String(123456 + rows.length), supplierName, documentValue: value, documentDate: date,
-        documentType, isWalletTransfer, selectedWallet, checks, notes, user: 'أحمد علي', balance: 0,
-        group: isAr ? 'غير محدد' : 'Unassigned', status: 'نشط',
-      };
-      setRows((prev) => [nt, ...prev]);
-      notify(isAr ? 'تم حفظ إذن الدفع بنجاح' : 'Payment note saved successfully');
+  const onDelete = async (id: string) => {
+    if(!(await confirmDelete(isAr ? 'هل أنت متأكد من حذف إذن الدفع هذا؟' : 'Are you sure you want to delete this payment note?')))return;
+    try {
+      const removed = rows.find((r) => r.id === id);
+      await cancelSupplierPayment(id);
+      const supplierId = String(removed?.supplierId || '');
+      const balances = supplierId ? await loadSupplierBalances([supplierId]) : {};
+      setRows((prev) => prev.filter((r) => r.id !== id).map((r) => (supplierId && r.supplierId === supplierId ? { ...r, balance: balances[supplierId] || 0 } : r))); setMenuId(null);
+      notify(isAr ? 'تم حذف إذن الدفع بنجاح' : 'Payment note deleted successfully');
+    } catch (err: any) {
+      notify(String(err?.message || err || (isAr ? 'فشل حذف إذن الدفع' : 'Failed to delete payment note')));
     }
-    resetForm();
+  };
+  const onSave = async () => {
+    if (!supplierName) { alert(isAr ? 'يرجى اختيار المورد.' : 'Please select a supplier.'); return; }
+    const value = Number(documentValue) || (checksTotal > 0 ? checksTotal : 0);
+    if (!value || value <= 0) {
+      alert(isAr ? 'أدخل مبلغاً صالحاً' : 'Enter a valid amount');
+      return;
+    }
+    if (editingId) {
+      alert(isAr ? 'تعديل إذن دفع معتمد غير متاح — أنشئ إذناً جديداً' : 'Editing approved payments is not supported');
+      return;
+    }
+    try {
+      const method =
+        documentType === 'شيك' || documentType === 'حافظه شيكات' ? 'cheque' : 'cash';
+      const saved: any = await persistSupplierPaymentNote({
+        supplierName,
+        supplierId: supplierIdByName[supplierName],
+        amount: value,
+        paymentDate: date,
+        paymentMethod: method,
+        notes,
+      });
+      const supplierId = String(saved.supplierId || supplierIdByName[supplierName] || '');
+      const balances = await loadSupplierBalances([supplierId]);
+      const nextBalance = balances[supplierId] || 0;
+      const nt: PaymentNote = {
+        id: saved.id,
+        name: saved.supplierName || supplierName,
+        type: 'مكتب',
+        groupId: '',
+        phone: '',
+        whatsapp: '',
+        inventoryDay: 'السبت',
+        autoSendInventory: false,
+        address: '',
+        contactPerson: '',
+        checkName: saved.supplierName || supplierName,
+        departments: [],
+        documentNo: saved.code || String(saved.id),
+        supplierName: saved.supplierName || supplierName,
+        documentValue: Number(saved.amount) || value,
+        documentDate: saved.paymentDate || date,
+        documentType: methodToDocType(saved.paymentMethod || (documentType === 'نقدى' ? 'cash' : 'cheque')),
+        isWalletTransfer,
+        selectedWallet,
+        checks,
+        notes: saved.notes || notes,
+        user: '',
+        balance: nextBalance,
+        group: isAr ? 'غير محدد' : 'Unassigned',
+        status: saved.status || 'نشط',
+        supplierId,
+      };
+      setRows((prev) => [nt, ...prev.map((row) => (row.supplierId === supplierId ? { ...row, balance: nextBalance } : row))]);
+      notify(isAr ? 'تم حفظ إذن الدفع بنجاح' : 'Payment note saved successfully');
+      resetForm();
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message || (isAr ? 'فشل حفظ إذن الدفع' : 'Failed to save payment note'));
+    }
   };
   const addCheck = () => setChecks((prev) => [...prev, { ...emptyCheck(), id: String(Date.now()) }]);
   const removeCheck = (id: string) => { if (checks.length > 1) setChecks((prev) => prev.filter((c) => c.id !== id)); };
   const updateCheck = (id: string, field: keyof CheckRow, value: string) => setChecks((prev) => prev.map((c) => (c.id === id ? { ...c, [field]: value } : c)));
   const toggleSelect = (id: string) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  const visibleColCount = (Object.keys(visible) as ColKey[]).filter((k) => visible[k]).length + 1;
+  const visibleColCount = COLUMN_ORDER.filter((k) => visible[k]).length + 1;
+  const cellText = (row: PaymentNote, key: ColKey) => {
+    if (key === 'documentNo') return row.documentNo;
+    if (key === 'supplierName' || key === 'supplierNameAlt') return row.supplierName;
+    if (key === 'documentDate') return row.documentDate;
+    if (key === 'documentValue') return formatMoney(row.documentValue, isAr);
+    if (key === 'documentType') return typeLabel(row.documentType, isAr);
+    if (key === 'user') return row.user || '—';
+    if (key === 'type') return row.type || '—';
+    if (key === 'group') return row.group || '—';
+    if (key === 'phone') return row.phone || '—';
+    if (key === 'whatsapp') return row.whatsapp || '—';
+    if (key === 'inventoryDay') return row.inventoryDay || '—';
+    if (key === 'address') return row.address || '—';
+    if (key === 'contactPerson') return row.contactPerson || '—';
+    if (key === 'checkName') return row.checkName || '—';
+    if (key === 'departments') return row.departments?.length ? row.departments.join('، ') : '—';
+    if (key === 'balance') return formatMoney(row.balance, isAr);
+    if (key === 'status') return row.status || '—';
+    return '—';
+  };
+  const rangeFrom = filtered.length === 0 ? 0 : startIdx + 1;
+  const rangeTo = Math.min(startIdx + pageSize, filtered.length);
 
 
   const actionsMenu = (row: PaymentNote) => (
     <div className="relative inline-block" onClick={(e) => e.stopPropagation()}>
-      <button type="button" onClick={() => setMenuId(menuId === row.id ? null : row.id)} className="w-7 h-7 rounded-[6px] border border-gray-300 bg-white hover:border-orange-400 text-slate-600 flex items-center justify-center">
-        <MoreVertical size={14} />
+      <button type="button" onClick={() => setMenuId(menuId === row.id ? null : row.id)} className="w-7 h-7 rounded-[4px] text-slate-500 hover:text-[#FF6900] hover:bg-orange-50 flex items-center justify-center" title={isAr ? 'خيارات' : 'Options'}>
+        <MoreVertical size={15} />
       </button>
       {menuId === row.id && (
-        <div className={cn('absolute z-50 mt-1 w-52 bg-white border border-gray-200 rounded-[8px] shadow-xl overflow-hidden', isAr ? 'left-0' : 'right-0')}>
+        <div className="absolute z-50 mt-1 w-52 bg-white border border-gray-200 rounded-[8px] shadow-xl overflow-hidden right-0">
           <button type="button" onClick={() => openView(row)} className="w-full px-3 py-2 text-start hover:bg-orange-50 flex items-center gap-2 text-xs font-bold text-slate-700"><Eye size={13} className="text-orange-500" />{isAr ? 'عرض إذن الدفع' : 'View Payment Note'}</button>
           <button type="button" onClick={() => openEdit(row)} className="w-full px-3 py-2 text-start hover:bg-orange-50 flex items-center gap-2 text-xs font-bold text-slate-700"><Edit2 size={13} className="text-orange-500" />{isAr ? 'تعديل إذن الدفع' : 'Edit Payment Note'}</button>
           <button type="button" onClick={() => { setDetailsRow(row); setDetailsOpen(true); setMenuId(null); }} className="w-full px-3 py-2 text-start hover:bg-orange-50 flex items-center gap-2 text-xs font-bold text-slate-700"><User size={13} className="text-orange-500" />{isAr ? 'عرض بيانات المورد' : 'View supplier data'}</button>
@@ -327,7 +499,7 @@ export function SupplierPaymentsTab({ lang }: { lang: Lang }) {
             <><label className="block text-xs font-black text-slate-800 px-0.5">{isAr ? 'المورد' : 'Supplier'}</label>
             <div className="w-full h-10 border border-gray-300 rounded-[5px] py-1 px-3 text-xs font-bold bg-slate-100/90 text-slate-800 shadow-2xs flex items-center">{data?.supplierName || data?.name}</div></>
           ) : (
-            <SearchableSelect label={isAr ? 'المورد' : 'Supplier'} placeholder={isAr ? 'اختر المورد...' : 'Select Supplier...'} options={SUPPLIER_NAMES} value={supplierName} onChange={setSupplierName} isAr={isAr} triggerClassName="rounded-[5px] h-10 shadow-2xs" containerClassName="space-y-1" />
+            <SearchableSelect label={isAr ? 'المورد' : 'Supplier'} placeholder={isAr ? 'اختر المورد...' : 'Select Supplier...'} options={supplierNames} value={supplierName} onChange={setSupplierName} isAr={isAr} triggerClassName="rounded-[5px] h-10 shadow-2xs" containerClassName="space-y-1" />
           )}
         </div>
         <div className="space-y-1 w-full">
@@ -483,19 +655,26 @@ export function SupplierPaymentsTab({ lang }: { lang: Lang }) {
 
       <div className="mt-[20px]">
         <div className="bg-white border border-gray-300 rounded-[12px] overflow-visible shadow-sm relative pt-[13px] -mx-[8px]">
-          <div className="h-[41px] px-3 border-b border-[#eaeff2] bg-slate-50/50 flex flex-col md:flex-row justify-between items-center gap-3 w-full rounded-t-[12px] mt-[-13px] relative z-40">
-            <div className="flex items-center gap-2 w-full md:w-auto h-full" dir="ltr">
+          <div className="h-[48px] px-3 border-b border-[#eaeff2] bg-white flex flex-col md:flex-row justify-between items-center gap-3 w-full rounded-t-[12px] mt-[-13px] relative z-40">
+            <div className="flex items-center gap-2 w-full md:w-auto h-full">
               <button type="button" onClick={() => setColsOpen(true)} className="w-8 h-8 flex items-center justify-center text-orange-500 bg-white border border-gray-300 hover:border-orange-400 hover:bg-orange-50 rounded-lg shadow-sm transition-all cursor-pointer active:scale-95" title={isAr ? 'تخصيص الأعمدة' : 'Customize Columns'}><Settings size={15} /></button>
-              <ExportDataButton hideText lang={lang} onToast={notify} className="w-[32px] h-[32px]" />
-              <button type="button" onClick={() => setViewMode(viewMode === 'table' ? 'cards' : 'table')} className="h-8 px-3 flex items-center justify-center gap-2 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-600 transition-all cursor-pointer active:scale-95 font-black text-[11px] shadow-sm ml-auto md:ml-0">
+              <ExportDataButton hideText lang={lang} onToast={notify} className="w-[32px] h-[32px]" data={filtered.map((row) => ({
+                [isAr ? 'رقم الإذن' : 'Permit']: row.documentNo,
+                [isAr ? 'اسم المورد' : 'Supplier']: row.supplierName,
+                [isAr ? 'تاريخ الإذن' : 'Date']: row.documentDate,
+                [isAr ? 'قيمة الإذن' : 'Amount']: row.documentValue,
+                [isAr ? 'طريقة الدفع' : 'Method']: typeLabel(row.documentType, isAr),
+                [isAr ? 'الرصيد الحالي' : 'Balance']: row.balance,
+              }))} screenTitle={isAr ? 'اذون دفع موردين' : 'Supplier Payment Notes'} />
+              <button type="button" onClick={() => setViewMode(viewMode === 'table' ? 'cards' : 'table')} className="h-8 px-3 flex items-center justify-center gap-2 bg-white border border-gray-300 rounded-lg hover:border-orange-400 hover:text-orange-500 text-slate-600 transition-all cursor-pointer active:scale-95 font-black text-[11px] shadow-sm">
                 {viewMode === 'table' ? (<><LayoutGrid size={14} className="text-orange-500" /><span className="hidden sm:inline">{isAr ? 'بطاقات' : 'Cards'}</span></>) : (<><List size={14} className="text-orange-500" /><span className="hidden sm:inline">{isAr ? 'جدول' : 'Table'}</span></>)}
               </button>
             </div>
-            <div className="flex items-center gap-2 w-full md:w-auto md:flex-1 md:max-w-md md:justify-end h-full">
+            <div className="flex items-center gap-2 w-full md:w-auto md:flex-1 md:max-w-md h-full">
               <button type="button" onClick={() => setAdvOpen(!advOpen)} className={cn('w-8 h-8 flex items-center justify-center rounded-lg border transition-all cursor-pointer active:scale-95 shadow-sm', advOpen ? 'bg-[#0a1945] text-white border-[#0a1945]' : 'bg-white text-orange-500 border-gray-300 hover:border-orange-400')} title={isAr ? 'بحث متقدم' : 'Advanced Search'}><Filter size={15} /></button>
               <div className="relative flex-1 md:max-w-[280px]">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 rtl:right-3 rtl:left-auto text-slate-400 pointer-events-none" />
-                <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={isAr ? 'البحث بالاسم أو رقم الإذن...' : 'Search by name or permit...'} className="w-full h-8 text-xs pl-9 pr-9 rtl:pr-9 rtl:pl-9 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 transition-all font-bold placeholder:text-slate-400" />
+                <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={isAr ? 'البحث بالاسم...' : 'Search by name...'} className="w-full h-8 text-xs pl-9 pr-9 rtl:pr-9 rtl:pl-9 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 transition-all font-bold placeholder:text-slate-400" />
                 {search && <button type="button" onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 rtl:left-3 rtl:right-auto p-1 text-slate-300 hover:text-orange-500 transition-colors"><X size={13} /></button>}
               </div>
             </div>
@@ -506,50 +685,36 @@ export function SupplierPaymentsTab({ lang }: { lang: Lang }) {
               <table className="w-full text-left rtl:text-right border-collapse text-xs font-bold text-slate-700">
                 <thead className="sticky top-0 z-30 bg-orange-500 text-white select-none">
                   <tr className="bg-[#f06424] text-white font-extrabold border-b border-orange-600">
-                    <th className="w-[28px] px-1 py-2 text-center">
-                      <input type="checkbox" checked={pageRows.length > 0 && pageRows.every((r) => selected.includes(r.id))} onChange={() => { const ids = pageRows.map((r) => r.id); const all = ids.every((id) => selected.includes(id)); setSelected((prev) => (all ? prev.filter((id) => !ids.includes(id)) : Array.from(new Set([...prev, ...ids])))); }} className="w-4 h-4 rounded border-slate-200 accent-orange-500" />
-                    </th>
-                    {(Object.keys(COL_LABELS) as ColKey[]).map((key) => visible[key] && (
-                      <th key={key} onClick={() => toggleSort(key)} className="px-3.5 py-3 font-bold border-e border-orange-400/50 cursor-pointer hover:bg-orange-600/50 transition-colors select-none">
+                    <th className="w-[42px] px-1 py-3 text-center" />
+                    {COLUMN_ORDER.map((key) => visible[key] && (
+                      <th key={key} onClick={() => toggleSort(key)} className="px-3.5 py-3 font-bold cursor-pointer hover:bg-orange-600/50 transition-colors select-none text-center">
                         <div className="flex items-center justify-center gap-1">{isAr ? COL_LABELS[key].ar : COL_LABELS[key].en}{sortIcon(key)}</div>
                       </th>
                     ))}
-                    <th className="px-3.5 py-3 text-center min-w-[100px]">{isAr ? 'الإجراءات' : 'Actions'}</th>
                   </tr>
                   {advOpen && (
                     <tr className="bg-slate-100 border-b border-gray-300 text-slate-700">
-                      <td className="py-2 px-1" />
-                      {visible.documentNo && <td className="py-2 px-3" />}
-                      {visible.supplierName && <td className="py-2 px-3"><input type="text" value={advName} onChange={(e) => setAdvName(e.target.value)} placeholder={isAr ? 'بحث بالاسم...' : 'Filter...'} className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-bold text-center" /></td>}
-                      {visible.documentDate && <td className="py-2 px-3" />}
-                      {visible.documentValue && <td className="py-2 px-3" />}
-                      {visible.documentType && <td className="py-2 px-3 text-center"><select value={advType} onChange={(e) => setAdvType(e.target.value)} className="w-full text-[10px] p-1 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-bold"><option value="">{isAr ? 'الكل' : 'All'}</option><option value="نقدى">{isAr ? 'نقدى' : 'Cash'}</option><option value="شيك">{isAr ? 'شيك' : 'Check'}</option><option value="حافظه شيكات">{isAr ? 'حافظه شيكات' : 'Check Portfolio'}</option></select></td>}
-                      {visible.user && <td className="py-2 px-3" />}
-                      {visible.balance && <td className="py-2 px-3" />}
-                      {visible.group && <td className="py-2 px-3"><select value={advGroup} onChange={(e) => setAdvGroup(e.target.value)} className="w-full text-[10px] p-1 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-bold"><option value="">{isAr ? 'الكل' : 'All'}</option>{GROUPS.map((g) => <option key={g.id} value={g.id}>{isAr ? g.nameAr : g.nameEn}</option>)}</select></td>}
-                      {visible.phone && <td className="py-2 px-3"><input type="text" value={advPhone} onChange={(e) => setAdvPhone(e.target.value)} placeholder={isAr ? 'هاتف...' : 'Phone...'} className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-bold text-center" /></td>}
-                      {visible.contactPerson && <td className="py-2 px-3" />}
-                      <td className="py-2 px-3 text-center"><button type="button" onClick={() => { setAdvName(''); setAdvPhone(''); setAdvType(''); setAdvGroup(''); }} className="p-1 px-2 bg-white border border-red-200 hover:border-red-400 text-red-500 rounded-lg hover:bg-red-50 transition text-[10px] font-black cursor-pointer">{isAr ? 'إعادة ضبط' : 'Reset'}</button></td>
+                      <td className="py-2 px-1 text-center"><button type="button" onClick={() => { setAdvName(''); setAdvPhone(''); setAdvType(''); setAdvGroup(''); }} className="p-1 px-2 bg-white border border-red-200 hover:border-red-400 text-red-500 rounded-lg hover:bg-red-50 transition text-[10px] font-black cursor-pointer">{isAr ? 'إعادة ضبط' : 'Reset'}</button></td>
+                      {COLUMN_ORDER.map((key) => visible[key] && (
+                        <td key={key} className="py-2 px-3">
+                          {key === 'supplierName' || key === 'supplierNameAlt' ? <input type="text" value={advName} onChange={(e) => setAdvName(e.target.value)} placeholder={isAr ? 'بحث بالاسم...' : 'Filter...'} className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-bold text-center" /> : null}
+                          {key === 'documentType' ? <select value={advType} onChange={(e) => setAdvType(e.target.value)} className="w-full text-[10px] p-1 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-bold"><option value="">{isAr ? 'الكل' : 'All'}</option><option value="نقدى">{isAr ? 'نقدى' : 'Cash'}</option><option value="شيك">{isAr ? 'شيك' : 'Check'}</option><option value="حافظه شيكات">{isAr ? 'حافظه شيكات' : 'Check Portfolio'}</option></select> : null}
+                          {key === 'group' ? <select value={advGroup} onChange={(e) => setAdvGroup(e.target.value)} className="w-full text-[10px] p-1 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-bold"><option value="">{isAr ? 'الكل' : 'All'}</option>{GROUPS.map((g) => <option key={g.id} value={g.id}>{isAr ? g.nameAr : g.nameEn}</option>)}</select> : null}
+                          {key === 'phone' ? <input type="text" value={advPhone} onChange={(e) => setAdvPhone(e.target.value)} placeholder={isAr ? 'هاتف...' : 'Phone...'} className="w-full text-[10px] p-1.5 px-2 bg-white border border-gray-300 rounded-lg outline-none focus:border-orange-400 font-bold text-center" /> : null}
+                        </td>
+                      ))}
                     </tr>
                   )}
                 </thead>
                 <tbody>
                   {pageRows.length === 0 ? (
-                    <tr><td colSpan={visibleColCount + 1} className="p-10 text-center text-slate-400 font-extrabold">{isAr ? 'لا توجد أذون دفع مطابقة' : 'No payment notes matched filters.'}</td></tr>
+                    <tr><td colSpan={visibleColCount} className="p-10 text-center text-slate-400 font-extrabold">{isAr ? 'لا توجد أذون دفع مطابقة' : 'No payment notes matched filters.'}</td></tr>
                   ) : pageRows.map((row) => (
-                    <tr key={row.id} className="border-b border-slate-200 hover:bg-orange-50/50 transition-colors bg-white group">
-                      <td className="p-1 text-center"><input type="checkbox" checked={selected.includes(row.id)} onChange={() => toggleSelect(row.id)} className="w-4 h-4 rounded border-slate-200 accent-orange-500" /></td>
-                      {visible.documentNo && <td className="px-3.5 py-2.5 text-center"><span className="font-mono text-[12px] font-bold text-blue-600">{row.documentNo}</span></td>}
-                      {visible.supplierName && <td className="px-3.5 py-2.5"><div className="font-extrabold text-[#040466] text-[12.5px] truncate max-w-[160px]">{row.supplierName}</div></td>}
-                      {visible.documentDate && <td className="px-3.5 py-2.5 text-center font-mono">{row.documentDate}</td>}
-                      {visible.documentValue && <td className="px-3.5 py-2.5 text-center font-black text-red-600 font-mono">{row.documentValue.toLocaleString()} {isAr ? 'ج.م' : 'EGP'}</td>}
-                      {visible.documentType && <td className="px-3.5 py-2.5 text-center"><span className="text-[10px] px-2 py-0.5 rounded border bg-orange-50 text-orange-700 border-orange-200">{typeLabel(row.documentType, isAr)}</span></td>}
-                      {visible.user && <td className="px-3.5 py-2.5 text-center">{row.user}</td>}
-                      {visible.balance && <td className="px-3.5 py-2.5 text-center font-mono font-black text-slate-800">{row.balance.toLocaleString()} {isAr ? 'ج.م' : 'EGP'}</td>}
-                      {visible.group && <td className="px-3.5 py-2.5 text-center">{row.group}</td>}
-                      {visible.phone && <td className="px-3.5 py-2.5 text-center font-mono">{row.phone}</td>}
-                      {visible.contactPerson && <td className="px-3.5 py-2.5 text-center">{row.contactPerson}</td>}
-                      <td className="px-3.5 py-2.5 text-center">{actionsMenu(row)}</td>
+                    <tr key={row.id} className="h-[42px] border-b border-gray-200 hover:bg-slate-50 transition-colors bg-white">
+                      <td className="px-1 py-0 text-center">{actionsMenu(row)}</td>
+                      {COLUMN_ORDER.map((key) => visible[key] && (
+                        <td key={key} className={cn('px-3 py-0 text-center text-[12px] font-bold', key === 'documentValue' || key === 'balance' ? 'font-mono text-red-600' : 'text-slate-800')}>{cellText(row, key)}</td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
@@ -566,23 +731,24 @@ export function SupplierPaymentsTab({ lang }: { lang: Lang }) {
                   <div className="grid grid-cols-2 gap-2 text-[11px] font-bold text-slate-600">
                     <div>{isAr ? 'التاريخ' : 'Date'}: <span className="text-slate-800">{row.documentDate}</span></div>
                     <div>{isAr ? 'النوع' : 'Type'}: <span className="text-slate-800">{typeLabel(row.documentType, isAr)}</span></div>
-                    <div className="col-span-2 text-red-600 font-black font-mono text-sm">{row.documentValue.toLocaleString()} {isAr ? 'ج.م' : 'EGP'}</div>
+                    <div className="col-span-2 text-red-600 font-black font-mono text-sm">{formatMoney(row.documentValue, isAr)}</div>
+                    <div className="col-span-2 text-red-600 font-black font-mono text-sm">{isAr ? 'الرصيد الحالى' : 'Balance'}: {formatMoney(row.balance, isAr)}</div>
                   </div>
                 </div>
               ))}
             </div>
           )}
 
-          <div className="h-[44px] px-3 border-t border-gray-200 bg-slate-50/80 flex items-center justify-between gap-2 rounded-b-[12px]">
-            <div className="flex items-center gap-2 text-[11px] font-bold text-slate-600">
-              <span>{isAr ? 'عرض' : 'Show'}</span>
-              <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} className="h-7 border border-gray-300 rounded-md px-1.5 bg-white text-[11px] font-bold">{[5, 10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}</select>
-              <span>{isAr ? `من ${filtered.length}` : `of ${filtered.length}`}</span>
-            </div>
+          <div className="h-[44px] px-3 border-t border-gray-200 bg-white flex items-center justify-between gap-2 rounded-b-[12px] text-xs font-bold text-slate-500">
+            <div>{isAr ? `عرض ${rangeFrom} - ${rangeTo} من أصل ${filtered.length}` : `Showing ${rangeFrom} - ${rangeTo} of ${filtered.length}`}</div>
             <div className="flex items-center gap-1">
               <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="w-7 h-7 rounded-md border border-gray-300 bg-white disabled:opacity-40 flex items-center justify-center">{isAr ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}</button>
-              <span className="text-[11px] font-black px-2">{safePage} / {pageCount}</span>
+              <span className="text-[11px] font-black px-2 text-slate-700">{safePage} / {pageCount}</span>
               <button type="button" disabled={safePage >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))} className="w-7 h-7 rounded-md border border-gray-300 bg-white disabled:opacity-40 flex items-center justify-center">{isAr ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}</button>
+            </div>
+            <div className="flex items-center gap-2">
+              <span>{isAr ? 'السطور' : 'Rows'}</span>
+              <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} className="h-7 border border-gray-300 rounded-md px-1.5 bg-white text-[11px] font-bold">{[5, 10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}</select>
             </div>
           </div>
         </div>
@@ -655,7 +821,7 @@ export function SupplierPaymentsTab({ lang }: { lang: Lang }) {
           lang={lang}
           initialSupplier={statementParamsSupplier}
           isSupplierLocked
-          supplierOptions={SUPPLIER_NAMES}
+          supplierOptions={supplierNames}
           onClose={() => { setStatementParamsOpen(false); setStatementParamsSupplier(null); }}
           onSubmit={(params) => {
             setStatementParams(params);

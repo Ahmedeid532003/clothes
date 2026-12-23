@@ -1,3 +1,4 @@
+from erp.db import erp_alias
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -22,7 +23,7 @@ class _PurchaseInvoiceListCreateBase(APIView):
     @guard_purchase_db
     def get(self, request):
         qs = (
-            PurchaseInvoice.objects.using("tenant")
+            PurchaseInvoice.objects.using(erp_alias())
             .filter(invoice_type=self.invoice_type)
             .select_related(
                 "supplier",
@@ -57,7 +58,7 @@ class _PurchaseInvoiceListCreateBase(APIView):
             invoice = purchase_service.receive_purchase_invoice(invoice.id, request.user)
 
         invoice = (
-            PurchaseInvoice.objects.using("tenant")
+            PurchaseInvoice.objects.using(erp_alias())
             .prefetch_related(
                 "lines__variant__product",
                 "lines__variant__size",
@@ -81,7 +82,7 @@ class PurchaseReturnListCreateView(_PurchaseInvoiceListCreateBase):
 
 def _load_invoice(pk):
     return (
-        PurchaseInvoice.objects.using("tenant")
+        PurchaseInvoice.objects.using(erp_alias())
         .prefetch_related(
             "lines__variant__product",
             "lines__variant__size",
@@ -126,7 +127,7 @@ class PurchaseInvoiceDetailView(APIView):
     def patch(self, request, pk):
         self.required_action = "update"
         try:
-            invoice = PurchaseInvoice.objects.using("tenant").get(pk=pk)
+            invoice = PurchaseInvoice.objects.using(erp_alias()).get(pk=pk)
         except PurchaseInvoice.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         self.required_page = _page_key_for_invoice(invoice)
@@ -139,7 +140,7 @@ class PurchaseInvoiceDetailView(APIView):
     def delete(self, request, pk):
         self.required_action = "delete"
         try:
-            invoice = PurchaseInvoice.objects.using("tenant").get(pk=pk)
+            invoice = PurchaseInvoice.objects.using(erp_alias()).get(pk=pk)
         except PurchaseInvoice.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         self.required_page = _page_key_for_invoice(invoice)
@@ -155,7 +156,7 @@ class PurchaseInvoiceReceiveView(APIView):
     @guard_purchase_db
     def post(self, request, pk):
         try:
-            invoice = PurchaseInvoice.objects.using("tenant").get(pk=pk)
+            invoice = PurchaseInvoice.objects.using(erp_alias()).get(pk=pk)
         except PurchaseInvoice.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         self.required_page = (
@@ -165,7 +166,7 @@ class PurchaseInvoiceReceiveView(APIView):
         )
         invoice = purchase_service.receive_purchase_invoice(pk, request.user)
         invoice = (
-            PurchaseInvoice.objects.using("tenant")
+            PurchaseInvoice.objects.using(erp_alias())
             .prefetch_related(
                 "lines__variant__product",
                 "lines__variant__size",
@@ -184,7 +185,7 @@ class PurchaseInvoiceCancelView(APIView):
 
     def post(self, request, pk):
         try:
-            invoice = PurchaseInvoice.objects.using("tenant").get(pk=pk)
+            invoice = PurchaseInvoice.objects.using(erp_alias()).get(pk=pk)
         except PurchaseInvoice.DoesNotExist:
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         self.required_page = (
@@ -241,7 +242,7 @@ class PurchaseQuickCreateProductView(APIView):
             data=ser.validated_data
         )
         product = (
-            Product.objects.using("tenant")
+            Product.objects.using(erp_alias())
             .select_related("brand", "section", "supplier", "season")
             .prefetch_related("variants__size", "variants__color")
             .get(pk=created.pk)

@@ -4,17 +4,21 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Building2 } from 'lucide-react';
-import { initialProducts, type Product } from './mockData';
 import { initialSuppliers, type SupplierItem } from './initialSuppliers';
-import { SupplierCategoriesTab } from './components/SupplierCategoriesTab';
 import {
-  SupplierDataTab,
-  STUDIO_SUPPLIER_GROUPS,
-} from './components/SupplierDataTab';
+  loadSupplierCanvasData,
+  peekSupplierCache,
+  type CanvasSupplierGroup,
+} from './supplierPersistence';
+import { loadCanvasProducts, type CanvasProduct } from '@/lib/canvas/productPersistence';
+import type { SupplierMetaType } from '@/lib/api/suppliers';
+import { SupplierCategoriesTab } from './components/SupplierCategoriesTab';
+import { SupplierDataTab } from './components/SupplierDataTab';
 import { SaleDiscountNoteTab } from './components/SaleDiscountNoteTab';
 import { SupplierDiscountNoteTab } from './components/SupplierDiscountNoteTab';
-import { SupplierPaymentNotesTab } from './components/SupplierPaymentNotesTab';
 import { SupplierReportsTab } from './components/SupplierReportsTab';
+import { SupplierPaymentsTab } from '@/vouchers-v13/components/SupplierPaymentsTab';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 
 export const SUPPLIERS_SUBMENUS = [
   {
@@ -48,7 +52,7 @@ export const SUPPLIERS_SUBMENUS = [
 export type SuppliersSubTabId = (typeof SUPPLIERS_SUBMENUS)[number]['id'];
 
 /** Bump to force a new canvas asset hash after Studio UI ports. */
-export const SUPPLIERS_CANVAS_BUILD_ID = 'sup-studio-20261127b';
+export const SUPPLIERS_CANVAS_BUILD_ID = 'sup-reports-statement-ui-20261206c';
 
 type Props = {
   lang: 'en' | 'ar';
@@ -71,8 +75,16 @@ export default function SuppliersCanvasApp({
   const [activeSubTab, setActiveSubTab] = useState<string>(
     valid.has(initialSubTab) ? initialSubTab : 'supplier-data',
   );
-  const [suppliers, setSuppliers] = useState<SupplierItem[]>(initialSuppliers);
-  const [products] = useState<Product[]>(initialProducts);
+  const cachedBoot = useMemo(() => peekSupplierCache(), []);
+  const [suppliers, setSuppliers] = useState<SupplierItem[]>(
+    (cachedBoot?.suppliers as SupplierItem[] | undefined)?.length
+      ? (cachedBoot!.suppliers as SupplierItem[])
+      : initialSuppliers,
+  );
+  const [products, setProducts] = useState<CanvasProduct[]>([]);
+  const [groups, setGroups] = useState<CanvasSupplierGroup[]>(cachedBoot?.groups || []);
+  const [supplierTypes, setSupplierTypes] = useState<SupplierMetaType[]>(cachedBoot?.types || []);
+  const [, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (valid.has(initialSubTab) && initialSubTab !== activeSubTab) {
@@ -80,7 +92,51 @@ export default function SuppliersCanvasApp({
     }
   }, [initialSubTab, valid, activeSubTab]);
 
-  const groups = STUDIO_SUPPLIER_GROUPS;
+  useEffect(() => {
+    let cancelled = false;
+    let authTimer: ReturnType<typeof setTimeout> | null = null;
+    let seq = 0;
+
+    const hydrate = async () => {
+      if (!localStorage.getItem('access_token')) return;
+      const mySeq = ++seq;
+      try {
+        const [data, liveProducts] = await Promise.all([
+          loadSupplierCanvasData(),
+          loadCanvasProducts().catch(() => [] as CanvasProduct[]),
+        ]);
+        if (cancelled || mySeq !== seq) return;
+        setSuppliers((prev) => {
+          const next = data.suppliers as SupplierItem[];
+          if (!next.length && prev.length) return prev;
+          return next;
+        });
+        if (data.groups.length) setGroups(data.groups);
+        if (data.types.length) setSupplierTypes(data.types);
+        if (liveProducts.length) setProducts(liveProducts);
+        setLoadError(null);
+      } catch (err) {
+        if (!cancelled) {
+          console.error(err);
+          setLoadError(lang === 'ar' ? 'تعذر تحميل الموردين من الخادم' : 'Failed to load suppliers');
+        }
+      }
+    };
+
+    const stopAuth = whenCanvasAuthReady('mahaly-suppliers-auth-ready', () => {
+      if (authTimer) clearTimeout(authTimer);
+      authTimer = setTimeout(() => {
+        if (!cancelled) void hydrate();
+      }, 250);
+    });
+    return () => {
+      cancelled = true;
+      if (authTimer) clearTimeout(authTimer);
+      stopAuth();
+    };
+    // Hydrate once per canvas lifetime — language changes must not remount-fetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const content = (() => {
     switch (activeSubTab) {
@@ -93,6 +149,7 @@ export default function SuppliersCanvasApp({
             suppliers={suppliers}
             setSuppliers={setSuppliers}
             groups={groups}
+            supplierTypes={supplierTypes}
           />
         );
       case 'sale-discount-note':
@@ -115,17 +172,11 @@ export default function SuppliersCanvasApp({
           />
         );
       case 'supplier-payments':
-        return (
-          <SupplierPaymentNotesTab
-            lang={lang}
-            suppliers={suppliers}
-            setSuppliers={setSuppliers}
-            products={products}
-            groups={groups}
-          />
-        );
+        return <SupplierPaymentsTab lang={lang} />;
       case 'supplier-reports':
-        return <SupplierReportsTab lang={lang} />;
+        return (
+          <SupplierReportsTab lang={lang} suppliers={suppliers} products={products} />
+        );
       default:
         return (
           <div className="bg-white border border-slate-100 rounded-3xl p-12 shadow-xs flex flex-col items-center justify-center text-center min-h-[400px]">

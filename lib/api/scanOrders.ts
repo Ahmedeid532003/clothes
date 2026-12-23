@@ -86,6 +86,18 @@ export const scanOrdersApi = {
     }),
   save: (id: string) =>
     apiFetch<ScanOrderDto>(`/inventory/scan-orders/${id}/save/`, { method: 'POST', body: '{}' }),
+  replace: (
+    id: string,
+    payload: {
+      employee_code?: string;
+      notes?: string;
+      lines: Array<{ barcode: string; quantity: string }>;
+    },
+  ) =>
+    apiFetch<ScanOrderDto>(`/inventory/scan-orders/${id}/replace/`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   markPrinted: (id: string) =>
     apiFetch<ScanOrderDto>(`/inventory/scan-orders/${id}/print/`, { method: 'POST', body: '{}' }),
   markLoaded: (id: string, target: string) =>

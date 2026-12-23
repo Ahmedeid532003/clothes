@@ -57,14 +57,17 @@ export function usePosSession(activeBranchId: string | null) {
     const key = `v:${v.variant_id}${sellerKey}`;
     const sellerSuffix = sellerName ? ` [${sellerName}]` : '';
     const label = `${product.name_ar} — ${v.size_name}/${v.color_name}${sellerSuffix}`;
-    const offerDisc = parseFloat(v.offer_discount_per_unit || '0') || 0;
     const salePrice = parseFloat(v.sale_price || v.unit_price) || 0;
-    const unitPrice = salePrice > 0 ? String(salePrice) : v.unit_price;
+    const offerPrice = parseFloat(v.offer_price || '0') || 0;
+    const charged = offerPrice > 0 && (salePrice <= 0 || offerPrice < salePrice) ? offerPrice : salePrice;
+    const unitPrice = charged > 0 ? String(charged) : v.unit_price;
+    const offerApplied = offerPrice > 0 && (salePrice <= 0 || offerPrice < salePrice);
+    const offerDisc = offerApplied ? salePrice - offerPrice : 0;
     const discountPct =
       discountPercentOverride !== undefined
         ? discountPercentOverride
-        : offerDisc > 0 && salePrice > 0
-          ? String(((offerDisc / salePrice) * 100).toFixed(2))
+        : offerApplied
+          ? '0'
           : v.discount_percent || '0';
     setCart((prev) => {
       const existing = prev.find((c) => c.key === key);

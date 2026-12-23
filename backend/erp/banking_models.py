@@ -16,6 +16,8 @@ class Bank(models.Model):
     code = models.CharField(max_length=30, unique=True)
     name_ar = models.CharField(max_length=200)
     name_en = models.CharField(max_length=200, blank=True)
+    address = models.CharField(max_length=400, blank=True, default="")
+    notes = models.TextField(blank=True, default="")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -246,6 +248,7 @@ class CardMerchantAccount(models.Model):
     opening_balance = models.DecimalField(
         max_digits=14, decimal_places=2, default=Decimal("0")
     )
+    branch_name = models.CharField(max_length=200, blank=True, default="")
     notes = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -376,6 +379,7 @@ class EWalletAccount(models.Model):
     opening_balance = models.DecimalField(
         max_digits=14, decimal_places=2, default=Decimal("0")
     )
+    responsible_name = models.CharField(max_length=200, blank=True, default="")
     notes = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)

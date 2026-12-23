@@ -206,7 +206,7 @@ function applyRawToState(
         ...raw.disbursementRows.map((d) => disbursementToPermit(d, maps)),
         ...raw.additionRows.map((a) => additionToPermit(a, maps)),
         ...raw.scrapRows.map((s) => scrapToPermit(s, maps)),
-      ].sort((a, b) => b.date.localeCompare(a.date)),
+      ].sort((a, b) => a.date.localeCompare(b.date)),
     );
     setters.setAudits(raw.countRows.map((c) => stockCountToAudit(c, maps)));
   }

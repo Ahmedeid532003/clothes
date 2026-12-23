@@ -1,15 +1,16 @@
-/* Mahaly action buttons — إضافة / تسجيل / حفظ (reference: تسجيل خصم جديد) */
+/* Mahaly action buttons — reference: إضافة وردية جديدة (solid orange, 36px) */
 :root {
-  --mahaly-action-bg: #1a73e8;
-  --mahaly-action-hover: #1557b0;
+  --mahaly-action-bg: var(--mahaly-accent);
+  --mahaly-action-hover: #e65c00;
   --mahaly-action-text: #ffffff;
-  --mahaly-action-radius: 0.875rem;
-  --mahaly-action-py: 0.625rem;
-  --mahaly-action-px: 1.5rem;
-  --mahaly-action-gap: 0.5rem;
-  --mahaly-action-fs: 0.8125rem;
-  --mahaly-action-fw: 700;
-  --mahaly-action-min-h: 2.5rem;
+  --mahaly-action-radius: 8px;
+  --mahaly-action-py: 0;
+  --mahaly-action-px: 1rem;
+  --mahaly-action-gap: 0.375rem;
+  --mahaly-action-fs: 11px;
+  --mahaly-action-fw: 900;
+  --mahaly-action-min-h: 36px;
+  --mahaly-action-icon: 14px;
 }
 
 .mahaly-action-btn,
@@ -17,12 +18,14 @@
 .erp-add-action,
 .erp-add-save-action,
 button:has(> svg.lucide-plus):not(.mahaly-action-exempt):not([class*='outline']):not([class*='ghost']):not([class*='icon']):not([class*='w-full']) {
+  box-sizing: border-box !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
   gap: var(--mahaly-action-gap) !important;
+  height: var(--mahaly-action-min-h) !important;
   min-height: var(--mahaly-action-min-h) !important;
-  height: auto !important;
+  max-height: var(--mahaly-action-min-h) !important;
   padding: var(--mahaly-action-py) var(--mahaly-action-px) !important;
   border: 0 !important;
   border-radius: var(--mahaly-action-radius) !important;
@@ -31,19 +34,20 @@ button:has(> svg.lucide-plus):not(.mahaly-action-exempt):not([class*='outline'])
   font-family: var(--mahaly-font, 'Cairo Variable', 'Cairo', sans-serif) !important;
   font-size: var(--mahaly-action-fs) !important;
   font-weight: var(--mahaly-action-fw) !important;
-  line-height: 1.2 !important;
+  line-height: 1 !important;
   letter-spacing: 0.01em;
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
-  box-shadow: none !important;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 8%) !important;
   filter: none !important;
   transform: none !important;
-  overflow: visible !important;
+  overflow: hidden !important;
   isolation: auto !important;
   transition:
-    background-color 0.2s ease,
-    transform 0.15s ease !important;
+    background-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease !important;
 }
 
 .mahaly-action-btn:hover,
@@ -55,7 +59,7 @@ button:has(> svg.lucide-plus):not(.mahaly-action-exempt):not([class*='outline'])
   color: var(--mahaly-action-text) !important;
   transform: none !important;
   filter: none !important;
-  box-shadow: none !important;
+  box-shadow: 0 4px 10px rgb(255 105 0 / 28%) !important;
 }
 
 .mahaly-action-btn:active,
@@ -76,8 +80,11 @@ button:has(> svg.lucide-plus):not(.mahaly-action-exempt):not([class*='outline'])
 
 .hr-structure-add-btn-aura,
 .hr-structure-add-btn-shine,
-button.erp-add-action::before {
+button.erp-add-action::before,
+button.mahaly-action-btn::before,
+button:has(> svg.lucide-plus)::before {
   display: none !important;
+  content: none !important;
 }
 
 .hr-structure-add-btn-core {
@@ -85,35 +92,53 @@ button.erp-add-action::before {
   align-items: center !important;
   gap: var(--mahaly-action-gap) !important;
   min-height: auto !important;
+  height: auto !important;
   padding: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
 }
 
+.mahaly-action-btn-icon,
 .hr-structure-add-btn-icon,
 .hr-structure-add-btn > svg,
 .erp-add-action > svg,
 .mahaly-action-btn > svg,
 button:has(> svg.lucide-plus) > svg.lucide-plus {
-  width: 1rem !important;
-  height: 1rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: var(--mahaly-action-icon) !important;
+  height: var(--mahaly-action-icon) !important;
+  min-width: var(--mahaly-action-icon) !important;
+  min-height: var(--mahaly-action-icon) !important;
   padding: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
   color: var(--mahaly-action-text) !important;
   box-shadow: none !important;
-  flex-shrink: 0;
+  flex-shrink: 0 !important;
 }
 
+.mahaly-action-btn-icon svg,
+.hr-structure-add-btn-icon svg {
+  width: var(--mahaly-action-icon) !important;
+  height: var(--mahaly-action-icon) !important;
+  color: inherit !important;
+  stroke-width: 3 !important;
+}
+
+.mahaly-action-btn-label,
 .hr-structure-add-btn-label,
 .erp-add-action > :not(svg) {
   font-size: inherit !important;
   font-weight: inherit !important;
+  line-height: 1 !important;
   text-shadow: none !important;
   color: inherit !important;
 }
 
 button.mahaly-action-btn--toolbar {
+  height: var(--mahaly-action-min-h) !important;
   min-height: var(--mahaly-action-min-h) !important;
 }

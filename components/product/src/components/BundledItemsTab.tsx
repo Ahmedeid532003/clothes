@@ -1,10 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import { Package, Plus, Trash2, Edit, Save, X, Search, FileDown, CheckCircle2, ImagePlus, Printer } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { ProductsListContainer } from './ProductsListContainer';
 import { useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ExportDataButton } from './ui/ExportDataButton';
+import {
+  persistCanvasComposite,
+  removeCanvasComposite,
+} from '@/lib/canvas/productPersistence';
 
 interface BundledComponent {
   productId: string;
@@ -238,12 +243,12 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
   }, [mappedBundledItems, prodSearchQuery, advCode, advBarcode, advSellMin, advSellMax]);
 
 
-  const handleAddBundled = () => {
+  const handleAddBundled = async () => {
     if (!name || !code || components.length === 0 || sellPrice === "") {
       alert(isAr ? "يرجى تعبئة جميع الحقول وإضافة صنف واحد على الأقل للمكونات." : "Please fill all fields and add at least one component.");
       return;
     }
-    const newItem: BundledItem = {
+    const draft: BundledItem = {
       id: "BNDL-" + Date.now(),
       name,
       code,
@@ -254,27 +259,68 @@ export function BundledItemsTab({ lang, products, bundledItems, setBundledItems,
       image: image || undefined,
       components
     };
-    setBundledItems([...bundledItems, newItem]);
-    resetForm();
-    setIsModalOpen(false);
-    triggerToast(isAr ? "تمت إضافة الصنف المجمع بنجاح" : "Bundled item added successfully");
+    try {
+      const saved = await persistCanvasComposite(draft, products, true);
+      setBundledItems([...bundledItems, { ...draft, ...saved, image: draft.image }]);
+      resetForm();
+      setIsModalOpen(false);
+      triggerToast(isAr ? "تم الاضافة بنجاح" : "Added successfully");
+    } catch (err) {
+      console.error(err);
+      triggerToast(
+        isAr
+          ? `تعذر الحفظ: ${err instanceof Error ? err.message : String(err)}`
+          : `Save failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   };
 
-  const handleUpdateBundled = () => {
-    if (!name || !code || components.length === 0 || sellPrice === "") return;
-    setBundledItems(bundledItems.map(item => 
-      item.id === editingId 
-        ? { ...item, name, code, barcode, sellPrice: Number(sellPrice), costPrice, groupId, image: image || undefined, components }
-        : item
-    ));
-    resetForm();
-    setIsModalOpen(false);
-    triggerToast(isAr ? "تم تحديث الصنف المجمع بنجاح" : "Bundled item updated successfully");
+  const handleUpdateBundled = async () => {
+    if (!name || !code || components.length === 0 || sellPrice === "" || !editingId) return;
+    const draft: BundledItem = {
+      id: editingId,
+      name,
+      code,
+      barcode,
+      sellPrice: Number(sellPrice),
+      costPrice,
+      groupId,
+      image: image || undefined,
+      components
+    };
+    try {
+      const saved = await persistCanvasComposite(draft, products, false);
+      setBundledItems(
+        bundledItems.map((item) =>
+          item.id === editingId ? { ...item, ...saved, image: draft.image } : item,
+        ),
+      );
+      resetForm();
+      setIsModalOpen(false);
+      triggerToast(isAr ? "تم الحفظ بنجاح" : "Saved successfully");
+    } catch (err) {
+      console.error(err);
+      triggerToast(
+        isAr
+          ? `تعذر التحديث: ${err instanceof Error ? err.message : String(err)}`
+          : `Update failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   };
 
-  const handleDeleteBundled = (id: string) => {
-    if (confirm(isAr ? "هل أنت متأكد من الحذف؟" : "Are you sure you want to delete?")) {
-      setBundledItems(bundledItems.filter(item => item.id !== id));
+  const handleDeleteBundled = async (id: string) => {
+    if (!(await confirmDelete(isAr ? "هل أنت متأكد من الحذف؟" : "Are you sure you want to delete?"))) return;
+    try {
+      await removeCanvasComposite(id);
+      setBundledItems(bundledItems.filter((item) => item.id !== id));
+      triggerToast(isAr ? "تم الحذف بنجاح" : "Deleted successfully");
+    } catch (err) {
+      console.error(err);
+      triggerToast(
+        isAr
+          ? `تعذر الحذف: ${err instanceof Error ? err.message : String(err)}`
+          : `Delete failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   };
 

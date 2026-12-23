@@ -127,6 +127,38 @@ class CustomerGroup(models.Model):
         return self.name_ar
 
 
+class CustomerLookup(models.Model):
+    """كتالوج تصنيفات العملاء: مدينة / منطقة / محامي."""
+
+    class Kind(models.TextChoices):
+        CITY = "city", "مدينة"
+        REGION = "region", "منطقة"
+        LAWYER = "lawyer", "محامي"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    kind = models.CharField(max_length=20, choices=Kind.choices, db_index=True)
+    code = models.CharField(max_length=40)
+    name_ar = models.CharField(max_length=200)
+    name_en = models.CharField(max_length=200, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["kind", "code"]
+        verbose_name = "تصنيف عميل إضافي"
+        verbose_name_plural = "تصنيفات العملاء الإضافية"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["kind", "code"],
+                name="uniq_customer_lookup_kind_code",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.get_kind_display()}: {self.name_ar}"
+
+
 class Customer(models.Model):
     """عميل — بيانات أساسية + profile_data ديناميكي حسب النوع."""
 

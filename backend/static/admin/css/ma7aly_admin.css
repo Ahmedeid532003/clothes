@@ -134,7 +134,7 @@
 }
 
 .ma7aly-app-card:nth-child(odd) .card-header {
-  background: linear-gradient(90deg, #4f46e5 0%, #6366f1 100%) !important;
+  background: linear-gradient(90deg, #f06424 0%, #fb923c 100%) !important;
   color: #fff !important;
 }
 

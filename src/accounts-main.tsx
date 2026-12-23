@@ -1,6 +1,11 @@
+import '@/src/font-scale-text.css';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import AccountsCanvasApp, { ACCOUNTS_SUBMENUS } from '../accounts-v13/AccountsCanvasApp';
+import { ConfirmDialogHost } from '@/components/ui/confirm-dialog';
+import { installSystemFieldRules } from '@/lib/systemFieldRules';
+
+installSystemFieldRules();
 import '../accounts-v13/index.css';
 import {
   applyAccentColor,
@@ -15,6 +20,7 @@ import {
   initFontScaleFromStorage,
   listenForFontScaleMessages,
 } from '@/lib/theme/fontScale';
+import { installCanvasBoot } from '@/lib/canvas/canvasBoot';
 
 initAccentFromStorage();
 initFontScaleFromStorage();
@@ -40,31 +46,23 @@ function readQuery() {
 function Root() {
   const initial = readQuery();
   const [tab, setTab] = useState(initial.tab);
-  const [lang] = useState(initial.lang);
+  const [lang, setLang] = useState(initial.lang);
 
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
 
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      const data = event.data;
-      if (!data || typeof data !== 'object') return;
-      if (
-        data.type === 'accounts-v13-set-tab' &&
-        typeof data.tab === 'string' &&
-        VALID.has(data.tab)
-      ) {
-        setTab(data.tab);
-        const url = new URL(window.location.href);
-        url.searchParams.set('tab', data.tab);
-        window.history.replaceState({}, '', url.toString());
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
+  useEffect(
+    () =>
+      installCanvasBoot({
+        moduleKey: 'accounts',
+        validTabs: VALID,
+        setTab,
+        setLang,
+      }),
+    [],
+  );
 
   return (
     <AccountsCanvasApp
@@ -76,7 +74,10 @@ function Root() {
         const url = new URL(window.location.href);
         url.searchParams.set('tab', next);
         window.history.replaceState({}, '', url.toString());
-        window.parent?.postMessage({ type: 'accounts-v13-tab', tab: next }, '*');
+        window.parent?.postMessage(
+          { type: 'accounts-v13-tab', tab: next },
+          window.location.origin,
+        );
       }}
     />
   );
@@ -84,6 +85,7 @@ function Root() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <ConfirmDialogHost />
     <Root />
   </StrictMode>,
 );

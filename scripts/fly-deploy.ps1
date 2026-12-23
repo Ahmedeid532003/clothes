@@ -1,5 +1,6 @@
 # Deploy Ma7alyErp API to Fly.io
 $ErrorActionPreference = "Stop"
+$PSNativeCommandUseErrorActionPreference = $true
 $Root = Split-Path $PSScriptRoot -Parent
 $App = "mahalyerp-api"
 Set-Location $Root
@@ -11,6 +12,9 @@ if (-not (Get-Command flyctl -ErrorAction SilentlyContinue)) {
 Write-Host "=== Fly.io deploy: $App ===" -ForegroundColor Cyan
 Write-Host "Account:" -NoNewline
 flyctl auth whoami
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Fly CLI is not logged in. Run: flyctl auth login"
+}
 
 Write-Host ""
 Write-Host "Secrets:" -ForegroundColor DarkCyan
@@ -23,6 +27,9 @@ if (-not (Test-Path (Join-Path $Root "fly.toml"))) {
 Write-Host ""
 Write-Host "Building and deploying (remote builder)..." -ForegroundColor Yellow
 flyctl deploy --remote-only -a $App
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Fly deploy failed."
+}
 
 Write-Host ""
 Write-Host "Waiting for health check..." -ForegroundColor Yellow

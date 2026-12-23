@@ -1,0 +1,13 @@
+backend/**
+docs/**
+deploy/**
+scripts/**
+*.md
+.env
+.env.*
+!.env.production
+fly.toml
+wrangler.toml
+**/__pycache__/**
+**/.venv/**
+**/node_modules/**

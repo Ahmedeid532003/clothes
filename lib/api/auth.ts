@@ -65,6 +65,8 @@ export async function login(
   if (!slug) {
     throw new Error('Store code is required.');
   }
+  // امسح أي توكن قديم قبل الدخول حتى لا يرفضه JWT authentication
+  clearAuthTokens();
   localStorage.setItem('tenant_slug', slug);
   const data = await apiFetch<LoginResponse>('/auth/login/', {
     method: 'POST',

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from erp.customer_models import Customer
@@ -9,7 +11,7 @@ from erp.receivable_models import InstallmentLine
 from erp.services import customers as customer_service
 from erp.services.receivables import _customer_ar_summary, _days_overdue, _effective_due_date
 
-_USING = "tenant"
+_USING = erp_alias()
 
 _TIER_LABELS = {
     "normal": "عادي",

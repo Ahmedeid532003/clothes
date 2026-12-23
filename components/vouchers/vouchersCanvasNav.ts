@@ -1,4 +1,4 @@
-/** ERP voucher tabs ↔ vouchers-v13 sub-tabs (AI Studio سندات دفع / قبض). */
+/** ERP voucher tabs ↔ vouchers-v13 sub-tabs (Kipu سندات دفع / قبض). */
 
 export const VOUCHERS_CANVAS_TABS = [
   'disbursals',
@@ -8,13 +8,14 @@ export const VOUCHERS_CANVAS_TABS = [
   'owner-withdrawals',
   'owner-deposits',
   'bank-deposits',
+  'voucher-payment-systems',
   'voucher-installments',
   'voucher-customer-payments',
 ] as const;
 
 export type VouchersCanvasTab = (typeof VOUCHERS_CANVAS_TABS)[number];
 
-/** Map ERP tab → internal v13 submenu id (matches AI Studio). */
+/** Map ERP tab → internal v13 submenu id (Kipu vouchers menus). */
 const ERP_TO_SUB: Record<string, string> = {
   disbursals: 'disbursals',
   'voucher-salary': 'disbursals',
@@ -25,11 +26,26 @@ const ERP_TO_SUB: Record<string, string> = {
   'owner-withdrawals': 'owner-withdrawals',
   'owner-deposits': 'owner-deposits',
   'bank-deposits': 'bank-deposits',
+  'voucher-payment-systems': 'customer-payment-systems',
   'voucher-installments': 'customer-installments',
   'voucher-customer-payments': 'customer-payments',
 };
 
+/** Tabs owned by the customers canvas — must never activate vouchers host. */
+const CUSTOMERS_OWNED_TABS = new Set([
+  'customer-payment-systems',
+  'customer-installments',
+  'customer-payments',
+  'installment-plans',
+  'customer-data',
+  'customer-data-corporate',
+  'customer-categories',
+  'customer-inventory',
+  'customer-reports',
+]);
+
 export function isVouchersCanvasRoute(tab: string): boolean {
+  if (CUSTOMERS_OWNED_TABS.has(tab)) return false;
   return tab in ERP_TO_SUB;
 }
 
@@ -53,6 +69,8 @@ export function vouchersSubTabToErpTab(subTab: string): string {
       return 'owner-deposits';
     case 'bank-deposits':
       return 'bank-deposits';
+    case 'customer-payment-systems':
+      return 'voucher-payment-systems';
     case 'customer-installments':
       return 'voucher-installments';
     case 'customer-payments':

@@ -51,6 +51,11 @@ class SalesInvoiceDetailView(APIView):
     def get(self, request, pk):
         return Response(SalesInvoiceSerializer(sales_service.sale_detail(pk)).data)
 
+    def delete(self, request, pk):
+        self.required_action = "update"
+        sales_service.cancel_sale(sale_id=pk, user=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 class SaleReturnListCreateView(APIView):
     permission_classes = [HasPageAction]
@@ -73,6 +78,34 @@ class SaleReturnListCreateView(APIView):
             user=request.user,
         )
         return Response(SaleReturnSerializer(ret).data, status=status.HTTP_201_CREATED)
+
+
+class SaleReturnDetailView(APIView):
+    permission_classes = [HasPageAction]
+    required_page = "sales-returns"
+    required_action = "view"
+
+    def get(self, request, pk):
+        return Response(SaleReturnSerializer(sales_service.sale_return_detail(pk)).data)
+
+    def patch(self, request, pk):
+        self.required_action = "update"
+        ser = SaleReturnWriteSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        ret = sales_service.update_sale_return(
+            return_id=pk,
+            data=ser.validated_data,
+            user=request.user,
+        )
+        return Response(SaleReturnSerializer(ret).data)
+
+    def put(self, request, pk):
+        return self.patch(request, pk)
+
+    def delete(self, request, pk):
+        self.required_action = "update"
+        sales_service.cancel_sale_return(return_id=pk, user=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class TaxInvoiceListView(APIView):

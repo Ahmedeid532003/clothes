@@ -22,8 +22,10 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
+  Check,
   CheckSquare,
   Square,
+  GripVertical,
   ArrowUp,
   ArrowDown,
   ArrowUpDown,
@@ -34,6 +36,15 @@ import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { ExportShareModal } from './ExportShareModal';
 import { CustomerStatementReport } from './CustomerStatementReport';
+import {
+  customerCollectionApi,
+  type CollectionCustomer,
+} from '@/lib/api/cashVouchers';
+import {
+  receivablesApi,
+  type InstallmentCollectionLine,
+} from '@/lib/api/receivables';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 
 type Lang = 'ar' | 'en';
 
@@ -61,6 +72,7 @@ type PickerCustomer = {
 
 type ScheduleRow = {
   id: string;
+  contractId?: string;
   dueDate: string;
   installmentValue: number;
   lateFee: number;
@@ -83,145 +95,110 @@ type PayRow = {
   wallet: string;
 };
 
-/** Studio internal list sample `Q` inside `wm` */
-const INITIAL_ROWS: InstallmentCustomer[] = [
-  {
-    id: '1',
-    code: 'CUST-001',
-    nameAr: 'هاني محمد',
-    nameEn: 'Hany Mohamed',
-    previousBalance: 4000,
-    installmentValue: 500,
-    currentBalance: 3500,
-  },
-  {
-    id: '2',
-    code: 'CUST-002',
-    nameAr: 'أحمد محمود',
-    nameEn: 'Ahmed Mahmoud',
-    previousBalance: 2000,
-    installmentValue: 1000,
-    currentBalance: 1000,
-  },
-];
+/** Studio internal list — hydrated from Turso collection API */
+const INITIAL_ROWS: InstallmentCustomer[] = [];
 
-/** Studio `oj` — customer picker directory */
-const PICKER_CUSTOMERS: PickerCustomer[] = [
-  {
-    id: '1',
-    code: 'CUST-001',
-    nameAr: 'هاني حلمي',
-    nameEn: 'Hany Helmy',
-    phone: '01011111111',
-    idNumber: '29000000000001',
-    group: 'عميل مميز',
-    currentBalance: 3500,
-    notes: 'ملاحظات هامة جدا',
-  },
-  {
-    id: '2',
-    code: 'CUST-002',
-    nameAr: 'أحمد علي',
-    nameEn: 'Ahmed Ali',
-    phone: '01022222222',
-    idNumber: '29000000000002',
-    group: 'عميل عادي',
-    currentBalance: 1200,
-    notes: 'دفع منتظم',
-  },
-  {
-    id: '3',
-    code: 'CUST-003',
-    nameAr: 'محمد محمود',
-    nameEn: 'Mohamed Mahmoud',
-    phone: '01033333333',
-    idNumber: '29000000000003',
-    group: 'عميل مميز',
-    currentBalance: 500,
-    notes: '',
-  },
-  {
-    id: '4',
-    code: 'CUST-004',
-    nameAr: 'سيد عبد الرحمن',
-    nameEn: 'Sayed Abdelrahman',
-    phone: '01044444444',
-    idNumber: '29000000000004',
-    group: 'ديون معدومة',
-    currentBalance: 4500,
-    notes: 'يرجى مراجعة الحسابات',
-  },
-  {
-    id: '5',
-    code: 'CUST-005',
-    nameAr: 'محمود إبراهيم',
-    nameEn: 'Mahmoud Ibrahim',
-    phone: '01055555555',
-    idNumber: '29000000000005',
-    group: 'عميل عادي',
-    currentBalance: 0,
-    notes: 'حساب مصفر',
-  },
-];
+function collectionToInstallmentRow(c: CollectionCustomer): InstallmentCustomer {
+  return {
+    id: c.id,
+    code: c.code,
+    nameAr: c.name_ar || c.code,
+    nameEn: c.name_en || c.name_ar || c.code,
+    previousBalance: Number(c.previous_balance) || 0,
+    installmentValue: Number(c.installment_value) || 0,
+    currentBalance: Number(c.current_balance) || 0,
+  };
+}
+
+function collectionToPicker(c: CollectionCustomer): PickerCustomer {
+  return {
+    id: c.id,
+    code: c.code,
+    nameAr: c.name_ar || c.code,
+    nameEn: c.name_en || c.name_ar || c.code,
+    phone: c.phone || '',
+    idNumber: c.national_id || '',
+    group: c.group_name || '',
+    currentBalance: Number(c.current_balance) || 0,
+    notes: c.notes || '',
+  };
+}
+
+function todayIso() {
+  return new Date().toISOString().split('T')[0];
+}
+
+function lineToScheduleRow(ln: InstallmentCollectionLine): ScheduleRow {
+  const penalty = Number(ln.penalty_amount) || 0;
+  const balance = Number(ln.balance) || 0;
+  const principal = Math.max(0, balance - penalty);
+  return {
+    id: ln.id,
+    contractId: ln.contract_id,
+    dueDate: ln.effective_due_date || ln.due_date || todayIso(),
+    installmentValue: principal || Number(ln.amount_due) || 0,
+    lateFee: penalty,
+    totalInstallment: Number(ln.total_amount) || balance,
+    paid: Number(ln.amount_paid) || 0,
+    remaining: balance,
+    notes: ln.notes || '',
+    paymentDate: todayIso(),
+  };
+}
+
+function buildScheduleFromCustomer(c: CollectionCustomer | InstallmentCustomer | PickerCustomer | null): ScheduleRow[] {
+  if (!c) return [];
+  const total =
+    'current_balance' in c
+      ? Math.max(0, Number((c as CollectionCustomer).current_balance) || 0)
+      : Math.max(0, Number((c as InstallmentCustomer).currentBalance) || 0);
+  const instRaw =
+    'installment_value' in c
+      ? Number((c as CollectionCustomer).installment_value) || 0
+      : Number((c as InstallmentCustomer).installmentValue) || 0;
+  const inst = Math.max(100, instRaw || Math.round(total / 4) || 500);
+  const count = Math.max(1, Math.min(6, Math.ceil((total || inst) / inst)));
+  const rows: ScheduleRow[] = [];
+  const baseDate = new Date();
+  let rem = total;
+  for (let i = 0; i < count; i++) {
+    const d = new Date(baseDate);
+    d.setMonth(d.getMonth() + i);
+    const val = i === count - 1 ? Math.max(0, rem) : Math.min(inst, rem);
+    rem = Math.max(0, rem - val);
+    rows.push({
+      id: `inst-${i + 1}`,
+      dueDate: d.toISOString().split('T')[0],
+      installmentValue: val || inst,
+      lateFee: 0,
+      totalInstallment: val || inst,
+      paid: 0,
+      remaining: val || inst,
+      notes: '',
+      paymentDate: todayIso(),
+    });
+  }
+  return rows;
+}
+
+async function loadRealSchedule(
+  customerId: string,
+  _fallback: CollectionCustomer | InstallmentCustomer | PickerCustomer | null,
+): Promise<{ rows: ScheduleRow[]; contractId: string | null; lockedTotal: number }> {
+  try {
+    const overview = await receivablesApi.installmentCollection(customerId, true);
+    const lines = Array.isArray(overview?.lines) ? overview.lines : [];
+    const rows = lines.map(lineToScheduleRow);
+    const lockedTotal = rows.reduce((s, r) => s + (Number(r.remaining) || 0), 0);
+    return { rows, contractId: rows[0]?.contractId || null, lockedTotal };
+  } catch (err) {
+    console.error(err);
+    return { rows: [], contractId: null, lockedTotal: 0 };
+  }
+}
 
 /** Studio `m0` — installment schedule sample */
-const INITIAL_SCHEDULE: ScheduleRow[] = [
-  {
-    id: '1',
-    dueDate: 'يناير-25',
-    installmentValue: 1000,
-    lateFee: 20,
-    totalInstallment: 1020,
-    paid: 0,
-    remaining: 1020,
-    notes: '',
-    paymentDate: '',
-  },
-  {
-    id: '2',
-    dueDate: 'فبراير-25',
-    installmentValue: 1000,
-    lateFee: 0,
-    totalInstallment: 1000,
-    paid: 0,
-    remaining: 1000,
-    notes: '',
-    paymentDate: '',
-  },
-  {
-    id: '3',
-    dueDate: 'مارس-25',
-    installmentValue: 500,
-    lateFee: 0,
-    totalInstallment: 500,
-    paid: 0,
-    remaining: 500,
-    notes: '',
-    paymentDate: '',
-  },
-  {
-    id: '4',
-    dueDate: 'أبريل-25',
-    installmentValue: 500,
-    lateFee: 0,
-    totalInstallment: 500,
-    paid: 0,
-    remaining: 500,
-    notes: '',
-    paymentDate: '',
-  },
-  {
-    id: '5',
-    dueDate: 'مايو-25',
-    installmentValue: 500,
-    lateFee: 0,
-    totalInstallment: 500,
-    paid: 0,
-    remaining: 500,
-    notes: '',
-    paymentDate: '',
-  },
-];
+const INITIAL_SCHEDULE: ScheduleRow[] = [];
 
 const METHODS: { id: PayMethod; ar: string; en: string }[] = [
   { id: 'cash', ar: 'كاش', en: 'Cash' },
@@ -234,8 +211,8 @@ const COL_LABELS: Record<string, { ar: string; en: string }> = {
   name: { ar: 'اسم العميل', en: 'Customer Name' },
   previousBalance: { ar: 'رصيد سابق', en: 'Prev Balance' },
   installmentValue: { ar: 'قيمة القسط', en: 'Installment Value' },
-  currentBalance: { ar: 'رصيد حالى', en: 'Current Balance' },
-  actions: { ar: 'إجراءات', en: 'Actions' },
+  currentBalance: { ar: 'رصيد حالي', en: 'Current Balance' },
+  actions: { ar: 'اجراءات', en: 'Actions' },
 };
 
 const newPayRow = (method: PayMethod = 'cash'): PayRow => ({
@@ -271,59 +248,131 @@ function CustomizeColumnsModal({
     if (isOpen) setDraft(visible);
   }, [isOpen, visible]);
   if (!isOpen) return null;
+  const keys = Object.keys(COL_LABELS);
+  const enabled = keys.filter((key) => draft[key]).length;
+  const allOn = keys.length > 0 && enabled === keys.length;
+  const toggleAll = () => {
+    const next = !allOn;
+    const updated = { ...draft };
+    keys.forEach((key) => {
+      updated[key] = next;
+    });
+    setDraft(updated);
+  };
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center p-4" dir={isAr ? 'rtl' : 'ltr'}>
-      <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-xs" onClick={onClose} />
-      <div className="relative w-full max-w-md bg-white rounded-[12px] shadow-2xl overflow-hidden border border-gray-300 font-[Cairo]">
-        <div className="h-[50px] bg-[#FF6900] text-white px-5 flex items-center justify-between border-b border-orange-600">
-          <div>
-            <h3 className="text-xs sm:text-sm font-black leading-tight">
-              {isAr ? 'شاشة تخصيص الأعمدة' : 'Customize Columns'}
-            </h3>
-            <p className="text-[10px] text-orange-100 font-bold">
-              {isAr ? 'أقساط العملاء - فرد' : 'Customer Installments - Individual'}
-            </p>
-          </div>
-          <button type="button" onClick={onClose} className="p-1 hover:bg-white/20 rounded-lg">
-            <X size={16} />
-          </button>
-        </div>
-        <div className="p-4 space-y-2 max-h-[50vh] overflow-y-auto">
-          {Object.keys(COL_LABELS).map((key) => (
-            <label
-              key={key}
-              className="flex items-center gap-2.5 px-3 py-2 rounded-lg border border-gray-200 hover:bg-orange-50 cursor-pointer"
-            >
-              <input
-                type="checkbox"
-                checked={!!draft[key]}
-                onChange={() => setDraft((d) => ({ ...d, [key]: !d[key] }))}
-                className="accent-[#FF6900] w-4 h-4"
-              />
-              <span className="text-xs font-bold text-slate-700">
-                {isAr ? COL_LABELS[key].ar : COL_LABELS[key].en}
+    <div
+      className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+      onClick={onClose}
+      dir={isAr ? 'rtl' : 'ltr'}
+    >
+      <div
+        className="bg-white rounded-[8px] w-full max-w-xl shadow-2xl overflow-hidden border border-gray-200 flex flex-col font-[Cairo]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="bg-[#FF6900] text-white h-[56px] min-h-[56px] px-4 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
+              <Settings size={18} className="text-white" />
+            </div>
+            <div className="flex flex-col justify-center">
+              <h3 className="text-[14px] font-black text-white leading-tight">
+                {isAr ? 'شاشة تخصيص الأعمدة' : 'Customize Columns'}
+              </h3>
+              <span className="text-[11px] text-white/95 font-bold leading-tight mt-0.5">
+                {isAr ? 'أقساط العملاء - فرد' : 'Customer Installments - Individual'}
               </span>
-            </label>
-          ))}
-        </div>
-        <div className="px-4 py-3 border-t border-gray-200 flex justify-end gap-2">
+            </div>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="h-9 px-4 rounded-[8px] border border-gray-300 text-xs font-bold"
+            className="p-1.5 hover:bg-white/20 text-white rounded-lg transition-colors cursor-pointer"
+            title={isAr ? 'إغلاق' : 'Close'}
           >
-            {isAr ? 'إلغاء' : 'Cancel'}
+            <X size={18} />
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              onApply(draft);
-              onClose();
-            }}
-            className="h-9 px-4 rounded-[8px] bg-[#FF6900] text-white text-xs font-black"
-          >
-            {isAr ? 'تطبيق' : 'Apply'}
-          </button>
+        </div>
+        <div className="p-4 sm:p-5 max-h-[70vh] overflow-y-auto bg-white">
+          <div className="flex items-center justify-between mb-3 px-0.5">
+            <p className="text-xs font-bold text-slate-500">
+              {isAr ? 'اختر الأعمدة المراد إظهارها في الجدول:' : 'Select columns to display in table:'}
+            </p>
+            <span className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+              {isAr ? `${enabled} من ${keys.length} أعمدة مفعلة` : `${enabled} of ${keys.length} selected`}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {keys.map((key) => {
+              const on = !!draft[key];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setDraft((prev) => ({ ...prev, [key]: !prev[key] }))}
+                  className={cn(
+                    'h-[38px] min-h-[38px] px-3 rounded-[5px] border transition-all duration-150 flex items-center gap-2.5 select-none cursor-pointer text-start active:scale-[0.98]',
+                    on
+                      ? 'border-[#FF6900] bg-orange-50/40 text-[#FF6900] shadow-2xs'
+                      : 'border-transparent bg-slate-50 text-slate-700 hover:bg-slate-100',
+                  )}
+                >
+                  <GripVertical size={15} className={cn('shrink-0', on ? 'text-[#FF6900]' : 'text-slate-400')} />
+                  <span className={cn('text-[12px] font-bold truncate flex-1 leading-none', on ? 'text-[#FF6900]' : 'text-slate-700')}>
+                    {isAr ? COL_LABELS[key].ar : COL_LABELS[key].en}
+                  </span>
+                  {on && <Check size={14} className="text-[#FF6900] shrink-0 stroke-[2.5]" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="bg-[#f3f4f6] px-4 h-[46px] min-h-[46px] border-t border-gray-200 flex items-center justify-between shrink-0">
+          <label className="flex items-center gap-2 cursor-pointer select-none group">
+            <span className="relative flex items-center justify-center">
+              <input
+                type="checkbox"
+                checked={allOn}
+                onChange={toggleAll}
+                className="peer h-4 w-4 cursor-pointer appearance-none rounded-[5px] border-2 border-gray-300 bg-white checked:border-[#FF6900] checked:bg-[#FF6900] transition-all"
+              />
+              <svg
+                className="pointer-events-none absolute h-2.5 w-2.5 text-white opacity-0 peer-checked:opacity-100 transition-opacity"
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </span>
+            <span className="text-xs font-bold text-slate-700 group-hover:text-[#FF6900] transition-colors">
+              {isAr ? 'اختيار الكل' : 'Select All'}
+            </span>
+          </label>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-[32px] px-3.5 border border-red-100 text-red-500 bg-red-50/50 hover:bg-red-50 rounded-[8px] text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+            >
+              <span>{isAr ? 'الغاء ورجوع' : 'Cancel'}</span>
+              {isAr ? <ChevronLeft size={13} className="opacity-70" /> : <ChevronRight size={13} className="opacity-70" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onApply(draft);
+                onClose();
+              }}
+              className="h-[32px] px-4 bg-[#FF6900] hover:bg-[#e05d00] text-white rounded-[8px] text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
+            >
+              <Check size={14} className="stroke-[2.5]" />
+              <span>{isAr ? 'تطبيق' : 'Apply'}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -438,10 +487,33 @@ function RowActionsMenu({
   );
 }
 
-export function CustomerInstallmentsTab({ lang }: { lang: Lang }) {
+export function CustomerInstallmentsTab({
+  lang,
+  actionCustomer,
+  setActionCustomer,
+  modalOnly = false,
+  onCloseModal,
+  actionRestructure = false,
+}: {
+  lang: Lang;
+  customers?: unknown[];
+  actionCustomer?: {
+    id?: string;
+    code?: string;
+    nameAr?: string;
+    nameEn?: string;
+    balance?: number;
+    restructure?: boolean;
+  } | null;
+  setActionCustomer?: (c: unknown) => void;
+  modalOnly?: boolean;
+  onCloseModal?: () => void;
+  actionRestructure?: boolean;
+}) {
   const isAr = lang === 'ar';
 
   const [rows, setRows] = useState<InstallmentCustomer[]>(INITIAL_ROWS);
+  const [pickerCustomers, setPickerCustomers] = useState<PickerCustomer[]>([]);
   const [search, setSearch] = useState('');
   const [advOpen, setAdvOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
@@ -475,9 +547,13 @@ export function CustomerInstallmentsTab({ lang }: { lang: Lang }) {
   const [discount, setDiscount] = useState('');
   const [onlyRemaining, setOnlyRemaining] = useState(false);
   const [schedule, setSchedule] = useState<ScheduleRow[]>(() => INITIAL_SCHEDULE.map((r) => ({ ...r })));
+  const [activeContractId, setActiveContractId] = useState<string | null>(null);
+  const [lockedScheduleTotal, setLockedScheduleTotal] = useState(0);
+  const [scheduleLoading, setScheduleLoading] = useState(false);
   const [payRows, setPayRows] = useState<PayRow[]>([newPayRow()]);
   const [statementCustomer, setStatementCustomer] = useState<InstallmentCustomer | null>(null);
   const pickRef = useRef<HTMLDivElement>(null);
+  const actionHandledRef = useRef<string | null>(null);
 
   const openStatement = (row: InstallmentCustomer) => {
     // Studio `wm` fires toast; Customer Data shell opens fullscreen statement report.
@@ -506,6 +582,62 @@ export function CustomerInstallmentsTab({ lang }: { lang: Lang }) {
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const list = await customerCollectionApi.list('individual');
+        if (cancelled) return;
+        const arr = Array.isArray(list) ? list : [];
+        setRows(arr.map(collectionToInstallmentRow));
+        setPickerCustomers(arr.map(collectionToPicker));
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const stopVouchers = whenCanvasAuthReady('mahaly-vouchers-auth-ready', () => {
+      void run();
+    });
+    const stopCustomers = whenCanvasAuthReady('mahaly-customers-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stopVouchers();
+      stopCustomers();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!actionCustomer?.id) {
+      actionHandledRef.current = null;
+      return;
+    }
+    if (actionHandledRef.current === actionCustomer.id) return;
+    const hit =
+      rows.find(
+        (r) =>
+          r.id === actionCustomer.id ||
+          r.code === actionCustomer.code ||
+          r.code === actionCustomer.id ||
+          r.id === actionCustomer.code,
+      ) ||
+      ({
+        id: String(actionCustomer.id),
+        code: actionCustomer.code || String(actionCustomer.id),
+        nameAr: actionCustomer.nameAr || '',
+        nameEn: actionCustomer.nameEn || actionCustomer.nameAr || '',
+        previousBalance: Number(actionCustomer.balance) || 0,
+        installmentValue: 0,
+        currentBalance: Number(actionCustomer.balance) || 0,
+      } satisfies InstallmentCustomer);
+    actionHandledRef.current = actionCustomer.id;
+    openCollect(hit, Boolean(actionRestructure || actionCustomer.restructure));
+    setActionCustomer?.(null);
+    // openCollect is stable enough for one-shot deep-link from customer data
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actionCustomer, rows]);
 
   const resetAdv = () => {
     setFCode('');
@@ -603,7 +735,7 @@ export function CustomerInstallmentsTab({ lang }: { lang: Lang }) {
   const pickResults = useMemo(() => {
     const q = pickQuery.trim().toLowerCase();
     const list = q
-      ? PICKER_CUSTOMERS.filter(
+      ? pickerCustomers.filter(
           (c) =>
             c.nameAr.includes(pickQuery) ||
             c.nameEn.toLowerCase().includes(q) ||
@@ -611,43 +743,61 @@ export function CustomerInstallmentsTab({ lang }: { lang: Lang }) {
             c.phone.includes(q) ||
             c.idNumber.includes(q),
         )
-      : PICKER_CUSTOMERS;
+      : pickerCustomers;
     return list;
-  }, [pickQuery]);
+  }, [pickQuery, pickerCustomers]);
 
   const openCollect = (row?: InstallmentCustomer, restructure = false) => {
     setIsRestructuring(restructure);
-    if (row) {
-      const hit =
-        PICKER_CUSTOMERS.find((c) => c.code === row.code) ||
-        ({
-          id: row.id,
-          code: row.code,
-          nameAr: row.nameAr,
-          nameEn: row.nameEn,
-          phone: '',
-          idNumber: '',
-          group: '',
-          currentBalance: row.currentBalance,
-          notes: '',
-        } as PickerCustomer);
-      setSelected({ ...hit, currentBalance: row.currentBalance });
-    } else {
-      setSelected(null);
-    }
     setPickQuery('');
     setPickOpen(false);
     setDiscount('');
     setOnlyRemaining(false);
-    setSchedule(INITIAL_SCHEDULE.map((r) => ({ ...r })));
     setPayRows([newPayRow()]);
+    setActiveContractId(null);
+    setLockedScheduleTotal(0);
     setModalOpen(true);
+
+    if (!row) {
+      setSelected(null);
+      setSchedule(INITIAL_SCHEDULE.map((r) => ({ ...r })));
+      return;
+    }
+
+    const hit =
+      pickerCustomers.find((c) => c.code === row.code || c.id === row.id) ||
+      ({
+        id: row.id,
+        code: row.code,
+        nameAr: row.nameAr,
+        nameEn: row.nameEn,
+        phone: '',
+        idNumber: '',
+        group: '',
+        currentBalance: row.currentBalance,
+        notes: '',
+      } as PickerCustomer);
+    const selectedRow = { ...hit, currentBalance: row.currentBalance };
+    setSelected(selectedRow);
+    setSchedule([]);
+    setScheduleLoading(true);
+    const customerKey = selectedRow.id || row.id || row.code;
+    void loadRealSchedule(customerKey, row).then(({ rows: sched, contractId, lockedTotal }) => {
+      setSchedule(sched);
+      setActiveContractId(contractId);
+      setLockedScheduleTotal(lockedTotal);
+      setScheduleLoading(false);
+    });
   };
 
   const closeModal = () => {
     setModalOpen(false);
     setSelected(null);
     setIsRestructuring(false);
+    setActiveContractId(null);
+    setLockedScheduleTotal(0);
+    setScheduleLoading(false);
+    onCloseModal?.();
   };
 
   const addMethod = () => {
@@ -656,14 +806,18 @@ export function CustomerInstallmentsTab({ lang }: { lang: Lang }) {
     setPayRows((prev) => [...prev, newPayRow(next)]);
   };
 
-  const onCollectSubmit = () => {
+  const onCollectSubmit = async () => {
     if (!selected) {
       notify(isAr ? 'يرجى اختيار عميل أولاً' : 'Please select a customer first');
       return;
     }
     if (isRestructuring) {
-      const sum = schedule.reduce((s, r) => s + (Number(r.installmentValue) || 0), 0);
-      if (Math.abs(sum - currentBal) > 0.01) {
+      const sum = schedule.reduce(
+        (s, r) => s + (Number(r.installmentValue) || 0) + (Number(r.lateFee) || 0),
+        0,
+      );
+      const target = lockedScheduleTotal || currentBal;
+      if (Math.abs(sum - target) > 0.01) {
         notify(
           isAr
             ? 'يجب أن تتساوى قيمة الأقساط مع الرصيد الحالي'
@@ -671,8 +825,38 @@ export function CustomerInstallmentsTab({ lang }: { lang: Lang }) {
         );
         return;
       }
-      notify(isAr ? 'تم حفظ الهيكلة بنجاح' : 'Restructure saved successfully');
-      closeModal();
+      if (!activeContractId) {
+        notify(
+          isAr
+            ? 'لا يوجد عقد أقساط نشط لإعادة الهيكلة'
+            : 'No active installment contract to restructure',
+        );
+        return;
+      }
+      try {
+        await receivablesApi.restructureContract(activeContractId, {
+          expected_total: String(target),
+          lines: schedule.map((r) => ({
+            id: r.id.startsWith('inst-') ? undefined : r.id,
+            due_date: r.dueDate,
+            balance: String(
+              Math.max(0, (Number(r.installmentValue) || 0) + (Number(r.lateFee) || 0)),
+            ),
+          })),
+        });
+        const refreshed = await customerCollectionApi.list('individual');
+        const arr = Array.isArray(refreshed) ? refreshed : [];
+        setRows(arr.map(collectionToInstallmentRow));
+        setPickerCustomers(arr.map(collectionToPicker));
+        notify(isAr ? 'تم حفظ الهيكلة بنجاح' : 'Restructure saved successfully');
+        closeModal();
+      } catch (err: any) {
+        console.error(err);
+        alert(
+          (err && (err.message || err.body?.detail)) ||
+            (isAr ? 'فشل حفظ الهيكلة' : 'Failed to save restructure'),
+        );
+      }
       return;
     }
     if (paidTotal <= 0) {
@@ -683,18 +867,77 @@ export function CustomerInstallmentsTab({ lang }: { lang: Lang }) {
       );
       return;
     }
-    const nextBal = Math.max(0, currentBal - paidTotal);
-    setRows((prev) =>
-      prev.map((r) =>
-        r.code === selected.code ? { ...r, currentBalance: nextBal, previousBalance: currentBal } : r,
-      ),
-    );
-    notify(
-      isAr
-        ? `تم تحصيل مبلغ ${paidTotal.toFixed(2)} ج.م بنجاح`
-        : `Collected ${paidTotal.toFixed(2)} successfully`,
-    );
-    closeModal();
+    try {
+      const payments = payRows
+        .filter((r) => Number(r.amount) > 0)
+        .map((r) => ({
+          method: r.method,
+          amount: String(Number(r.amount) || 0),
+          operation_number: r.operationNo || undefined,
+          notes: r.notes || undefined,
+        }));
+      const result = await customerCollectionApi.collect('individual', {
+        customer: selected.id,
+        payments,
+      });
+      const updated = result.customer
+        ? collectionToInstallmentRow(result.customer)
+        : {
+            id: selected.id,
+            code: selected.code,
+            nameAr: selected.nameAr,
+            nameEn: selected.nameEn,
+            previousBalance: currentBal,
+            installmentValue:
+              rows.find((r) => r.id === selected.id || r.code === selected.code)?.installmentValue || 0,
+            currentBalance: Math.max(0, currentBal - paidTotal),
+          };
+      setRows((prev) => {
+        const idx = prev.findIndex((r) => r.id === updated.id || r.code === updated.code);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = { ...next[idx], ...updated, previousBalance: currentBal };
+          return next;
+        }
+        return [updated, ...prev];
+      });
+      setPickerCustomers((prev) => {
+        const mapped = collectionToPicker({
+          id: updated.id,
+          code: updated.code,
+          name_ar: updated.nameAr,
+          name_en: updated.nameEn,
+          phone: selected.phone,
+          whatsapp: '',
+          national_id: selected.idNumber,
+          group_name: selected.group,
+          type_name: '',
+          notes: selected.notes,
+          previous_balance: String(updated.previousBalance),
+          installment_value: String(updated.installmentValue),
+          current_balance: String(updated.currentBalance),
+        });
+        const idx = prev.findIndex((c) => c.id === mapped.id || c.code === mapped.code);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = mapped;
+          return next;
+        }
+        return [mapped, ...prev];
+      });
+      notify(
+        isAr
+          ? `تم تحصيل مبلغ ${Number(result.collected || paidTotal).toFixed(2)} ج.م بنجاح`
+          : `Collected ${Number(result.collected || paidTotal).toFixed(2)} successfully`,
+      );
+      closeModal();
+    } catch (err: any) {
+      console.error(err);
+      alert(
+        (err && (err.message || err.body?.detail)) ||
+          (isAr ? 'فشل تحصيل القسط' : 'Failed to collect installment'),
+      );
+    }
   };
 
   const nameOf = (r: InstallmentCustomer) => (isAr ? r.nameAr : r.nameEn);
@@ -738,6 +981,8 @@ export function CustomerInstallmentsTab({ lang }: { lang: Lang }) {
         </div>
       )}
 
+      {!modalOnly && (
+      <>
       {/* Header — Studio exact */}
       <div className="bg-white shadow-sm border border-gray-300 rounded-[12px] h-[76px] pt-[9px] pb-[9px] px-[10px] my-0 -mx-[8px] mb-6">
         <div className="flex items-center justify-between h-full gap-4">
@@ -1274,6 +1519,8 @@ export function CustomerInstallmentsTab({ lang }: { lang: Lang }) {
           ))}
         </div>
       </div>
+      </>
+      )}
 
       {/* Collect / Restructure modal — Studio exact */}
       {modalOpen && (
@@ -1424,16 +1671,30 @@ export function CustomerInstallmentsTab({ lang }: { lang: Lang }) {
                   <div className="text-[11px] font-bold text-slate-600">
                     {isAr ? 'إجمالي الأقساط' : 'Total Installments'}:{' '}
                     <span className="text-orange-600 font-black">
-                      {fmt(schedule.reduce((s, r) => s + (Number(r.installmentValue) || 0), 0))}
+                      {fmt(
+                        schedule.reduce(
+                          (s, r) =>
+                            s + (Number(r.installmentValue) || 0) + (Number(r.lateFee) || 0),
+                          0,
+                        ),
+                      )}
                     </span>
                     {' / '}
                     {isAr ? 'إجمالي قيمة القسط المتبقي' : 'Total Remaining Installment'}:{' '}
-                    <span className="text-emerald-600 font-black">{fmt(currentBal)}</span>
+                    <span className="text-emerald-600 font-black">
+                      {fmt(lockedScheduleTotal || currentBal)}
+                    </span>
+                    {scheduleLoading ? (
+                      <span className="ms-2 text-slate-400">
+                        {isAr ? '...تحميل' : 'Loading...'}
+                      </span>
+                    ) : null}
                   </div>
                   <button
                     type="button"
                     onClick={onCollectSubmit}
-                    className="flex items-center gap-2 px-6 h-[34px] bg-[#f06424] text-white rounded-lg hover:bg-[#d9561c] transition-colors shadow-sm font-bold"
+                    disabled={scheduleLoading}
+                    className="flex items-center gap-2 px-6 h-[34px] bg-[#f06424] text-white rounded-lg hover:bg-[#d9561c] transition-colors shadow-sm font-bold disabled:opacity-60"
                   >
                     {isAr ? 'حفظ الهيكلة' : 'Save Restructure'}
                   </button>
@@ -1693,8 +1954,18 @@ export function CustomerInstallmentsTab({ lang }: { lang: Lang }) {
                                         key={c.id}
                                         onClick={() => {
                                           setSelected(c);
+                                          setSchedule([]);
                                           setPickQuery('');
                                           setPickOpen(false);
+                                          setScheduleLoading(true);
+                                          void loadRealSchedule(c.id, c).then(
+                                            ({ rows: sched, contractId, lockedTotal }) => {
+                                              setSchedule(sched);
+                                              setActiveContractId(contractId);
+                                              setLockedScheduleTotal(lockedTotal);
+                                              setScheduleLoading(false);
+                                            },
+                                          );
                                         }}
                                         className="hover:bg-orange-50 cursor-pointer transition-colors"
                                       >

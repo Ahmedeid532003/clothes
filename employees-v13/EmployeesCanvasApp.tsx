@@ -5,7 +5,7 @@
 import React from 'react';
 import { EmployeesTab } from './components/EmployeesTab';
 
-/** Studio sidebar order under الموظفين (ma7aly-erp.ai.studio) */
+/** Kipu HR sidebar order under الموظفين (owned design — see docs/UI-DESIGN-OWNERSHIP.md) */
 export const EMPLOYEES_SUBTABS = [
   'org',
   'shifts',
@@ -21,8 +21,8 @@ export const EMPLOYEES_SUBTABS = [
 
 export type EmployeesSubTabId = (typeof EMPLOYEES_SUBTABS)[number];
 
-/** Bump to force a new canvas asset hash after Studio UI ports. */
-export const EMPLOYEES_CANVAS_BUILD_ID = 'emp-studio-20261129-staff-reports';
+/** Bump to force a new canvas asset hash after HR UI changes. */
+export const EMPLOYEES_CANVAS_BUILD_ID = 'emp-studio-20261202-org-staff-api';
 
 type Props = {
   lang: 'en' | 'ar';

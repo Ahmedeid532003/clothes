@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { FileText, RotateCcw, ClipboardList, Bell } from 'lucide-react';
 import { Product, RecentActivity } from '../mockData';
@@ -31,12 +31,23 @@ interface PurchasesTabProps {
   purchaseOrders?: PurchaseOrder[];
   setPurchaseOrders?: React.Dispatch<React.SetStateAction<PurchaseOrder[]>>;
   groups?: any[];
+  /** Live seasons/brands/groups/branches/scan-orders for invoice creator. */
+  systemMeta?: import('../purchaseSystemMeta').PurchaseSystemMeta;
   shippingCompanies?: ShippingCompany[];
   setShippingCompanies?: React.Dispatch<React.SetStateAction<ShippingCompany[]>>;
 }
 
 export const PurchasesTab: React.FC<PurchasesTabProps> = (props) => {
   const { lang, activeSubTab = 'purchase-invoices' } = props;
+
+  useEffect(() => {
+    if (activeSubTab !== 'purchase-orders') return;
+    void import('../purchasePersistence').then(({ loadCanvasPurchaseOrders }) =>
+      loadCanvasPurchaseOrders()
+        .then((orders) => props.setPurchaseOrders?.(orders as PurchaseOrder[]))
+        .catch(() => {}),
+    );
+  }, [activeSubTab, props.setPurchaseOrders]);
 
   // Render content based on activeSubTab
   return (
@@ -64,6 +75,8 @@ export const PurchasesTab: React.FC<PurchasesTabProps> = (props) => {
               purchaseOrders={props.purchaseOrders || []}
               setPurchaseOrders={props.setPurchaseOrders || (() => {})}
               groups={props.groups || []}
+              suppliers={props.suppliers || []}
+              systemMeta={props.systemMeta}
               showStateToast={props.showStateToast}
            />
         )}
@@ -75,6 +88,17 @@ export const PurchasesTab: React.FC<PurchasesTabProps> = (props) => {
               purchaseOrders={props.purchaseOrders || []}
               setPurchaseOrders={props.setPurchaseOrders || (() => {})}
               groups={props.groups || []}
+              suppliers={props.suppliers || []}
+              systemMeta={props.systemMeta}
+              showStateToast={props.showStateToast}
+              onOrdersCreated={() => {
+                // Refresh PO list after creating from alerts
+                void import('../purchasePersistence').then(({ loadCanvasPurchaseOrders }) =>
+                  loadCanvasPurchaseOrders()
+                    .then((orders) => props.setPurchaseOrders?.(orders as any))
+                    .catch(() => {}),
+                );
+              }}
            />
         )}
 
@@ -88,7 +112,12 @@ export const PurchasesTab: React.FC<PurchasesTabProps> = (props) => {
         )}
 
         {activeSubTab === 'purchase-reports' && (
-          <PurchaseReportsTab lang={lang} products={props.products} />
+          <PurchaseReportsTab
+            lang={lang}
+            products={props.products}
+            suppliers={props.suppliers || []}
+            systemMeta={props.systemMeta}
+          />
         )}
       </motion.div>
     </AnimatePresence>

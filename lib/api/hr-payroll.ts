@@ -6,16 +6,30 @@ export type CatalogRow = {
   name: string;
   is_active: boolean;
   default_amount?: string;
+  pay_mode?: 'full' | 'unpaid' | 'custom' | string;
+  custom_pay_label?: string;
 };
 
 const catalogApi = (base: string) => {
   const root = base.endsWith('/') ? base : `${base}/`;
   return {
     list: () => apiFetch<CatalogRow[]>(root),
-    create: (body: { name: string; code?: string; default_amount?: string | number }) =>
-      apiFetch<CatalogRow>(root, { method: 'POST', body: JSON.stringify(body) }),
-    update: (id: string, body: { name: string; default_amount?: string | number }) =>
-      apiFetch<CatalogRow>(`${root}${id}/`, { method: 'PATCH', body: JSON.stringify(body) }),
+    create: (body: {
+      name: string;
+      code?: string;
+      default_amount?: string | number;
+      pay_mode?: string;
+      custom_pay_label?: string;
+    }) => apiFetch<CatalogRow>(root, { method: 'POST', body: JSON.stringify(body) }),
+    update: (
+      id: string,
+      body: {
+        name: string;
+        default_amount?: string | number;
+        pay_mode?: string;
+        custom_pay_label?: string;
+      },
+    ) => apiFetch<CatalogRow>(`${root}${id}/`, { method: 'PATCH', body: JSON.stringify(body) }),
     remove: (id: string) => apiFetch<void>(`${root}${id}/`, { method: 'DELETE' }),
   };
 };
@@ -25,6 +39,8 @@ export const deductionItemsApi = catalogApi('/hr/deduction-items');
 export const allowanceItemsApi = catalogApi('/hr/allowance-items');
 export const leaveTypesApi = catalogApi('/hr/leave-types');
 export const paymentTypesApi = catalogApi('/hr/payment-types');
+export const attendancePermitTypesApi = catalogApi('/hr/attendance-permit-types');
+export const identityDocumentTypesApi = catalogApi('/hr/identity-document-types');
 
 export type OfficialHolidayRow = {
   id: string;
@@ -145,6 +161,7 @@ export type PayrollSheetRow = EmployeeBrief & {
 
 export type PayrollPaymentRow = EmployeeBrief & {
   id: string;
+  code?: string;
   payment_type_id: string;
   payment_type_name: string;
   payment_type_code: string;
@@ -170,6 +187,7 @@ export type AdvanceInstallmentRow = {
 
 export type AdvanceRow = EmployeeBrief & {
   id: string;
+  code?: string;
   amount: string;
   settled_amount: string;
   balance: string;
@@ -197,6 +215,7 @@ export const bonusesApi = {
   },
   create: (body: Record<string, unknown>) =>
     apiFetch<BonusRow>('/hr/bonuses/', { method: 'POST', body: JSON.stringify(body) }),
+  remove: (id: string) => apiFetch<void>(`/hr/bonuses/${id}/`, { method: 'DELETE' }),
 };
 
 export const deductionsApi = {
@@ -209,6 +228,7 @@ export const deductionsApi = {
   },
   create: (body: Record<string, unknown>) =>
     apiFetch<DeductionRow>('/hr/deductions/', { method: 'POST', body: JSON.stringify(body) }),
+  remove: (id: string) => apiFetch<void>(`/hr/deductions/${id}/`, { method: 'DELETE' }),
 };
 
 export const allowancesApi = {
@@ -344,10 +364,12 @@ export const payrollPaymentsApi = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  remove: (id: string) => apiFetch<void>(`/hr/payroll-payments/${id}/`, { method: 'DELETE' }),
 };
 
 export const advancesApi = {
   list: () => apiFetch<AdvanceRow[]>('/hr/advances/'),
   create: (body: Record<string, unknown>) =>
     apiFetch<AdvanceRow>('/hr/advances/', { method: 'POST', body: JSON.stringify(body) }),
+  remove: (id: string) => apiFetch<void>(`/hr/advances/${id}/`, { method: 'DELETE' }),
 };

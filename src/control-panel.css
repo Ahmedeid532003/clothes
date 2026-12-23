@@ -555,7 +555,7 @@
   flex-shrink: 0;
 }
 
-.mcp-panel-icon-orange { background: #fff7ed; color: var(--mcp-orange); }
+.mcp-panel-icon-orange { background: var(--mahaly-accent-soft); color: var(--mcp-orange); }
 .mcp-panel-icon-blue { background: #eff6ff; color: #2563eb; }
 
 .mcp-shift-list, .mcp-bank-list { display: grid; gap: 0.6rem; }
@@ -572,9 +572,9 @@
 
 .mcp-shift-tag {
   border-radius: 999px;
-  background: #fff7ed;
+  background: var(--mahaly-accent-soft);
   padding: 0.15rem 0.45rem;
-  color: #c2410c;
+  color: var(--mahaly-accent-hover);
   font-size: 0.62rem;
   font-weight: 800;
 }
@@ -711,7 +711,7 @@
 }
 
 .mcp-att-delay-ok { color: #16a34a; }
-.mcp-att-delay-late { color: #ea580c; }
+.mcp-att-delay-late { color: var(--mahaly-accent-hover); }
 .mcp-att-delay-absent { color: #d63031; }
 
 .mahaly-control-panel :where(

@@ -4,25 +4,15 @@ import { LoginPage } from "@/components/auth/LoginPage";
 import { DashboardHome } from "@/components/dashboard/Home";
 import { ProfilePage } from "@/components/profile/ProfilePage";
 import { InterfaceSettingsPage } from "@/components/settings/InterfaceSettingsPage";
+import { GeneralSettingsPage } from "@/components/settings/GeneralSettingsPage";
+import { SettingsUsersPage } from "@/components/settings/SettingsUsersPage";
+import { PermissionGroupsPage } from "@/components/settings/PermissionGroupsPage";
+import { UserPermissionsPage } from "@/components/settings/UserPermissionsPage";
+import { UserActivityPage } from "@/components/settings/UserActivityPage";
 import { DashboardMain } from "@/components/dashboard/DashboardMain";
 import { Music1ProductCanvas } from "@/components/product/Music1ProductCanvas";
 import { EmployeesCanvasPage } from "@/components/hr/EmployeesCanvasPage";
 import { isEmployeesCanvasRoute } from "@/components/hr/employeesCanvasNav";
-import { HrDepartmentsPage } from "@/components/hr/HrDepartmentsPage";
-import { HrJobStructurePage } from "@/components/hr/HrJobStructurePage";
-import { HrSectionsPage } from "@/components/hr/HrSectionsPage";
-import { WorkShiftsPage } from "@/components/hr/WorkShiftsPage";
-import { JobTitlesPage } from "@/components/hr/JobTitlesPage";
-import { EmployeeGroupsPage } from "@/components/hr/EmployeeGroupsPage";
-import { EmployeeDataPage } from "@/components/hr/EmployeeDataPage";
-import { DeductionItemsPage } from "@/components/hr/DeductionItemsPage";
-import { RewardsDeductionsPage } from "@/components/hr/rewards-deductions/RewardsDeductionsPage";
-import { AllowanceItemsPage } from "@/components/hr/AllowanceItemsPage";
-import { OfficialHolidaysPage } from "@/components/hr/OfficialHolidaysPage";
-import { AttendancePage } from "@/components/hr/AttendancePage";
-import { CommissionsPage } from "@/components/hr/CommissionsPage";
-import { EmployeeReportsPage } from "@/components/hr/EmployeeReportsPage";
-import { PayrollSheetPage } from "@/components/hr/PayrollSheetPage";
 import { PurchasesCanvasPage } from "@/components/purchases/PurchasesCanvasPage";
 import { PurchaseReportsPage } from "@/components/purchases/PurchaseReportsPage";
 import { PurchaseInvoicesPage } from "@/components/purchases/PurchaseInvoicesPage";
@@ -46,28 +36,18 @@ import { PosIntegratedPage } from '@/components/pos/PosIntegratedPage';
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { FullscreenToggle } from "@/components/fullscreen-toggle";
 import { HeaderInstallPin } from "@/components/header-install-pin";
+import { HeaderNotificationCenter } from "@/components/header-notification-center";
 import { TeamSwitcher } from "@/components/team-switcher";
 import { TenantAppLayout } from "@/components/layout/TenantAppLayout";
+import { SubscriptionBanner } from "@/components/subscription/SubscriptionBanner";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { entityName } from "@/lib/entity-name";
 import { canViewPage, firstAllowedTab } from "@/lib/permissions/access";
-import { ACCOUNTING_NAV, ANALYTICS_NAV, CRM_NAV, ERP_NAV, HELP_NAV, HR_NAV, MANAGEMENT_NAV, MANAGEMENT_SECTION_NAV, POS_NAV, PRODUCT_MANAGEMENT_NAV, REPORTS_NAV, SETTINGS_NAV, VOUCHERS_NAV } from "@/lib/navigation";
+import { ACCOUNTING_NAV, ANALYTICS_NAV, CRM_NAV, ERP_NAV, HR_NAV, MANAGEMENT_NAV, MANAGEMENT_SECTION_NAV, POS_NAV, PRODUCT_MANAGEMENT_NAV, REPORTS_NAV, SETTINGS_NAV, VOUCHERS_NAV } from "@/lib/navigation";
 import { CashVoucherPage } from "@/components/vouchers/CashVoucherPage";
 import { CustomerCollectionPage } from "@/components/vouchers/CustomerCollectionPage";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Bell,
-  GalleryVerticalEndIcon,
-  LifeBuoy,
-} from "lucide-react";
+import { GalleryVerticalEndIcon, Bell } from "lucide-react";
 import { CustomerTypesPage } from "@/components/customers/CustomerTypesPage";
 import { CustomerGroupsPage } from "@/components/customers/CustomerGroupsPage";
 import { CustomersPage } from "@/components/customers/CustomersPage";
@@ -147,8 +127,9 @@ import { SellerPerformancePage } from "@/components/reports/SellerPerformancePag
 
 const TAB_ORDER = [
   ...ANALYTICS_NAV.map((n) => n.tab),
-  ...SETTINGS_NAV.map((n) => n.tab),
-  ...HELP_NAV.map((n) => n.tab),
+  ...SETTINGS_NAV.flatMap((g) => g.items.map((i) => i.tab)),
+  'settings',
+  'interface-settings',
   ...MANAGEMENT_NAV.map((i) => i.tab),
   ...PRODUCT_MANAGEMENT_NAV.map((i) => i.tab),
   ...ERP_NAV.flatMap((g) => g.items.map((i) => i.tab)),
@@ -198,7 +179,18 @@ function navigateTo(tab: string) {
 }
 
 function moduleKeyForTab(tab: string): ModuleKey {
-  if (tab === 'profile' || tab === 'settings' || tab === 'interface-settings') return 'settings';
+  if (
+    tab === 'profile' ||
+    tab === 'settings' ||
+    tab === 'interface-settings' ||
+    tab === 'control' ||
+    tab === 'general-settings' ||
+    tab === 'settings-users' ||
+    tab === 'permission-groups' ||
+    tab === 'user-permissions' ||
+    tab === 'user-activity'
+  )
+    return 'settings';
   if (tab === 'dashboard' || tab === 'home' || tab === 'product' || tab === 'product-management') return 'dashboard';
   if (['hr-job-structure', 'departments', 'hr-sections', 'work-shifts', 'job-titles', 'employee-groups', 'employee-data', 'employee-reports', 'create-users', 'leaves'].includes(tab)) return 'employees';
   if (['attendance', 'attendance-import', 'official-holidays'].includes(tab)) return 'attendance';
@@ -222,6 +214,7 @@ function moduleKeyForTab(tab: string): ModuleKey {
       'owner-withdrawals',
       'owner-deposits',
       'bank-deposits',
+      'voucher-payment-systems',
       'voucher-installments',
       'voucher-customer-payments',
       'customer-payments',
@@ -318,6 +311,23 @@ function moduleCopy(key: ModuleKey, isRtl: boolean) {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('home');
+  /** Keep Studio iframes alive so leaving/returning does not wipe loaded Turso data. */
+  const [employeesCanvasMounted, setEmployeesCanvasMounted] = useState(false);
+  const lastEmployeesTabRef = React.useRef('hr-job-structure');
+  const [suppliersCanvasMounted, setSuppliersCanvasMounted] = useState(false);
+  const lastSuppliersTabRef = React.useRef('supplier-data');
+  const [purchasesCanvasMounted, setPurchasesCanvasMounted] = useState(false);
+  const lastPurchasesTabRef = React.useRef('purchase-invoices');
+  const [customersCanvasMounted, setCustomersCanvasMounted] = useState(false);
+  const lastCustomersTabRef = React.useRef('customer-data');
+  const [salesCanvasMounted, setSalesCanvasMounted] = useState(false);
+  const lastSalesTabRef = React.useRef('sales-invoices');
+  const [vouchersCanvasMounted, setVouchersCanvasMounted] = useState(false);
+  const lastVouchersTabRef = React.useRef('disbursals');
+  const [accountsCanvasMounted, setAccountsCanvasMounted] = useState(false);
+  const lastAccountsTabRef = React.useRef('account-categories');
+  const [productCanvasMounted, setProductCanvasMounted] = useState(false);
+  const lastProductTabRef = React.useRef('product-management');
   const [priceAdjustScope, setPriceAdjustScope] = useState<PriceAdjustScope | undefined>();
   const { t, dir, isRtl } = useLanguage();
   const {
@@ -334,6 +344,41 @@ export default function App() {
   useEffect(() => {
     if (activeTab === 'product') {
       setActiveTab('product-management');
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (isEmployeesCanvasRoute(activeTab)) {
+      lastEmployeesTabRef.current = activeTab;
+      setEmployeesCanvasMounted(true);
+    }
+    if (isSuppliersCanvasRoute(activeTab)) {
+      lastSuppliersTabRef.current = activeTab;
+      setSuppliersCanvasMounted(true);
+    }
+    if (isPurchasesCanvasRoute(activeTab)) {
+      lastPurchasesTabRef.current = activeTab;
+      setPurchasesCanvasMounted(true);
+    }
+    if (isCustomersCanvasRoute(activeTab)) {
+      lastCustomersTabRef.current = activeTab;
+      setCustomersCanvasMounted(true);
+    }
+    if (isSalesCanvasRoute(activeTab)) {
+      lastSalesTabRef.current = activeTab;
+      setSalesCanvasMounted(true);
+    }
+    if (isVouchersCanvasRoute(activeTab)) {
+      lastVouchersTabRef.current = activeTab;
+      setVouchersCanvasMounted(true);
+    }
+    if (isAccountsCanvasRoute(activeTab)) {
+      lastAccountsTabRef.current = activeTab;
+      setAccountsCanvasMounted(true);
+    }
+    if (isProductModuleRoute(activeTab)) {
+      lastProductTabRef.current = activeTab;
+      setProductCanvasMounted(true);
     }
   }, [activeTab]);
 
@@ -374,16 +419,21 @@ export default function App() {
       ...MANAGEMENT_SECTION_NAV,
     ];
 
-    const analytics = [
-      ...ANALYTICS_NAV,
-      ...SETTINGS_NAV,
-      ...HELP_NAV,
-    ].map((item) => ({
+    const analytics = ANALYTICS_NAV.map((item) => ({
       id: item.id,
       tab: item.tab,
       label: t(`nav.${item.id}`),
       group: t('nav.analytics'),
     }));
+
+    const settingsItems = SETTINGS_NAV.flatMap((group) =>
+      group.items.map((item) => ({
+        id: item.id,
+        tab: item.tab,
+        label: t(`nav.${item.id}`),
+        group: t(`nav.${group.id}`),
+      })),
+    );
 
     const modules = groupedItems.flatMap((group) =>
       group.items.map((item) => ({
@@ -394,7 +444,7 @@ export default function App() {
       })),
     );
 
-    return [...analytics, ...modules].filter((item) => !user || canViewPage(user, item.tab));
+    return [...analytics, ...settingsItems, ...modules].filter((item) => !user || canViewPage(user, item.tab));
   }, [t, user]);
 
   const activeNavItem = useMemo(() => {
@@ -406,12 +456,27 @@ export default function App() {
         group: isRtl ? 'إعدادات الحساب' : 'Account',
       };
     }
-    if (activeTab === 'settings' || activeTab === 'interface-settings') {
+    if (activeTab === 'settings' || activeTab === 'interface-settings' || activeTab === 'control') {
       return {
-        id: 'settings',
-        tab: 'settings',
-        label: isRtl ? 'الإعدادات' : 'Settings',
-        group: isRtl ? 'التحليلات' : 'Analytics',
+        id: 'control',
+        tab: 'interface-settings',
+        label: isRtl ? 'الضبط' : 'Control',
+        group: isRtl ? 'الإعدادات' : 'Settings',
+      };
+    }
+    if (
+      activeTab === 'general-settings' ||
+      activeTab === 'settings-users' ||
+      activeTab === 'permission-groups' ||
+      activeTab === 'user-permissions' ||
+      activeTab === 'user-activity'
+    ) {
+      const item = SETTINGS_NAV[0].items.find((i) => i.tab === activeTab);
+      return {
+        id: item?.id ?? activeTab,
+        tab: activeTab,
+        label: item ? t(`nav.${item.id}`) : activeTab,
+        group: isRtl ? 'الإعدادات' : 'Settings',
       };
     }
     return shellNavItems.find((item) => item.tab === activeTab) ?? {
@@ -484,8 +549,14 @@ export default function App() {
 
   const isProductCanvas =
     isProductModuleRoute(activeTab) && !isProductModuleNavOnly(activeTab);
-  const isReportsCanvas = isReportsCanvasRoute(activeTab);
+  // sales/purchase/customer reports are owned by their modules (Studio parity), not reports hub stubs
+  const isReportsCanvas =
+    isReportsCanvasRoute(activeTab) &&
+    activeTab !== 'sales-reports' &&
+    activeTab !== 'purchase-reports' &&
+    activeTab !== 'customer-reports';
   const isPurchasesCanvas = isPurchasesCanvasRoute(activeTab) && !isReportsCanvas;
+  // Studio canvas UI (design) — org CRUD is wired to Turso API inside employees-v13.
   const isEmployeesCanvas = isEmployeesCanvasRoute(activeTab);
   const isSuppliersCanvas = isSuppliersCanvasRoute(activeTab);
   const isCustomersCanvas = isCustomersCanvasRoute(activeTab) && !isReportsCanvas;
@@ -529,48 +600,43 @@ export default function App() {
         return <DashboardMain />;
       case 'settings':
       case 'interface-settings':
+      case 'control':
         return <InterfaceSettingsPage />;
+      case 'general-settings':
+        return <GeneralSettingsPage />;
+      case 'settings-users':
+        return <SettingsUsersPage />;
+      case 'permission-groups':
+        return <PermissionGroupsPage />;
+      case 'user-permissions':
+        return <UserPermissionsPage />;
+      case 'user-activity':
+        return <UserActivityPage />;
+      // HR routes: Studio Canvas only (never blue ERP HR pages).
+      // Hosted via keep-alive EmployeesCanvasPage when isEmployeesCanvasRoute.
       case 'create-users':
-        return <EmployeeDataPage />;
       case 'hr-job-structure':
-        return <HrJobStructurePage />;
       case 'departments':
-        return <HrDepartmentsPage />;
       case 'hr-sections':
-        return <HrSectionsPage />;
       case 'work-shifts':
-        return <WorkShiftsPage />;
       case 'job-titles':
-        return <JobTitlesPage />;
       case 'employee-groups':
-        return <EmployeeGroupsPage />;
       case 'employee-data':
-        return <EmployeeDataPage />;
       case 'employee-reports':
-        return <EmployeeReportsPage />;
       case 'bonuses':
       case 'deductions':
-        return <RewardsDeductionsPage />;
       case 'deduction-items':
-        return <DeductionItemsPage />;
       case 'allowance-items':
-        return <AllowanceItemsPage />;
       case 'official-holidays':
-        return <OfficialHolidaysPage />;
       case 'leaves':
       case 'leave-types':
-        return <EmployeesCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />;
       case 'attendance':
-        return <AttendancePage />;
       case 'attendance-import':
-        return <AttendancePage defaultImportOpen />;
       case 'employee-commissions':
-        return <CommissionsPage />;
       case 'payroll':
-        return <PayrollSheetPage />;
       case 'payment-auth-types':
       case 'payroll-payments':
-        return <RewardsDeductionsPage />;
+        return null;
       case 'shipping-companies':
       case 'purchase-invoices':
       case 'purchase-returns':
@@ -579,7 +645,8 @@ export default function App() {
       case 'purchase-alerts':
       case 'reorder-alerts':
       case 'purchase-reports':
-        return <PurchasesCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />;
+        // Hosted via keep-alive PurchasesCanvasPage
+        return null;
       case 'scan-orders':
         return <OrdersHubPage />;
       case 'sales-invoices':
@@ -794,65 +861,70 @@ export default function App() {
     }
   };
 
+  const headerToggle = (
+    <div className="app-topbar-start">
+      <SidebarTrigger className="app-icon-button app-split-trigger" title="Toggle Sidebar" />
+    </div>
+  );
+
+  const headerSpacer = (
+    <div className="app-topbar-spacer" aria-hidden style={{ flex: '1 1 auto', minWidth: 12 }} />
+  );
+
+  const headerActions = (
+    <div
+      className="app-topbar-actions"
+      role="toolbar"
+      aria-label={isRtl ? 'أدوات الهيدر' : 'Header tools'}
+      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}
+    >
+      {/* Reversed pack: Fullscreen · تثبيت · EN · Bell · Branch */}
+      <FullscreenToggle className="app-icon-button app-fullscreen-trigger" />
+      <HeaderInstallPin />
+      <LanguageSwitcher variant="header" />
+      <HeaderNotificationCenter onNavigate={setActiveTab} />
+      <TeamSwitcher
+        variant="header"
+        teams={branchTeams}
+        activeTeamId={activeBranchId}
+        onTeamChange={(id) => setActiveBranchId(id)}
+        showAllBranches={canSwitchAllBranches}
+        onAllBranches={() => setActiveBranchId(null)}
+      />
+    </div>
+  );
+
   const appHeader = (
     <header className="app-shell-header">
-      <div className="app-topbar-primary">
-        <div className="app-topbar-start">
-          <SidebarTrigger className="app-icon-button app-split-trigger" title="Toggle Sidebar" />
-        </div>
-
-        <div className="app-topbar-actions">
-          <TeamSwitcher
-            variant="header"
-            teams={branchTeams}
-            activeTeamId={activeBranchId}
-            onTeamChange={(id) => setActiveBranchId(id)}
-            showAllBranches={canSwitchAllBranches}
-            onAllBranches={() => setActiveBranchId(null)}
-          />
-
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <button
-                  type="button"
-                  className="app-icon-button app-notification-trigger"
-                  title={isRtl ? 'الإشعارات' : 'Notifications'}
-                  aria-label={isRtl ? 'الإشعارات' : 'Notifications'}
-                />
-              }
-            >
-              <Bell className="h-3.5 w-3.5" />
-              <span className="app-notification-badge" aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="app-notification-menu" align="end" sideOffset={10}>
-              <DropdownMenuLabel>{isRtl ? 'الإشعارات' : 'Notifications'}</DropdownMenuLabel>
-              <DropdownMenuGroup>
-                <DropdownMenuItem>
-                  <Bell className="h-4 w-4 text-orange-500" />
-                  <div>
-                    <strong>{isRtl ? 'النظام جاهز للعمل' : 'System ready'}</strong>
-                    <span>{isRtl ? 'تم تحميل مساحة العمل بنجاح' : 'Workspace loaded successfully'}</span>
-                  </div>
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <LifeBuoy className="h-4 w-4 text-emerald-500" />
-                  <div>
-                    <strong>{isRtl ? 'الدعم والمتابعة' : 'Support center'}</strong>
-                    <span>{isRtl ? 'تابع التذاكر والتنبيهات من هنا' : 'Track tickets and alerts here'}</span>
-                  </div>
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <LanguageSwitcher variant="header" />
-          <HeaderInstallPin />
-          <FullscreenToggle className="app-icon-button app-fullscreen-trigger" />
-        </div>
+      {/* Fixed: sidebar toggle LEFT (شمال), tools RIGHT — Arabic + English */}
+      <div
+        className="app-topbar-primary"
+        style={{
+          display: 'flex',
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'flex-start',
+          width: '100%',
+          gap: 8,
+        }}
+      >
+        {headerToggle}
+        {headerSpacer}
+        {headerActions}
       </div>
     </header>
   );
+
+  const isAnyStudioCanvas =
+    isProductCanvas ||
+    isPurchasesCanvas ||
+    isEmployeesCanvas ||
+    isSuppliersCanvas ||
+    isCustomersCanvas ||
+    isSalesCanvas ||
+    isVouchersCanvas ||
+    isAccountsCanvas ||
+    isReportsCanvas;
 
   const mainContent = (
     <SidebarInset
@@ -866,34 +938,159 @@ export default function App() {
       data-accounts-canvas={isAccountsCanvas ? 'true' : undefined}
       data-reports-canvas={isReportsCanvas ? 'true' : undefined}
       className={
-        isProductCanvas || isPurchasesCanvas || isEmployeesCanvas || isSuppliersCanvas || isCustomersCanvas || isSalesCanvas || isVouchersCanvas || isAccountsCanvas || isReportsCanvas
+        isAnyStudioCanvas
           ? 'music1-canvas-inset flex h-dvh min-h-dvh min-w-0 flex-1 flex-col overflow-hidden p-0'
           : 'flex min-h-svh flex-col overflow-hidden'
       }
     >
-      {isProductCanvas ? (
-        <Music1ProductCanvas activeTab={activeTab} onNavigate={setActiveTab} />
-      ) : isReportsCanvas ? (
-        <ReportsCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
-      ) : isPurchasesCanvas ? (
-        <PurchasesCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
-      ) : isEmployeesCanvas ? (
-        <EmployeesCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
-      ) : isSuppliersCanvas ? (
-        <SuppliersCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
-      ) : isCustomersCanvas ? (
-        <CustomersCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
-      ) : isSalesCanvas ? (
-        <SalesCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
-      ) : isVouchersCanvas ? (
-        <VouchersCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
-      ) : isAccountsCanvas ? (
-        <AccountsCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
-      ) : (
-        <TenantAppLayout header={appHeader} subscription={tenant?.subscription} pageKey={activeTab} moduleContext={moduleContext}>
-          {renderContent()}
-        </TenantAppLayout>
-      )}
+      {/* Sticky ERP header on every tenant page (including Studio canvases) */}
+      <div className="app-sticky-shell sticky top-0 z-[70] shrink-0">
+        {appHeader}
+        <SubscriptionBanner subscription={tenant?.subscription} sticky />
+      </div>
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        {employeesCanvasMounted ? (
+          <div
+            className={
+              isEmployeesCanvas
+                ? 'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+                : 'hidden'
+            }
+            aria-hidden={!isEmployeesCanvas}
+          >
+            <EmployeesCanvasPage
+              activeTab={isEmployeesCanvas ? activeTab : lastEmployeesTabRef.current}
+              onNavigate={setActiveTab}
+            />
+          </div>
+        ) : null}
+        {suppliersCanvasMounted ? (
+          <div
+            className={
+              isSuppliersCanvas
+                ? 'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+                : 'hidden'
+            }
+            aria-hidden={!isSuppliersCanvas}
+          >
+            <SuppliersCanvasPage
+              activeTab={isSuppliersCanvas ? activeTab : lastSuppliersTabRef.current}
+              onNavigate={setActiveTab}
+            />
+          </div>
+        ) : null}
+        {purchasesCanvasMounted ? (
+          <div
+            className={
+              isPurchasesCanvas
+                ? 'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+                : 'hidden'
+            }
+            aria-hidden={!isPurchasesCanvas}
+          >
+            <PurchasesCanvasPage
+              activeTab={isPurchasesCanvas ? activeTab : lastPurchasesTabRef.current}
+              onNavigate={setActiveTab}
+            />
+          </div>
+        ) : null}
+        {customersCanvasMounted ? (
+          <div
+            className={
+              isCustomersCanvas
+                ? 'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+                : 'hidden'
+            }
+            style={isCustomersCanvas ? undefined : { display: 'none' }}
+            aria-hidden={!isCustomersCanvas}
+          >
+            <CustomersCanvasPage
+              activeTab={isCustomersCanvas ? activeTab : lastCustomersTabRef.current}
+              onNavigate={setActiveTab}
+            />
+          </div>
+        ) : null}
+        {salesCanvasMounted ? (
+          <div
+            className={
+              isSalesCanvas
+                ? 'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+                : 'hidden'
+            }
+            aria-hidden={!isSalesCanvas}
+          >
+            <SalesCanvasPage
+              activeTab={isSalesCanvas ? activeTab : lastSalesTabRef.current}
+              onNavigate={setActiveTab}
+            />
+          </div>
+        ) : null}
+        {vouchersCanvasMounted ? (
+          <div
+            className={
+              isVouchersCanvas
+                ? 'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+                : 'hidden'
+            }
+            style={isVouchersCanvas ? undefined : { display: 'none' }}
+            aria-hidden={!isVouchersCanvas}
+          >
+            <VouchersCanvasPage
+              activeTab={isVouchersCanvas ? activeTab : lastVouchersTabRef.current}
+              onNavigate={setActiveTab}
+            />
+          </div>
+        ) : null}
+        {accountsCanvasMounted ? (
+          <div
+            className={
+              isAccountsCanvas
+                ? 'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+                : 'hidden'
+            }
+            aria-hidden={!isAccountsCanvas}
+          >
+            <AccountsCanvasPage
+              activeTab={isAccountsCanvas ? activeTab : lastAccountsTabRef.current}
+              onNavigate={setActiveTab}
+            />
+          </div>
+        ) : null}
+        {productCanvasMounted ? (
+          <div
+            className={
+              isProductCanvas
+                ? 'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+                : 'hidden'
+            }
+            aria-hidden={!isProductCanvas}
+          >
+            <Music1ProductCanvas
+              activeTab={isProductCanvas ? activeTab : lastProductTabRef.current}
+              onNavigate={setActiveTab}
+            />
+          </div>
+        ) : null}
+        {isEmployeesCanvas ||
+        isSuppliersCanvas ||
+        isPurchasesCanvas ||
+        isCustomersCanvas ||
+        isSalesCanvas ||
+        isVouchersCanvas ||
+        isAccountsCanvas ||
+        isProductCanvas ? null : isReportsCanvas ? (
+          <ReportsCanvasPage activeTab={activeTab} onNavigate={setActiveTab} />
+        ) : (
+          <TenantAppLayout
+            chromeOutside
+            pageKey={activeTab}
+            moduleContext={moduleContext}
+          >
+            {renderContent()}
+          </TenantAppLayout>
+        )}
+      </div>
     </SidebarInset>
   );
 

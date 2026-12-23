@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from django.db import transaction
@@ -24,7 +26,7 @@ from erp.accounting_models import (
 )
 from erp.services import catalog as catalog_service
 
-_USING = "tenant"
+_USING = erp_alias()
 
 
 def _settings() -> AccountingSettings:
@@ -94,7 +96,7 @@ def ensure_default_treasuries():
 
 
 def list_treasuries() -> list[dict]:
-    ensure_default_treasuries()
+    # Do NOT auto-create treasuries on list — empty after wipe until user creates them.
     return [
         {
             "id": str(t.pk),
@@ -160,6 +162,9 @@ def _serialize_voucher(v: GeneralExpenseVoucher) -> dict:
             }
             for a in v.attachments.all()
         ],
+        "created_by_name": (
+            (v.created_by.full_name or v.created_by.username) if v.created_by else None
+        ),
         "created_at": v.created_at.isoformat() if v.created_at else None,
         "approved_at": v.approved_at.isoformat() if v.approved_at else None,
         "posted_at": v.posted_at.isoformat() if v.posted_at else None,
@@ -176,6 +181,7 @@ def list_expense_vouchers(*, status: str | None = None) -> list[dict]:
             "cost_center",
             "supplier",
             "responsible",
+            "created_by",
             "journal_entry",
         )
         .prefetch_related("attachments")
@@ -263,7 +269,7 @@ def _save_attachments(voucher: GeneralExpenseVoucher, files):
 def update_expense_voucher(voucher_id, *, data: dict, user, files=None) -> GeneralExpenseVoucher:
     voucher = (
         GeneralExpenseVoucher.objects.using(_USING)
-        .select_for_update()
+        .select_for_update(of=("self",))
         .get(pk=voucher_id)
     )
     if voucher.status != GeneralExpenseVoucher.Status.DRAFT:
@@ -307,7 +313,7 @@ def update_expense_voucher(voucher_id, *, data: dict, user, files=None) -> Gener
 def approve_expense_voucher(voucher_id, user) -> GeneralExpenseVoucher:
     voucher = (
         GeneralExpenseVoucher.objects.using(_USING)
-        .select_for_update()
+        .select_for_update(of=("self",))
         .select_related("expense_type", "treasury")
         .get(pk=voucher_id)
     )
@@ -324,7 +330,7 @@ def approve_expense_voucher(voucher_id, user) -> GeneralExpenseVoucher:
 def post_expense_voucher(voucher_id, user) -> GeneralExpenseVoucher:
     voucher = (
         GeneralExpenseVoucher.objects.using(_USING)
-        .select_for_update()
+        .select_for_update(of=("self",))
         .select_related("expense_type__gl_account", "treasury__gl_account", "cash_shift")
         .get(pk=voucher_id)
     )
@@ -373,6 +379,24 @@ def post_expense_voucher(voucher_id, user) -> GeneralExpenseVoucher:
         memo=voucher.treasury.name_ar,
     )
 
+    # Keep operational treasury ledger in sync with the JE credit to treasury GL.
+    # (Cash vouchers / POS / installments already post TreasuryMovement; expenses must too.)
+    from erp.services import accounting_treasury as treasury_service
+
+    movement = treasury_service.create_treasury_movement(
+        data={
+            "movement_date": voucher.voucher_date,
+            "movement_type": TreasuryMovement.MovementType.PAYMENT,
+            "treasury": str(voucher.treasury_id),
+            "amount": str(voucher.total_amount),
+            "branch": str(voucher.branch_id) if voucher.branch_id else None,
+            "cash_shift": str(voucher.cash_shift_id) if voucher.cash_shift_id else None,
+            "notes": f"مصروف عام {voucher.code} — {voucher.expense_type.name_ar}",
+        },
+        user=user,
+    )
+    treasury_service.post_treasury_movement(movement.pk, user)
+
     voucher.status = GeneralExpenseVoucher.Status.POSTED
     voucher.journal_entry = journal
     voucher.posted_by = user
@@ -397,7 +421,11 @@ def post_expense_voucher(voucher_id, user) -> GeneralExpenseVoucher:
 
 @transaction.atomic(using=_USING)
 def cancel_expense_voucher(voucher_id) -> GeneralExpenseVoucher:
-    voucher = GeneralExpenseVoucher.objects.using(_USING).select_for_update().get(pk=voucher_id)
+    voucher = (
+        GeneralExpenseVoucher.objects.using(_USING)
+        .select_for_update(of=("self",))
+        .get(pk=voucher_id)
+    )
     if voucher.status in (
         GeneralExpenseVoucher.Status.POSTED,
         GeneralExpenseVoucher.Status.CANCELLED,
@@ -869,7 +897,7 @@ def receive_shift_cash(shift_id, *, data: dict, user) -> CashShift:
 
     shift = (
         CashShift.objects.using(_USING)
-        .select_for_update()
+        .select_for_update(of=("self",))
         .select_related("treasury", "branch")
         .get(pk=shift_id)
     )
@@ -1076,7 +1104,6 @@ def get_shift_open_options(user) -> dict:
     from erp.branch_access import branches_for_user
     from erp.services.accounting_pending import assert_can_open_shift
 
-    ensure_default_treasuries()
     branches = [
         {
             "id": str(b.pk),
@@ -1092,7 +1119,21 @@ def get_shift_open_options(user) -> dict:
             "label": f'{t["code"]} — {t["name_ar"]}',
         }
         for t in list_treasuries()
+        if t.get("kind") == Treasury.TreasuryKind.CASH or t.get("kind") == "cash"
     ]
+    # Structural auto-heal after wipe: sales/POS need at least one cash treasury.
+    if not treasuries:
+        ensure_default_treasuries()
+        treasuries = [
+            {
+                "id": t["id"],
+                "code": t["code"],
+                "name_ar": t["name_ar"],
+                "label": f'{t["code"]} — {t["name_ar"]}',
+            }
+            for t in list_treasuries()
+            if t.get("kind") == Treasury.TreasuryKind.CASH or t.get("kind") == "cash"
+        ]
 
     my_open = get_my_open_shift(user)
     can_open = True

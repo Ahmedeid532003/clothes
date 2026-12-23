@@ -71,6 +71,45 @@ class LeaveType(models.Model):
         return f"{self.code} — {self.name}"
 
 
+class AttendancePermitType(models.Model):
+    """نوع إذن انصراف / حضور — مبكر، تأخير، مأمورية…"""
+
+    class PayMode(models.TextChoices):
+        FULL = "full", "بأجر كامل"
+        UNPAID = "unpaid", "بدون أجر"
+        CUSTOM = "custom", "بأجر مخصص"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=200)
+    pay_mode = models.CharField(max_length=20, choices=PayMode.choices, default=PayMode.FULL)
+    custom_pay_label = models.CharField(max_length=200, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["code"]
+
+    def __str__(self):
+        return f"{self.code} — {self.name}"
+
+
+class IdentityDocumentType(models.Model):
+    """نوع هوية — بطاقة قومية، جواز، إقامة…"""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=20, unique=True)
+    name = models.CharField(max_length=200)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["code"]
+
+    def __str__(self):
+        return f"{self.code} — {self.name}"
+
+
 class OfficialHoliday(models.Model):
     """إجازة رسمية — عيد، 6 أكتوبر…"""
 
@@ -274,6 +313,7 @@ class EmployeeAdvance(models.Model):
     """سلفة على الموظف — تُخصم من كشف الراتب."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=30, unique=True)
     employee = models.ForeignKey("User", on_delete=models.CASCADE, related_name="hr_advances")
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     advance_date = models.DateField()
@@ -364,6 +404,7 @@ class PayrollPayment(models.Model):
     """إذن صرف — راتب / سلفة / منحة."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.CharField(max_length=30, unique=True)
     employee = models.ForeignKey("User", on_delete=models.CASCADE, related_name="payroll_payments")
     payment_type = models.ForeignKey(
         PayrollPaymentType,

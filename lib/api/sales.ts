@@ -1,5 +1,6 @@
 import { apiFetch } from './client';
 import type { SaleDto } from './pos';
+import { invalidateApiCache } from './request-cache';
 
 export type SalesInvoiceDto = Omit<SaleDto, 'lines'> & {
   customer?: string | null;
@@ -46,15 +47,20 @@ export type SaleReturnDto = {
   subtotal: string;
   tax_amount: string;
   total: string;
+  down_payment_refund?: string;
+  return_interest?: string;
   reason: string;
   notes: string;
+  created_by_name?: string;
   lines: Array<{
     id: string;
+    sale_line?: string;
     product_code: string;
     product_name: string;
     size_name: string;
     color_name: string;
     quantity: string;
+    unit_price?: string;
     line_total: string;
   }>;
   created_at: string;
@@ -112,23 +118,68 @@ export type CustomerReservationDto = {
   created_at: string;
 };
 
+function invalidateStockAfterSale() {
+  invalidateApiCache('/inventory/products/');
+  invalidateApiCache('/inventory/stock-balances/');
+}
+
 export const salesInvoicesApi = {
   list: () => apiFetch<SalesInvoiceDto[]>('/sales/invoices/'),
   get: (id: string) => apiFetch<SalesInvoiceDto>(`/sales/invoices/${id}/`),
-  create: (payload: Record<string, unknown>) =>
-    apiFetch<SalesInvoiceDto>('/sales/invoices/', {
+  create: async (payload: Record<string, unknown>) => {
+    const row = await apiFetch<SalesInvoiceDto>('/sales/invoices/', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
+    });
+    invalidateStockAfterSale();
+    return row;
+  },
+  remove: async (id: string) => {
+    await apiFetch<void>(`/sales/invoices/${id}/`, { method: 'DELETE' });
+    invalidateStockAfterSale();
+  },
+  /** Find invoice by exact code (case-insensitive) or UUID. */
+  findByCode: async (codeOrId: string): Promise<SalesInvoiceDto | null> => {
+    const q = codeOrId.trim();
+    if (!q) return null;
+    const rows = await apiFetch<SalesInvoiceDto[]>('/sales/invoices/');
+    const lower = q.toLowerCase();
+    const hit =
+      rows.find((r) => r.id === q) ||
+      rows.find((r) => (r.code || '').toLowerCase() === lower) ||
+      rows.find((r) => (r.code || '').toLowerCase().includes(lower));
+    if (!hit) return null;
+    try {
+      return await apiFetch<SalesInvoiceDto>(`/sales/invoices/${hit.id}/`);
+    } catch {
+      return hit;
+    }
+  },
 };
 
 export const salesReturnsApi = {
   list: () => apiFetch<SaleReturnDto[]>('/sales/returns/'),
-  create: (payload: Record<string, unknown>) =>
-    apiFetch<SaleReturnDto>('/sales/returns/', {
+  get: (id: string) => apiFetch<SaleReturnDto>(`/sales/returns/${id}/`),
+  create: async (payload: Record<string, unknown>) => {
+    const row = await apiFetch<SaleReturnDto>('/sales/returns/', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
+    });
+    invalidateStockAfterSale();
+    return row;
+  },
+  update: async (id: string, payload: Record<string, unknown>) => {
+    const row = await apiFetch<SaleReturnDto>(`/sales/returns/${id}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    invalidateStockAfterSale();
+    return row;
+  },
+  remove: async (id: string) => {
+    await apiFetch<void>(`/sales/returns/${id}/`, { method: 'DELETE' });
+    invalidateStockAfterSale();
+  },
 };
 
 export const taxInvoicesApi = {

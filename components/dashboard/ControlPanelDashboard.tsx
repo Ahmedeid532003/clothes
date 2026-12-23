@@ -1,4 +1,4 @@
-import React, { useState, type ReactNode } from 'react';
+import React, { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -16,6 +16,10 @@ import {
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import {
+  fetchControlPanelDashboard,
+  type ControlPanelDashboardDto,
+} from '@/lib/api/dashboard';
+import {
   ExpenseDetailModal,
   type ExpenseType,
   getExpenseRows,
@@ -28,6 +32,12 @@ type Split = { labelAr: string; labelEn: string; amount: number; color: 'green' 
 
 function fmt(n: number) {
   return n.toLocaleString('en-US');
+}
+
+function money(raw: string | number | null | undefined): number {
+  if (raw == null) return 0;
+  const n = Number(String(raw).replace(/,/g, ''));
+  return Number.isFinite(n) ? n : 0;
 }
 
 function MetricCard({
@@ -281,7 +291,19 @@ function ExpenseCard({
   );
 }
 
-function FundCard({ lang }: { lang: string }) {
+function FundCard({
+  lang,
+  revenueTotal = 0,
+  visaAmt = 0,
+  walletsAmt = 0,
+  cashAmt = 0,
+}: {
+  lang: string;
+  revenueTotal?: number;
+  visaAmt?: number;
+  walletsAmt?: number;
+  cashAmt?: number;
+}) {
   const isAr = lang === 'ar';
   return (
     <div className="relative overflow-hidden rounded-[8px] border border-[#FF6900] bg-[#0a1945] p-3.5 shadow-xl sm:p-4 md:p-5">
@@ -293,15 +315,15 @@ function FundCard({ lang }: { lang: string }) {
             {isAr ? 'النقدية قبل المصروفات' : 'Shift Cash Net Before Expenses'}
           </p>
           <div className="flex items-baseline gap-2 pt-1 ltr:flex-row ltr:justify-start rtl:flex-row-reverse rtl:justify-end">
-            <span className="text-2xl font-black tracking-tight text-white sm:text-3xl">91,000</span>
+            <span className="text-2xl font-black tracking-tight text-white sm:text-3xl">{fmt(revenueTotal)}</span>
             <span className="text-xs font-medium text-slate-300">EGP</span>
           </div>
         </div>
         <div className="grid min-w-0 w-full flex-1 grid-cols-3 gap-2.5 sm:gap-3 md:gap-4">
           {[
-            { labelAr: 'فيزا', labelEn: 'Visa', amount: 22000, bar: 'bg-blue-500', valueCls: 'text-white', border: 'border-white/10 hover:border-white/25' },
-            { labelAr: 'محافظ إلكترونية', labelEn: 'E-Wallets', amount: 18000, bar: 'bg-purple-500', valueCls: 'text-white', border: 'border-white/10 hover:border-white/25' },
-            { labelAr: 'نقد كاش فعلى', labelEn: 'Actual Cash', amount: 51000, bar: 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]', valueCls: 'text-emerald-400', border: 'border-[#FF6900]/40 hover:border-[#FF6900]' },
+            { labelAr: 'فيزا', labelEn: 'Visa', amount: visaAmt, bar: 'bg-blue-500', valueCls: 'text-white', border: 'border-white/10 hover:border-white/25' },
+            { labelAr: 'محافظ إلكترونية', labelEn: 'E-Wallets', amount: walletsAmt, bar: 'bg-purple-500', valueCls: 'text-white', border: 'border-white/10 hover:border-white/25' },
+            { labelAr: 'نقد كاش فعلى', labelEn: 'Actual Cash', amount: cashAmt, bar: 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]', valueCls: 'text-emerald-400', border: 'border-[#FF6900]/40 hover:border-[#FF6900]' },
           ].map((tile) => (
             <div
               key={tile.labelEn}
@@ -340,14 +362,14 @@ function FundCard({ lang }: { lang: string }) {
             <p className="text-[11px] font-bold text-[#FF6900]">{isAr ? 'النقدية قبل المصروفات' : 'Shift Cash Net Before Expenses'}</p>
           </div>
           <div className="flex shrink-0 items-baseline gap-1.5 rtl:flex-row-reverse">
-            <span className="text-lg font-black text-white">91,000</span>
+            <span className="text-lg font-black text-white">{fmt(revenueTotal)}</span>
             <span className="text-[10px] font-medium text-slate-300">EGP</span>
           </div>
         </div>
         {[
-          { labelAr: 'فيزا', labelEn: 'Visa', amount: 22000, bar: 'bg-blue-500', valueCls: 'text-white' },
-          { labelAr: 'محافظ إلكترونية', labelEn: 'E-Wallets', amount: 18000, bar: 'bg-purple-500', valueCls: 'text-white' },
-          { labelAr: 'نقد كاش فعلى', labelEn: 'Actual Cash', amount: 51000, bar: 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]', valueCls: 'text-emerald-400', border: 'border-[#FF6900]/40' },
+          { labelAr: 'فيزا', labelEn: 'Visa', amount: visaAmt, bar: 'bg-blue-500', valueCls: 'text-white' },
+          { labelAr: 'محافظ إلكترونية', labelEn: 'E-Wallets', amount: walletsAmt, bar: 'bg-purple-500', valueCls: 'text-white' },
+          { labelAr: 'نقد كاش فعلى', labelEn: 'Actual Cash', amount: cashAmt, bar: 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]', valueCls: 'text-emerald-400', border: 'border-[#FF6900]/40' },
         ].map((tile) => (
           <div
             key={tile.labelEn}
@@ -371,7 +393,19 @@ function FundCard({ lang }: { lang: string }) {
   );
 }
 
-function TreasuryNetCard({ lang }: { lang: string }) {
+function TreasuryNetCard({
+  lang,
+  treasuryNet = 0,
+  openingBal = 0,
+  walletsAmt = 0,
+  cashAmt = 0,
+}: {
+  lang: string;
+  treasuryNet?: number;
+  openingBal?: number;
+  walletsAmt?: number;
+  cashAmt?: number;
+}) {
   const isAr = lang === 'ar';
   return (
     <motion.div
@@ -394,13 +428,13 @@ function TreasuryNetCard({ lang }: { lang: string }) {
             <p className="mt-0.5 text-[12px] font-bold uppercase tracking-wider text-[#FF6900]" style={{ fontSize: 12, color: '#FF6900' }}>
               {isAr ? 'رصيد اول المده :' : 'Opening Balance:'}{' '}
               <span className="font-mono text-[17px] font-black text-[#FF6900]" style={{ fontSize: 17, color: '#FF6900' }}>
-                {fmt(50000)} {isAr ? 'ج.م' : 'EGP'}
+                {fmt(openingBal)} {isAr ? 'ج.م' : 'EGP'}
               </span>
             </p>
           </div>
         </div>
         <div className="self-end text-3xl font-black text-white md:self-auto md:text-left md:text-4xl rtl:md:text-right" style={{ color: '#ffffff' }}>
-          {fmt(65000)} <span className="text-lg text-white">EGP</span>
+          {fmt(treasuryNet)} <span className="text-lg text-white">EGP</span>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4 border-t border-white/20 pt-4" style={{ marginTop: -11 }}>
@@ -409,7 +443,7 @@ function TreasuryNetCard({ lang }: { lang: string }) {
             {isAr ? 'محافظ الكترونيه' : 'E-Wallets'}
           </p>
           <div className="border-l-4 border-white/40 pl-2.5 text-[18.75px] font-bold text-white rtl:border-r-4 rtl:border-l-0 rtl:pr-2.5 rtl:pl-0" style={{ fontSize: '18.75px' }}>
-            20,000 <span className="text-[10px] font-medium text-white/80">EGP</span>
+            {fmt(walletsAmt)} <span className="text-[10px] font-medium text-white/80">EGP</span>
           </div>
         </div>
         <div className="flex h-[58.83px] flex-col justify-center rounded-[8px] border border-white/15 bg-white/10 p-3 backdrop-blur-md" style={{ height: '58.8333px' }}>
@@ -417,7 +451,7 @@ function TreasuryNetCard({ lang }: { lang: string }) {
             {isAr ? 'نقد كاش' : 'Cash (Hand)'}
           </p>
           <div className="border-l-4 border-emerald-400/60 pl-2.5 text-[18.75px] font-bold text-emerald-400 rtl:border-r-4 rtl:border-l-0 rtl:pr-2.5 rtl:pl-0" style={{ fontSize: '18.75px' }}>
-            45,000 <span className="text-[10px] font-medium text-emerald-300">EGP</span>
+            {fmt(cashAmt)} <span className="text-[10px] font-medium text-emerald-300">EGP</span>
           </div>
         </div>
       </div>
@@ -426,12 +460,7 @@ function TreasuryNetCard({ lang }: { lang: string }) {
 }
 
 function BranchSalesCard({ lang }: { lang: string }) {
-  const branches = [
-    { nameEn: 'Cairo Branch - Main', nameAr: 'فرع القاهرة', sales: 125000, target: 150000, color: 'bg-orange-500' },
-    { nameEn: 'Giza Branch', nameAr: 'فرع الجيزة', sales: 98000, target: 120000, color: 'bg-blue-500' },
-    { nameEn: 'Alexandria Branch', nameAr: 'فرع الإسكندرية', sales: 75000, target: 100000, color: 'bg-amber-500' },
-    { nameEn: 'Tagamoa Branch', nameAr: 'فرع التجمع', sales: 45000, target: 80000, color: 'bg-blue-400' },
-  ];
+  const branches = [] as { nameEn: string; nameAr: string; sales: number; target: number; color: string }[];
   return (
     <div className="rounded-[8px] border border-gray-300 bg-white p-6 shadow-sm">
       <div className="mb-8 flex items-center justify-between rtl:flex-row-reverse">
@@ -463,18 +492,38 @@ function BranchSalesCard({ lang }: { lang: string }) {
   );
 }
 
-function AlertsRow({ lang }: { lang: string }) {
+function AlertsRow({
+  lang,
+  bankTotal = 0,
+  checksDue = 0,
+  pendingShifts = [],
+}: {
+  lang: string;
+  bankTotal?: number;
+  checksDue?: number;
+  pendingShifts?: Array<{ cashier: string; close_label: string; amount: string; tag: string; live: boolean }>;
+}) {
   const isAr = lang === 'ar';
-  const [shifts, setShifts] = useState([
-    { id: 1, cashierAr: 'سامح رأفت', cashierEn: 'Sameh Raafat', dateAr: 'اليوم 03:30 م', dateEn: 'Today 03:30 PM', amount: 8500, timeAgoAr: 'منذ 10 د', timeAgoEn: '10m ago' },
-    { id: 2, cashierAr: 'منى أحمد', cashierEn: 'Mona Ahmed', dateAr: 'أمس 11:15 م', dateEn: 'Yesterday 11:15 PM', amount: 4200, timeAgoAr: 'أمس', timeAgoEn: 'Yest.' },
-    { id: 3, cashierAr: 'كريم محمد', cashierEn: 'Karim Mohamed', dateAr: 'أمس 09:45 م', dateEn: 'Yesterday 09:45 PM', amount: 5600, timeAgoAr: 'أمس', timeAgoEn: 'Yest.' },
-  ]);
+  const [shifts, setShifts] = useState(
+    [] as { id: number; cashierAr: string; cashierEn: string; dateAr: string; dateEn: string; amount: number; timeAgoAr: string; timeAgoEn: string }[],
+  );
+  useEffect(() => {
+    setShifts(
+      pendingShifts.map((s, i) => ({
+        id: i + 1,
+        cashierAr: s.cashier,
+        cashierEn: s.cashier,
+        dateAr: s.close_label,
+        dateEn: s.close_label,
+        amount: money(s.amount),
+        timeAgoAr: s.live ? 'مباشر' : s.tag,
+        timeAgoEn: s.live ? 'Live' : s.tag,
+      })),
+    );
+  }, [pendingShifts]);
   const [toast, setToast] = useState<string | null>(null);
-  const cib = 120500;
-  const qnb = 64500;
-  const due = 210000;
-  const total = cib + qnb;
+  const due = checksDue;
+  const total = bankTotal;
   const covered = total >= due;
   const delta = Math.abs(total - due);
 
@@ -488,11 +537,7 @@ function AlertsRow({ lang }: { lang: string }) {
   };
 
   const resetShifts = () => {
-    setShifts([
-      { id: 1, cashierAr: 'سامح رأفت', cashierEn: 'Sameh Raafat', dateAr: 'اليوم 03:30 م', dateEn: 'Today 03:30 PM', amount: 8500, timeAgoAr: 'منذ 10 د', timeAgoEn: '10m ago' },
-      { id: 2, cashierAr: 'منى أحمد', cashierEn: 'Mona Ahmed', dateAr: 'أمس 11:15 م', dateEn: 'Yesterday 11:15 PM', amount: 4200, timeAgoAr: 'أمس', timeAgoEn: 'Yest.' },
-      { id: 3, cashierAr: 'كريم محمد', cashierEn: 'Karim Mohamed', dateAr: 'أمس 09:45 م', dateEn: 'Yesterday 09:45 PM', amount: 5600, timeAgoAr: 'أمس', timeAgoEn: 'Yest.' },
-    ]);
+    setShifts([]);
   };
 
   return (
@@ -531,23 +576,8 @@ function AlertsRow({ lang }: { lang: string }) {
               </div>
             </div>
             <div className="mb-5 space-y-2.5">
-              <div className="flex items-center justify-between rounded-[8px] border border-gray-300 bg-slate-50 p-2.5 transition-all hover:bg-slate-100/50 rtl:flex-row-reverse">
-                <div className="flex items-center gap-2 rtl:flex-row-reverse">
-                  <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
-                  <span className="text-xs font-bold text-slate-700 md:text-sm">{isAr ? 'البنك التجاري الدولي (CIB)' : 'CIB Bank'}</span>
-                </div>
-                <span className="text-xs font-black text-[#0a1945] md:text-sm">
-                  {fmt(cib)} <span className="text-[9px] font-medium text-slate-400">EGP</span>
-                </span>
-              </div>
-              <div className="flex items-center justify-between rounded-[8px] border border-gray-300 bg-slate-50 p-2.5 transition-all hover:bg-slate-100/50 rtl:flex-row-reverse">
-                <div className="flex items-center gap-2 rtl:flex-row-reverse">
-                  <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
-                  <span className="text-xs font-bold text-slate-700 md:text-sm">{isAr ? 'بنك قطر الوطني (QNB)' : 'QNB Bank'}</span>
-                </div>
-                <span className="text-xs font-black text-[#0a1945] md:text-sm">
-                  {fmt(qnb)} <span className="text-[9px] font-medium text-slate-400">EGP</span>
-                </span>
+              <div className="rounded-[8px] border border-dashed border-gray-300 bg-slate-50 p-3 text-center text-xs font-semibold text-slate-400 md:text-sm">
+                {isAr ? 'لا توجد حسابات بنكية مسجلة' : 'No bank accounts registered'}
               </div>
               <div className="flex items-center justify-between rounded-[8px] border border-[#FF6900] bg-orange-50/50 p-2.5 transition-all hover:bg-orange-50 rtl:flex-row-reverse">
                 <span className="text-xs font-bold text-[#FF6900] md:text-sm">{isAr ? 'مجموع أرصدة البنوك' : 'Total Bank Balances'}</span>
@@ -705,13 +735,7 @@ function AttendanceCard({ lang }: { lang: string }) {
     const parts = name.trim().split(/\s+/);
     return parts.length <= 1 ? { first: name, rest: '' } : { first: parts[0], rest: parts.slice(1).join(' ') };
   };
-  const rows = [
-    { nameEn: 'Ahmed Mohamed Ali', nameAr: 'أحمد محمد علي', time: '09:00 AM', delayEn: 'On Time', delayAr: 'في الموعد', status: 'on-time' as const },
-    { nameEn: 'Sara Mahmoud', nameAr: 'سارة محمود', time: '09:45 AM', delayEn: '45 Min Delay', delayAr: 'تأخير 45 دقيقة', status: 'delayed' as const },
-    { nameEn: 'Yassin Hassan', nameAr: 'ياسين حسن', time: '-', delayEn: 'Absent', delayAr: 'غائب', status: 'absent' as const },
-    { nameEn: 'Mohamed Kamal', nameAr: 'محمد كمال', time: '09:15 AM', delayEn: '15 Min Delay', delayAr: 'تأخير 15 دقيقة', status: 'delayed' as const },
-    { nameEn: 'Omnia Khaled', nameAr: 'أمنية خالد', time: '08:55 AM', delayEn: 'On Time', delayAr: 'في الموعد', status: 'on-time' as const },
-  ];
+  const rows = [] as { nameEn: string; nameAr: string; time: string; delayEn: string; delayAr: string; status: "on-time" | "delayed" | "absent" }[];
 
   return (
     <div className="overflow-hidden rounded-[8px] border border-gray-300 bg-white shadow-sm">
@@ -720,9 +744,9 @@ function AttendanceCard({ lang }: { lang: string }) {
         <Users size={20} className="text-orange-500" />
       </div>
       <div className="overflow-x-auto scrollbar-hide">
-        <table className="w-full text-left text-xs md:text-sm rtl:text-right">
+        <table className="studio-attendance-table w-full text-left text-xs md:text-sm rtl:text-right">
           <thead>
-            <tr className="bg-slate-50 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400 md:text-xs rtl:text-right">
+            <tr className="studio-attendance-head bg-slate-50 text-left text-[10px] font-bold tracking-wider text-slate-500 md:text-xs rtl:text-right">
               <th className="w-6 px-2 py-3 sm:px-3 md:w-auto md:px-6">{isAr ? 'الحالة' : 'Status'}</th>
               <th className="min-w-[70px] px-2 py-3 sm:px-3 md:w-auto md:px-6">{isAr ? 'الموظف' : 'Employee Name'}</th>
               <th className="min-w-[50px] px-2 py-3 sm:px-3 md:w-auto md:px-6">{isAr ? 'وقت الحضور' : 'Arrival Time'}</th>
@@ -816,6 +840,69 @@ export function ControlPanelDashboard() {
   const { locale, isRtl } = useLanguage();
   const lang = locale === 'ar' || isRtl ? 'ar' : 'en';
   const [period, setPeriod] = useState<Period>('today');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [dash, setDash] = useState<ControlPanelDashboardDto | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await fetchControlPanelDashboard({
+          period,
+          date_from: dateFrom || undefined,
+          date_to: dateTo || undefined,
+        });
+        if (cancelled) return;
+        setDash(data);
+        setDateFrom((prev) => prev || data.period?.date_from || '');
+        setDateTo((prev) => prev || data.period?.date_to || '');
+      } catch (e) {
+        console.error('control panel load failed', e);
+        if (!cancelled) setDash(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [period, dateFrom, dateTo]);
+
+  const cash = dash?.kpis?.cash_sales;
+  const reserved = dash?.kpis?.net_reservations;
+  const credit = dash?.kpis?.net_credit_sales;
+  const advances = dash?.kpis?.credit_advances;
+  const installments = dash?.kpis?.installment_collections;
+  const expenses = dash?.expenses;
+
+  const cashNet = money(cash?.net);
+  const cashSales = money(cash?.sales);
+  const cashReturns = money(cash?.returns);
+  const reservedNet = money(reserved?.net);
+  const reservedSales = money(reserved?.sales);
+  const reservedReturns = money(reserved?.returns);
+  const creditNet = money(credit?.net);
+  const creditSales = money(credit?.sales);
+  const installmentNet = money(installments?.net);
+  const installmentSales = money(installments?.sales);
+  const advancesNet = money(advances?.net);
+  const advancesSales = money(advances?.sales);
+  const grandNet = money(dash?.kpis?.grand_net);
+  const revenueTotal = money(dash?.revenue?.total);
+  const revenueCash = money(dash?.revenue?.actual_cash);
+  const revenueVisaWallets = money(dash?.revenue?.visa_wallets);
+  const treasuryNet = money(dash?.treasury?.net_total);
+  const treasuryCash = money(dash?.treasury?.cash_hand);
+  const treasuryWallets = money(dash?.treasury?.visa_wallets);
+
+  const generalExp = money(expenses?.general_expenses);
+  const salariesExp = money(expenses?.salaries_advances);
+  const supplierCash = money(expenses?.supplier_payments_cash);
+  const supplierChq = money(expenses?.supplier_payments_chq);
+  const bankDeposit = money(expenses?.bank_deposit);
+  const ownerWithdrawals = money(expenses?.owner_withdrawals);
+  const ownerDeposit = money(expenses?.owner_deposit_treasury);
+  const paidChecks = money(expenses?.paid_checks);
+  const totalExpenses = money(dash?.total_expenses);
 
   return (
     <div className="studio-dashboard mx-auto max-w-[1700px] space-y-5 pb-12 font-sans">
@@ -827,12 +914,7 @@ export function ControlPanelDashboard() {
         </div>
       </div>
 
-      {/*
-        Studio $j uses md:flex-row-reverse when lang=ar, but that assumes an LTR flex parent.
-        Our shell already sets dir=rtl on the tree, so plain md:flex-row places tabs on the
-        inline-start (right) and dates on the inline-end (left) — matching Studio visually.
-      */}
-      <div className="studio-dashboard-period-bar flex flex-col items-center justify-between gap-4 rounded-[8px] border border-gray-300/60 bg-white/50 p-2 shadow-sm backdrop-blur-sm md:flex-row">
+      <div className="studio-dashboard-period-bar flex flex-col items-center justify-between gap-4 rounded-[8px] border border-gray-300/60 bg-white/50 p-2 shadow-sm backdrop-blur-sm md:flex-row-reverse">
         <div className="flex items-center gap-1 rounded-[8px] bg-slate-100/50 p-1 rtl:flex-row-reverse">
           {(
             [
@@ -861,14 +943,18 @@ export function ControlPanelDashboard() {
           >
             <input
               type="date"
-              defaultValue="2024-04-20"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
               className="w-[110px] cursor-pointer border-none bg-transparent text-slate-600 outline-none"
+              aria-label={lang === 'ar' ? 'من تاريخ' : 'From date'}
             />
             <span className="text-slate-400">-</span>
             <input
               type="date"
-              defaultValue="2024-04-27"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
               className="w-[110px] cursor-pointer border-none bg-transparent text-slate-600 outline-none"
+              aria-label={lang === 'ar' ? 'إلى تاريخ' : 'To date'}
             />
           </div>
         </div>
@@ -880,10 +966,10 @@ export function ControlPanelDashboard() {
             titleEn="Net Cash Sales"
             titleAr="صافي مبيعات نقدية"
             lang={lang}
-            value={39000}
+            value={cashNet}
             splits={[
-              { labelAr: 'مبيعات', labelEn: 'Sales', amount: 42100, color: 'green' },
-              { labelAr: 'مردودات', labelEn: 'Returns', amount: -3100, color: 'red' },
+              { labelAr: 'مبيعات', labelEn: 'Sales', amount: cashSales, color: 'green' },
+              { labelAr: 'مردودات', labelEn: 'Returns', amount: cashReturns < 0 ? cashReturns : -Math.abs(cashReturns), color: 'red' },
             ]}
             icon={<DollarSign className="text-emerald-400" size={18} />}
           />
@@ -891,10 +977,10 @@ export function ControlPanelDashboard() {
             titleEn="Net Customer Bookings"
             titleAr="صافي حجوزات العملاء"
             lang={lang}
-            value={6000}
+            value={reservedNet}
             splits={[
-              { labelAr: 'حجز', labelEn: 'Booking', amount: 7500, color: 'green' },
-              { labelAr: 'رد حجز', labelEn: 'Refund', amount: -1500, color: 'red' },
+              { labelAr: 'حجز', labelEn: 'Booking', amount: reservedSales, color: 'green' },
+              { labelAr: 'رد حجز', labelEn: 'Refund', amount: reservedReturns < 0 ? reservedReturns : -Math.abs(reservedReturns), color: 'red' },
             ]}
             icon={<Bookmark className="text-sky-400" size={18} />}
           />
@@ -904,10 +990,10 @@ export function ControlPanelDashboard() {
             titleEn="Net Sales (Credit / Installment)"
             titleAr="صافى مبيعات ( اجل / تقسيط )"
             lang={lang}
-            value={30000}
+            value={creditNet + installmentNet}
             splits={[
-              { labelAr: 'أجل', labelEn: 'Credit', amount: 18000, color: 'green' },
-              { labelAr: 'تقسيط', labelEn: 'Installments', amount: 12000, color: 'green' },
+              { labelAr: 'أجل', labelEn: 'Credit', amount: creditSales, color: 'green' },
+              { labelAr: 'تقسيط', labelEn: 'Installments', amount: installmentSales, color: 'green' },
             ]}
             icon={<CreditCard className="text-orange-400" size={18} />}
           />
@@ -915,10 +1001,10 @@ export function ControlPanelDashboard() {
             titleEn="Net Down Payments"
             titleAr="صافي دفعات مقدمة"
             lang={lang}
-            value={13000}
+            value={advancesNet}
             splits={[
-              { labelAr: 'إجمالي أجل', labelEn: 'Total Credit', amount: 8500, color: 'green' },
-              { labelAr: 'إجمالي تقسيط', labelEn: 'Total Installments', amount: 4500, color: 'green' },
+              { labelAr: 'إجمالي أجل', labelEn: 'Total Credit', amount: advancesSales, color: 'green' },
+              { labelAr: 'إجمالي تقسيط', labelEn: 'Total Installments', amount: 0, color: 'green' },
             ]}
             icon={<DollarSign className="text-blue-400" size={18} />}
           />
@@ -926,10 +1012,10 @@ export function ControlPanelDashboard() {
             titleEn="Net Customer Collections"
             titleAr="صافي تحصيل من العملاء"
             lang={lang}
-            value={33000}
+            value={installmentNet}
             splits={[
-              { labelAr: 'أقساط', labelEn: 'Installments', amount: 18000, color: 'green' },
-              { labelAr: 'دفعات', labelEn: 'Payments', amount: 15000, color: 'green' },
+              { labelAr: 'أقساط', labelEn: 'Installments', amount: installmentSales, color: 'green' },
+              { labelAr: 'دفعات', labelEn: 'Payments', amount: advancesSales, color: 'green' },
             ]}
             icon={<Users className="text-sky-400" size={18} />}
           />
@@ -939,10 +1025,10 @@ export function ControlPanelDashboard() {
             titleEn="Interest (Credit / Installment Profits)"
             titleAr="فوائد ( ارباح اجل / تقسيط )"
             lang={lang}
-            value={6000}
+            value={0}
             splits={[
-              { labelAr: 'أجل', labelEn: 'Credit', amount: 2400, color: 'green' },
-              { labelAr: 'تقسيط', labelEn: 'Installments', amount: 3600, color: 'green' },
+              { labelAr: 'أجل', labelEn: 'Credit', amount: 0, color: 'green' },
+              { labelAr: 'تقسيط', labelEn: 'Installments', amount: 0, color: 'green' },
             ]}
             icon={<CreditCard className="text-emerald-400" size={18} />}
           />
@@ -950,25 +1036,31 @@ export function ControlPanelDashboard() {
             titleEn="Gross Total Sales"
             titleAr="اجمالى مبيعات"
             lang={lang}
-            value={69000}
+            value={grandNet}
             textColorCustom="#09d62b"
             borderCustom="#10b981"
             splits={[
-              { labelAr: 'نقدي', labelEn: 'Cash', amount: 39000, color: 'green' },
-              { labelAr: 'أجل', labelEn: 'Credit', amount: 18000, color: 'green' },
-              { labelAr: 'تقسيط', labelEn: 'Installments', amount: 12000, color: 'green' },
+              { labelAr: 'نقدي', labelEn: 'Cash', amount: cashNet, color: 'green' },
+              { labelAr: 'أجل', labelEn: 'Credit', amount: creditNet, color: 'green' },
+              { labelAr: 'تقسيط', labelEn: 'Installments', amount: installmentNet, color: 'green' },
             ]}
             icon={<DollarSign style={{ color: '#09d62b' }} size={18} />}
           />
         </div>
       </div>
 
-      <FundCard lang={lang} />
+      <FundCard
+        lang={lang}
+        revenueTotal={revenueTotal}
+        visaAmt={revenueVisaWallets}
+        walletsAmt={0}
+        cashAmt={revenueCash}
+      />
 
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          <ExpenseCard titleEn="General Expenses" titleAr="المصروفات العامة" titleArText="المصروفات العامة" lang={lang} amount={4200} type="general" />
-          <ExpenseCard titleEn="Salaries + Advances" titleAr="الرواتب والسلف" titleArText="الرواتب والسلف" lang={lang} amount={8500} type="salaries" />
+          <ExpenseCard titleEn="General Expenses" titleAr="المصروفات العامة" titleArText="المصروفات العامة" lang={lang} amount={generalExp} type="general" />
+          <ExpenseCard titleEn="Salaries + Advances" titleAr="الرواتب والسلف" titleArText="الرواتب والسلف" lang={lang} amount={salariesExp} type="salaries" />
           <ExpenseCard
             titleEn="Supplier Payments - Cash"
             titleAr={
@@ -978,7 +1070,7 @@ export function ControlPanelDashboard() {
             }
             titleArText="مدفوعات موردين - نقدى"
             lang={lang}
-            amount={15000}
+            amount={supplierCash}
             amountColor="green"
             type="supplier"
           />
@@ -995,7 +1087,7 @@ export function ControlPanelDashboard() {
             }
             titleArText="سداد شيكات - من الخزينه"
             lang={lang}
-            amount={28400}
+            amount={paidChecks}
             type="supplier_cheques"
           />
         </div>
@@ -1004,10 +1096,10 @@ export function ControlPanelDashboard() {
             titleEn="Total Purchases"
             titleAr="إجمالي مشتريات"
             lang={lang}
-            value={52000}
+            value={0}
             splits={[
-              { labelAr: 'نقدي', labelEn: 'Cash', amount: 32000, color: 'green' },
-              { labelAr: 'أجل', labelEn: 'Credit', amount: 20000, color: 'green' },
+              { labelAr: 'نقدي', labelEn: 'Cash', amount: 0, color: 'green' },
+              { labelAr: 'أجل', labelEn: 'Credit', amount: 0, color: 'green' },
             ]}
             icon={<ShoppingBag className="text-amber-400" size={18} />}
           />
@@ -1015,10 +1107,10 @@ export function ControlPanelDashboard() {
             titleEn="Purchase Returns"
             titleAr="مردودات مشتريات"
             lang={lang}
-            value={3500}
+            value={0}
             splits={[
-              { labelAr: 'أجل', labelEn: 'Credit', amount: 2000, color: 'red' },
-              { labelAr: 'نقدي', labelEn: 'Cash', amount: 1500, color: 'red' },
+              { labelAr: 'أجل', labelEn: 'Credit', amount: 0, color: 'red' },
+              { labelAr: 'نقدي', labelEn: 'Cash', amount: 0, color: 'red' },
             ]}
             icon={<RotateCcw className="text-rose-400" size={18} />}
           />
@@ -1026,11 +1118,11 @@ export function ControlPanelDashboard() {
             titleEn="Net Owner Deposits / Withdrawals"
             titleAr="صافى ايداعات / مسحوبات المالك"
             lang={lang}
-            value={13000}
+            value={ownerDeposit - ownerWithdrawals}
             valueColor="green"
             splits={[
-              { labelAr: 'إيداعات', labelEn: 'Deposits', amount: 25000, color: 'green' },
-              { labelAr: 'مسحوبات', labelEn: 'Withdrawals', amount: 12000, color: 'red' },
+              { labelAr: 'إيداعات', labelEn: 'Deposits', amount: ownerDeposit, color: 'green' },
+              { labelAr: 'مسحوبات', labelEn: 'Withdrawals', amount: ownerWithdrawals, color: 'red' },
             ]}
             icon={<ArrowLeftRight className="text-emerald-400" size={18} />}
           />
@@ -1049,7 +1141,7 @@ export function ControlPanelDashboard() {
             }
             titleArText="اجمالى مدفوعات - نقدى"
             lang={lang}
-            amount={86600}
+            amount={totalExpenses}
             amountColor="red"
             isThreeCardRow
             borderCustom="#ef4444"
@@ -1060,7 +1152,7 @@ export function ControlPanelDashboard() {
             titleAr="إيداع بنكي"
             titleArText="إيداع بنكي"
             lang={lang}
-            amount={45000}
+            amount={bankDeposit}
             isThreeCardRow
             borderCustom="#1c57b8"
             type="bank_deposit"
@@ -1078,7 +1170,7 @@ export function ControlPanelDashboard() {
             }
             titleArText="مدفوعات موردين - شيكات"
             lang={lang}
-            amount={12000}
+            amount={supplierChq}
             isThreeCardRow
             borderCustom="#1c57b8"
             type="paid_cheques"
@@ -1087,11 +1179,22 @@ export function ControlPanelDashboard() {
       </div>
 
       <div className="flex flex-col gap-4">
-        <TreasuryNetCard lang={lang} />
+        <TreasuryNetCard
+          lang={lang}
+          treasuryNet={treasuryNet}
+          openingBal={0}
+          walletsAmt={treasuryWallets}
+          cashAmt={treasuryCash}
+        />
       </div>
 
       <BranchSalesCard lang={lang} />
-      <AlertsRow lang={lang} />
+      <AlertsRow
+        lang={lang}
+        bankTotal={money(dash?.bank_total)}
+        checksDue={money(dash?.checks_due_month)}
+        pendingShifts={dash?.pending_shifts || []}
+      />
       <AttendanceCard lang={lang} />
     </div>
   );

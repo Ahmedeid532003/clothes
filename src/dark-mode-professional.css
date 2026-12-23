@@ -17,11 +17,11 @@ html[data-app-theme='dark'] {
   --dm-text: #e8edf4;
   --dm-text-muted: #9aa8b8;
   --dm-text-faint: #6b7a8c;
-  --dm-accent: #f06424;
+  --dm-accent: var(--mahaly-accent);
   --dm-accent-hover: #d9551c;
-  --dm-accent-soft: rgba(240, 100, 36, 0.14);
+  --dm-accent-soft: color-mix(in srgb, var(--mahaly-accent) 14%, transparent);
   --dm-thead: #1a222d;
-  --dm-row-hover: rgba(240, 100, 36, 0.08);
+  --dm-row-hover: color-mix(in srgb, var(--mahaly-accent) 8%, transparent);
   --dm-row-alt: rgba(255, 255, 255, 0.02);
   --dm-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
 
@@ -52,7 +52,7 @@ html[data-app-theme='dark'] {
   --accent-foreground: var(--dm-text);
   --border: var(--dm-border);
   --input: var(--dm-border-strong);
-  --ring: rgba(240, 100, 36, 0.45);
+  --ring: color-mix(in srgb, var(--mahaly-accent) 45%, transparent);
 
   --ui-surface: var(--dm-surface);
   --ui-surface-muted: var(--dm-surface-2);
@@ -342,7 +342,7 @@ html[data-app-theme='dark'] button.bg-primary {
   background-image: none !important;
   border-color: transparent !important;
   color: #fff !important;
-  box-shadow: 0 8px 18px rgba(240, 100, 36, 0.28) !important;
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--mahaly-accent) 28%, transparent) !important;
 }
 
 /* ---------- Sidebar ---------- */

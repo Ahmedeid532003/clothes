@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import {
   FileCheck2,
   Plus,
@@ -25,7 +26,8 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { ExportDataButton } from './ui/ExportDataButton';
-import { chequesApi, type ChequeDto } from '@/lib/api/banking';
+import { chequesApi, eWalletsApi, type ChequeDto } from '@/lib/api/banking';
+import { resolveDisplayUserName, useOptionalAuth } from '@/lib/auth/AuthContext';
 
 type Lang = 'ar' | 'en';
 
@@ -65,21 +67,27 @@ const INITIAL_DISBURSEMENTS: ChequeDisbursement[] = [];
 
 const AVAILABLE_CHEQUES: AvailableCheque[] = [];
 
-const WALLET_OPTIONS: { id: string; labelAr: string; labelEn: string }[] = [];
+function treasuryLabel(isAr: boolean) {
+  return isAr ? 'خزينة رئيسية' : 'Main Treasury';
+}
 
-function chequeDtoToRow(c: ChequeDto): ChequeDisbursement {
+function chequeDtoToRow(c: ChequeDto, opts?: { branchName?: string; isAr?: boolean }): ChequeDisbursement {
+  const isAr = opts?.isAr !== false;
+  const fromTreasury = (c.pay_source || '').toLowerCase() === 'cash';
   return {
     id: c.id,
     chequeNo: c.cheque_number || c.code,
-    account: c.bank_account_name || c.bank_account || '',
+    account: fromTreasury
+      ? treasuryLabel(isAr)
+      : c.pay_bank_account_name || c.bank_account_name || c.bank_account || '',
     bank: c.bank_name || '',
-    supplierName: c.party_name || '',
-    branch: '—',
+    supplierName: c.party_name || c.supplier_name || '',
+    branch: opts?.branchName || '—',
     disbursementDate: (c.pay_date || c.created_at || '').slice(0, 10),
     chequeValue: Number(c.pay_amount || c.amount || 0),
     dueDate: c.due_date || '',
     user: c.created_by_name || '',
-    notes: c.notes || c.status,
+    notes: c.pay_notes || c.notes || c.status,
   };
 }
 
@@ -97,10 +105,25 @@ function chequeDtoToAvailable(c: ChequeDto): AvailableCheque {
 
 export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
   const isAr = lang === 'ar';
-  const branchLabel = isAr ? '—' : '—';
+  const auth = useOptionalAuth();
+  const activeBranch =
+    auth?.branches?.find((b) => b.id === auth.activeBranchId) || auth?.branches?.[0];
+  const branchLabel =
+    (isAr ? activeBranch?.name_ar : activeBranch?.name_en) ||
+    activeBranch?.name_ar ||
+    activeBranch?.name_en ||
+    (isAr ? 'الفرع الرئيسي' : 'Main Branch');
+  const sessionUserName = resolveDisplayUserName({
+    isAr,
+    fullName: auth?.user?.full_name,
+    username: auth?.user?.username,
+  });
 
   const [rows, setRows] = useState<ChequeDisbursement[]>(INITIAL_DISBURSEMENTS);
   const [availableCheques, setAvailableCheques] = useState<AvailableCheque[]>(AVAILABLE_CHEQUES);
+  const [walletOptions, setWalletOptions] = useState<
+    { id: string; labelAr: string; labelEn: string }[]
+  >([]);
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -114,16 +137,29 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
     const load = async () => {
       try {
         if (!localStorage.getItem('access_token')) return;
-        const [paid, pending] = await Promise.all([
+        const [paid, pending, wallets] = await Promise.all([
           chequesApi.list({ status: 'paid', direction: 'payable' }),
           chequesApi.list({ direction: 'payable' }),
+          eWalletsApi.list().catch(() => [] as any[]),
         ]);
         if (cancelled) return;
-        setRows((Array.isArray(paid) ? paid : []).map(chequeDtoToRow));
+        const paidCash = (Array.isArray(paid) ? paid : []).filter(
+          (c) => (c.pay_source || '').toLowerCase() === 'cash',
+        );
+        setRows(
+          paidCash.map((c) => chequeDtoToRow(c, { branchName: branchLabel, isAr })),
+        );
         const open = (Array.isArray(pending) ? pending : []).filter(
           (c) => c.status === 'pending' || c.status === 'delivered',
         );
         setAvailableCheques(open.map(chequeDtoToAvailable));
+        setWalletOptions(
+          (Array.isArray(wallets) ? wallets : []).map((w: any) => ({
+            id: String(w.id),
+            labelAr: String(w.name_ar || w.code || w.id),
+            labelEn: String(w.name_en || w.name_ar || w.code || w.id),
+          })),
+        );
       } catch (e: any) {
         if (!cancelled) setLoadError(e?.message || String(e));
       }
@@ -137,7 +173,7 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
       cancelled = true;
       window.removeEventListener('mahaly-cheques-reload', onReload);
     };
-  }, []);
+  }, [branchLabel, isAr]);
   const [search, setSearch] = useState('');
   const [headerFilter, setHeaderFilter] = useState(false);
   const [advChequeNo, setAdvChequeNo] = useState('');
@@ -236,8 +272,17 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
   const onDelete = async (id: string) => {
     setSaving(true);
     try {
+      // صرف مكتمل من الخزينة لا يُحذف مباشرة — الإلغاء فقط للشيكات غير المصروفة
+      const inPaidList = rows.some((r) => r.id === id);
+      if (inPaidList) {
+        alert(
+          isAr
+            ? 'لا يمكن حذف شيك تم صرفه من الخزينة. راجع القيود المحاسبية إن لزم.'
+            : 'Cannot delete a cheque already paid from treasury.',
+        );
+        return;
+      }
       await chequesApi.cancel(id);
-      setRows((prev) => prev.filter((r) => r.id !== id));
       setAvailableCheques((prev) => prev.filter((c) => c.id !== id));
       notify(isAr ? 'تم إلغاء الشيك' : 'Cheque cancelled');
     } catch (e: any) {
@@ -248,6 +293,7 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
   };
 
   const onSave = async () => {
+    if (saving) return;
     if (!selectedCheque) {
       alert(isAr ? 'يرجى اختيار الشيك.' : 'Please select a cheque.');
       return;
@@ -260,6 +306,10 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
       );
       return;
     }
+    if (walletTransfer && !walletId) {
+      alert(isAr ? 'يرجى اختيار المحفظة' : 'Please select a wallet');
+      return;
+    }
     setSaving(true);
     try {
       if (editingId) {
@@ -269,23 +319,34 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
         });
         notify(isAr ? 'تم تحديث السجل بنجاح' : 'Record updated successfully');
       } else {
-        // Disburse = pay existing payable cheque (bank withdrawal + JE)
+        // Studio: صرف من خزينة المنشأة (cash) بدل البنك
         const paid = await chequesApi.pay(selectedCheque.id, {
-          pay_source: 'bank',
+          pay_source: 'cash',
           amount: String(Number(value)),
           pay_date: disbursementDate || new Date().toISOString().slice(0, 10),
-          pay_notes: notes || undefined,
+          pay_notes:
+            notes ||
+            (walletTransfer
+              ? `${isAr ? 'تحويل محفظة' : 'Wallet transfer'}: ${walletId}`
+              : undefined),
         });
-        setRows((prev) => [chequeDtoToRow(paid), ...prev.filter((r) => r.id !== paid.id)]);
+        setRows((prev) => [
+          chequeDtoToRow(paid, { branchName: branchLabel, isAr }),
+          ...prev.filter((r) => r.id !== paid.id),
+        ]);
         setAvailableCheques((prev) => prev.filter((c) => c.id !== selectedCheque.id));
-        notify(isAr ? 'تم صرف الشيك وحفظه في النظام' : 'Cheque paid and saved');
+        notify(isAr ? 'تم صرف الشيك من الخزينة وحفظه' : 'Cheque paid from treasury');
       }
-      // refresh lists
       const [paidList, pending] = await Promise.all([
         chequesApi.list({ status: 'paid', direction: 'payable' }),
         chequesApi.list({ direction: 'payable' }),
       ]);
-      setRows((Array.isArray(paidList) ? paidList : []).map(chequeDtoToRow));
+      const paidCash = (Array.isArray(paidList) ? paidList : []).filter(
+        (c) => (c.pay_source || '').toLowerCase() === 'cash',
+      );
+      setRows(
+        paidCash.map((c) => chequeDtoToRow(c, { branchName: branchLabel, isAr })),
+      );
       setAvailableCheques(
         (Array.isArray(pending) ? pending : [])
           .filter((c) => c.status === 'pending' || c.status === 'delivered')
@@ -388,10 +449,10 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
       </button>
       <button
         type="button"
-        onClick={() => {
+        onClick={async () => {
           if (withConfirm) {
             if (
-              confirm(
+              await confirmDelete(
                 isAr
                   ? 'هل أنت متأكد من حذف هذا السجل؟'
                   : 'Are you sure you want to delete this record?',
@@ -745,7 +806,10 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
                         {isAr ? 'قيمه الشيك' : 'Value'}
                       </span>
                       <span className="font-mono text-[#0a1945] font-black text-sm">
-                        ${Number(row.chequeValue || 0).toLocaleString()}
+                        {Number(row.chequeValue || 0).toLocaleString()}{' '}
+                        <span className="text-[10px] font-sans text-slate-400">
+                          {isAr ? 'ج.م' : 'EGP'}
+                        </span>
                       </span>
                     </div>
                     <div className="border-r border-gray-300 pr-2 rtl:border-r-0 rtl:border-l rtl:pl-2">
@@ -896,7 +960,10 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
                       {isAr ? 'قيمه الشيك' : 'Value'}
                     </span>
                     <span className="font-mono text-[#0a1945] font-black">
-                      ${Number(row.chequeValue || 0).toLocaleString()}
+                      {Number(row.chequeValue || 0).toLocaleString()}{' '}
+                      <span className="text-[9px] font-sans text-slate-400">
+                        {isAr ? 'ج.م' : 'EGP'}
+                      </span>
                     </span>
                   </div>
                   <div className="bg-orange-50/40 p-2 rounded-lg border border-orange-100">
@@ -1065,7 +1132,10 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
                                     <td className="p-2.5 text-slate-700">{c.account}</td>
                                     <td className="p-2.5 text-slate-700">{c.bank}</td>
                                     <td className="p-2.5 text-center text-[#0a1945] font-black">
-                                      ${c.chequeValue.toLocaleString()}
+                                      {c.chequeValue.toLocaleString()}{' '}
+                                      <span className="text-[9px] font-sans text-slate-400">
+                                        {isAr ? 'ج.م' : 'EGP'}
+                                      </span>
                                     </td>
                                     <td className="p-2.5 text-emerald-700">{c.supplierName}</td>
                                     <td className="p-2.5 text-center text-slate-500 font-mono">
@@ -1149,7 +1219,7 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
                           className="w-full h-10 border border-gray-300 rounded-[5px] px-3 bg-white text-xs font-bold"
                         >
                           <option value="">{isAr ? 'اختر المحفظة' : 'Select Wallet'}</option>
-                          {WALLET_OPTIONS.map((w) => (
+                          {walletOptions.map((w) => (
                             <option key={w.id} value={w.id}>
                               {isAr ? w.labelAr : w.labelEn}
                             </option>
@@ -1231,11 +1301,15 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
                 </button>
                 <button
                   type="button"
-                  onClick={onSave}
-                  className="px-8 py-1 rounded-lg text-white bg-orange-500 font-extrabold hover:bg-orange-600 transition-all shadow-lg shadow-orange-200 active:scale-95 flex items-center justify-center gap-2 text-[12px] h-[34px] rounded-md cursor-pointer"
+                  disabled={saving}
+                  onClick={() => void onSave()}
+                  className={cn(
+                    'px-8 py-1 rounded-lg text-white bg-orange-500 font-extrabold hover:bg-orange-600 transition-all shadow-lg shadow-orange-200 active:scale-95 flex items-center justify-center gap-2 text-[12px] h-[34px] rounded-md',
+                    saving ? 'opacity-60 cursor-not-allowed pointer-events-none' : 'cursor-pointer',
+                  )}
                 >
                   <Save className="w-4 h-4" />
-                  {isAr ? 'حفظ' : 'Save'}
+                  {saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ' : 'Save'}
                 </button>
               </div>
             </motion.div>
@@ -1291,7 +1365,10 @@ export function ChequeDisbursementsTab({ lang }: { lang: Lang }) {
                       {isAr ? 'قيمه الشيك' : 'Cheque Amount'}
                     </span>
                     <span className="font-mono text-base font-black text-[#0a1945]">
-                      ${Number(viewing.chequeValue || 0).toLocaleString()}
+                      {Number(viewing.chequeValue || 0).toLocaleString()}{' '}
+                      <span className="text-[10px] font-sans text-slate-400">
+                        {isAr ? 'ج.م' : 'EGP'}
+                      </span>
                     </span>
                   </div>
                   <div className="bg-slate-50 p-3 rounded-lg border border-gray-200 col-span-2">

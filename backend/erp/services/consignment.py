@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from datetime import timedelta
 from decimal import Decimal
 
@@ -22,7 +24,7 @@ from erp.product_models import ProductVariant, StockBalance
 from erp.services import catalog as catalog_service
 from erp.services.stock import _adjust_balance
 
-_USING = "tenant"
+_USING = erp_alias()
 _QUANT = Decimal("0.001")
 _MONEY = Decimal("0.01")
 
@@ -473,7 +475,10 @@ def customer_count_sheet(customer_id, *, warehouse_id=None) -> dict:
             }
         )
 
-    customer = Customer.objects.using(_USING).get(pk=customer_id)
+    try:
+        customer = Customer.objects.using(_USING).get(pk=customer_id)
+    except Customer.DoesNotExist as exc:
+        raise ValidationError("العميل غير موجود.") from exc
     return {
         "customer_id": str(customer_id),
         "customer_code": customer.code,
@@ -771,15 +776,27 @@ def consignment_reports_summary() -> dict:
     for c in customers:
         rep = customer_balance_report(c.pk)
         rt = realtime_sales_for_customer(c.pk)
+        value_on_hand = sum(
+            (Decimal(str(ln.get("value_on_hand") or 0)) for ln in rep.get("lines") or []),
+            Decimal("0"),
+        ).quantize(_MONEY)
         rows.append(
             {
+                "customer_id": str(c.pk),
                 "customer_code": c.code,
                 "customer_name": c.name_ar,
+                "customer_name_en": c.name_en or c.name_ar,
                 "qty_sent": rep["totals"]["qty_sent"],
                 "qty_on_hand": rep["totals"]["qty_on_hand"],
                 "qty_sold": rep["totals"]["qty_sold"],
+                "value_on_hand": str(value_on_hand),
                 "actual_sales_qty": rt["actual_sales_qty"],
                 "balance_due": str(c.balance_due),
+                "last_modified": (
+                    c.last_activity_at.date().isoformat()
+                    if getattr(c, "last_activity_at", None)
+                    else timezone.localdate().isoformat()
+                ),
             }
         )
     return {

@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import re
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.utils import OperationalError, ProgrammingError
 from django.utils.text import slugify
 from rest_framework.exceptions import ValidationError
 
 from erp.accounting_models import CostCenter, GeneralExpenseType, GlAccount
+from erp.db import erp_alias
 
 _CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9\-]{1,38}$")
 
 
 def _using():
-    return "tenant"
+    # Must match erp_alias() so CLOUD_SHARED_DB (default) and split-tenant (tenant)
+    # share one connection with journals/vouchers/treasury atomics.
+    return erp_alias()
 
 
 def expense_types_tables_ready() -> bool:
@@ -55,9 +58,12 @@ def suggest_expense_type_code(
     if parent_id:
         parent = GeneralExpenseType.objects.using(_using()).get(pk=parent_id, is_active=True)
     seg = _normalize_segment(code_segment, name_ar)
-    seq = _siblings_seq(parent.pk if parent else None, seg)
     if not parent:
+        # Root codes are EXP-### — sequence must count ALL roots, not per segment.
+        # Filtering by segment caused IntegrityError (every segment restarted at EXP-001).
+        seq = _siblings_seq(None, "")
         return f"EXP-{seq:03d}"
+    seq = _siblings_seq(parent.pk, seg)
     if parent.level == 0:
         return f"EXP-{seg}-{seq:03d}"
     return f"{parent.code}-{seg}-{seq:03d}"
@@ -105,7 +111,6 @@ def _assign_code(
     )
 
 
-@transaction.atomic(using=_using())
 def create_expense_type(*, data: dict) -> GeneralExpenseType:
     name_ar = (data.get("name_ar") or "").strip()
     if not name_ar:
@@ -130,25 +135,39 @@ def create_expense_type(*, data: dict) -> GeneralExpenseType:
         name_ar=name_ar,
     )
 
+    # Auto codes: bump if a concurrent create already took the suggested code.
+    manual = bool((data.get("code") or "").strip())
+    if not manual:
+        while GeneralExpenseType.objects.using(_using()).filter(code=code).exists():
+            m = re.match(r"^(.*?)(\d+)$", code)
+            if not m:
+                break
+            prefix, digits = m.group(1), m.group(2)
+            code = f"{prefix}{int(digits) + 1:0{len(digits)}d}"
+
     level = (parent.level + 1) if parent else 0
-    node_id = GeneralExpenseType.objects.using(_using()).create(
-        code=code,
-        name_ar=name_ar,
-        name_en=(data.get("name_en") or name_ar).strip(),
-        parent=parent,
-        code_segment=seg,
-        level=level,
-        tree_path="",
-        gl_account_id=data.get("gl_account") or None,
-        cost_center_id=data.get("cost_center") or None,
-        branch_id=data.get("branch") or None,
-        department_id=data.get("department") or None,
-        notes=(data.get("notes") or "").strip(),
-        is_active=data.get("is_active", True),
-    )
-    node_id.tree_path = _build_tree_path(parent, node_id.pk)
-    node_id.save(using=_using(), update_fields=["tree_path"])
-    return node_id
+    try:
+        with transaction.atomic(using=_using()):
+            node_id = GeneralExpenseType.objects.using(_using()).create(
+                code=code,
+                name_ar=name_ar,
+                name_en=(data.get("name_en") or name_ar).strip(),
+                parent=parent,
+                code_segment=seg,
+                level=level,
+                tree_path="",
+                gl_account_id=data.get("gl_account") or None,
+                cost_center_id=data.get("cost_center") or None,
+                branch_id=data.get("branch") or None,
+                department_id=data.get("department") or None,
+                notes=(data.get("notes") or "").strip(),
+                is_active=data.get("is_active", True),
+            )
+            node_id.tree_path = _build_tree_path(parent, node_id.pk)
+            node_id.save(using=_using(), update_fields=["tree_path"])
+            return node_id
+    except IntegrityError as exc:
+        raise ValidationError("تعذر حفظ البند بسبب تكرار الكود أو الاسم.") from exc
 
 
 @transaction.atomic(using=_using())
@@ -231,15 +250,27 @@ def soft_delete_expense_type(instance: GeneralExpenseType):
     return instance
 
 
-def list_expense_types_flat() -> list[dict]:
+def expense_types_any_exist() -> bool:
+    """أي سجل موجود (نشط أو محذوف soft) — لمنع إعادة البذور بعد حذف المستخدم."""
+    if not expense_types_tables_ready():
+        return False
+    try:
+        return GeneralExpenseType.objects.using(_using()).exists()
+    except (ProgrammingError, OperationalError):
+        return False
+
+
+def list_expense_types_flat(*, include_inactive: bool = False) -> list[dict]:
     if not expense_types_tables_ready():
         return []
-    rows = list(
+    qs = (
         GeneralExpenseType.objects.using(_using())
         .select_related("gl_account", "cost_center", "branch", "department", "parent")
-        .filter(is_active=True)
         .order_by("tree_path", "code")
     )
+    if not include_inactive:
+        qs = qs.filter(is_active=True)
+    rows = list(qs)
     all_nodes = {
         r.pk: r
         for r in GeneralExpenseType.objects.using(_using()).only(
@@ -322,11 +353,29 @@ _EXPENSE_TYPE_PRESETS = (
     ("FUEL", "وقود", "5150"),
     ("OFF", "أدوات مكتبية", "5100"),
     ("OTH", "مصروفات تشغيلية أخرى", "5100"),
+    # Studio / سندات المصروفات labels
+    ("UTIL", "مصروفات كهرباء ومياه", "5120"),
+    ("BRNT", "إيجار فرع", "5130"),
+    ("CLN", "أدوات ومهمات نظافة", "5100"),
+    ("REPR", "صيانة وإصلاحات وتجهيزات", "5110"),
+    ("BUFF", "ضيافة وبوفيه", "5100"),
+    ("TRNS", "مصاريف نقل وشحن", "5150"),
+    ("MKT", "دعاية وإعلان وتسويق", "5100"),
+    ("STAT", "مستلزمات مكتبية ومطبوعات", "5100"),
+    ("ADM", "مصروفات إدارية ونثرية", "5100"),
+    ("COMM", "انتقالات ومواصلات", "5150"),
+    ("ISP", "اشتراكات وخدمات إنترنت", "5120"),
+    ("GOV", "رسوم وتراخيص حكومية", "5100"),
+    ("WAST", "توالف وهوالك تشغيل", "5100"),
 )
 
 
 def ensure_default_expense_types():
-    """بذور بنود المصروفات الشائعة مع ربط حسابات افتراضية."""
+    """بذور بنود المصروفات الشائعة مع ربط حسابات افتراضية.
+
+    يكمّل البنود الناقصة حتى لو وُجد بعضها (مثلاً بعد فشل جزئي لـ IntegrityError).
+    لا يعيد إنشاء بند حُذف soft (is_active=False) — يحترم حذف المستخدم.
+    """
     if not expense_types_tables_ready():
         return
     try:
@@ -334,8 +383,18 @@ def ensure_default_expense_types():
     except (ProgrammingError, OperationalError, ValidationError):
         return
     try:
-        if GeneralExpenseType.objects.using(_using()).filter(is_active=True).exists():
-            return
+        # يشمل غير النشط حتى لا ترجع البذور بعد الحذف
+        existing_names = set(
+            GeneralExpenseType.objects.using(_using())
+            .filter(parent__isnull=True)
+            .values_list("name_ar", flat=True)
+        )
+        existing_segments = set(
+            GeneralExpenseType.objects.using(_using())
+            .filter(parent__isnull=True)
+            .exclude(code_segment="")
+            .values_list("code_segment", flat=True)
+        )
     except (ProgrammingError, OperationalError):
         return
     gl_map: dict[str, object] = {}
@@ -349,6 +408,8 @@ def ensure_default_expense_types():
     except (ProgrammingError, OperationalError):
         gl_map = {}
     for segment, name_ar, gl_code in _EXPENSE_TYPE_PRESETS:
+        if name_ar in existing_names or segment in existing_segments:
+            continue
         gl_id = gl_map.get(gl_code)
         try:
             create_expense_type(
@@ -359,7 +420,9 @@ def ensure_default_expense_types():
                     "gl_account": str(gl_id) if gl_id else None,
                 }
             )
-        except (ValidationError, ProgrammingError, OperationalError):
+            existing_names.add(name_ar)
+            existing_segments.add(segment)
+        except (ValidationError, IntegrityError, ProgrammingError, OperationalError):
             continue
 
 

@@ -222,6 +222,12 @@ def post_treasury_payment(
     from erp.services import accounting_treasury as treasury_service
 
     treasury = resolve_treasury_for_method(payment_method)
+    # Fail fast BEFORE any writes — Turso patches commit statements immediately,
+    # so a late ValidationError cannot roll back an already-approved payment.
+    bal = treasury_service.treasury_balance(treasury.pk)
+    if bal < amount:
+        raise ValidationError(f"رصيد الحساب غير كافٍ. الرصيد الحالي: {bal}")
+
     # Idempotency soft-check: same notes already posted
     exists = (
         TreasuryMovement.objects.using(_USING)
@@ -246,7 +252,18 @@ def post_treasury_payment(
         },
         user=user,
     )
-    treasury_service.post_treasury_movement(movement.pk, user)
+    try:
+        treasury_service.post_treasury_movement(movement.pk, user)
+    except Exception:
+        # Best-effort cleanup of orphan draft created under immediate-write Turso.
+        TreasuryMovement.objects.using(_USING).filter(
+            pk=movement.pk,
+            status__in=(
+                TreasuryMovement.Status.DRAFT,
+                TreasuryMovement.Status.PENDING_APPROVAL,
+            ),
+        ).delete()
+        raise
 
 
 def post_treasury_receipt(
@@ -422,6 +439,130 @@ def post_sale_return_journal(*, sale_return, user) -> JournalEntry | None:
     )
     return create_posted_system_je(
         source_type="sale_return",
+        source_id=sale_return.pk,
+        entry_date=timezone.localdate(),
+        description=f"مردود مبيعات — {sale_return.code}",
+        lines=lines,
+        user=user,
+        branch_id=sale_return.branch_id,
+    )
+
+
+def _sale_return_journal_count(sale_return_id) -> int:
+    if not sale_return_id:
+        return 0
+    return (
+        JournalEntry.objects.using(_USING)
+        .filter(source_id=sale_return_id, source_type__startswith="sale_return")
+        .count()
+    )
+
+
+def _sale_return_credit_gl(sale_return):
+    from erp.sale_models import SaleReturn
+
+    refund = sale_return.refund_method or SaleReturn.RefundMethod.CASH
+    if refund == SaleReturn.RefundMethod.CUSTOMER_ACCOUNT:
+        return ar_gl()
+    if refund == SaleReturn.RefundMethod.BANK:
+        return bank_gl()
+    if refund == SaleReturn.RefundMethod.WALLET:
+        return wallet_gl()
+    return cash_gl()
+
+
+@transaction.atomic(using=_USING)
+def reverse_sale_return_journal(*, sale_return, user) -> JournalEntry | None:
+    """قيد عكسي لأثر مردود البيع الحالي."""
+    if not JournalEntry.objects.using(_USING).filter(
+        source_id=sale_return.pk,
+        source_type__startswith="sale_return",
+        status=JournalEntry.Status.POSTED,
+    ).exists():
+        return None
+    total = Decimal(str(sale_return.total or 0)).quantize(_QUANT)
+    if total <= 0:
+        return None
+    tax = Decimal(str(sale_return.tax_amount or 0)).quantize(_QUANT)
+    revenue = (total - tax).quantize(_QUANT)
+    credit_gl = _sale_return_credit_gl(sale_return)
+    lines: list[dict] = [
+        {
+            "gl": credit_gl,
+            "debit": total,
+            "credit": Decimal("0"),
+            "memo": sale_return.code,
+        }
+    ]
+    if revenue > 0:
+        lines.append(
+            {
+                "gl": sales_gl(),
+                "debit": Decimal("0"),
+                "credit": revenue,
+                "memo": f"عكس مردود {sale_return.code}",
+            }
+        )
+    if tax > 0:
+        lines.append(
+            {
+                "gl": sales_vat_gl(),
+                "debit": Decimal("0"),
+                "credit": tax,
+                "memo": f"عكس ضريبة مردود {sale_return.code}",
+            }
+        )
+    n = _sale_return_journal_count(sale_return.pk)
+    return create_posted_system_je(
+        source_type=f"sale_return_v{n}"[:40],
+        source_id=sale_return.pk,
+        entry_date=timezone.localdate(),
+        description=f"عكس مردود مبيعات — {sale_return.code}",
+        lines=lines,
+        user=user,
+        branch_id=sale_return.branch_id,
+    )
+
+
+@transaction.atomic(using=_USING)
+def repost_sale_return_journal(*, sale_return, user) -> JournalEntry | None:
+    """إعادة ترحيل قيد المردود بعد التعديل."""
+    total = Decimal(str(sale_return.total or 0)).quantize(_QUANT)
+    if total <= 0:
+        return None
+    tax = Decimal(str(sale_return.tax_amount or 0)).quantize(_QUANT)
+    revenue = (total - tax).quantize(_QUANT)
+    credit_gl = _sale_return_credit_gl(sale_return)
+    lines: list[dict] = []
+    if revenue > 0:
+        lines.append(
+            {
+                "gl": sales_gl(),
+                "debit": revenue,
+                "credit": Decimal("0"),
+                "memo": f"مردود {sale_return.code}",
+            }
+        )
+    if tax > 0:
+        lines.append(
+            {
+                "gl": sales_vat_gl(),
+                "debit": tax,
+                "credit": Decimal("0"),
+                "memo": f"ضريبة مردود {sale_return.code}",
+            }
+        )
+    lines.append(
+        {
+            "gl": credit_gl,
+            "debit": Decimal("0"),
+            "credit": total,
+            "memo": sale_return.code,
+        }
+    )
+    n = _sale_return_journal_count(sale_return.pk)
+    return create_posted_system_je(
+        source_type=f"sale_return_p{n}"[:40],
         source_id=sale_return.pk,
         entry_date=timezone.localdate(),
         description=f"مردود مبيعات — {sale_return.code}",
@@ -675,24 +816,26 @@ def post_cheque_pay_journal(*, cheque, user) -> JournalEntry | None:
     from erp.banking_models import Cheque
 
     is_payable = cheque.direction == Cheque.Direction.PAYABLE
-    bank_side = bank_gl()
+    pay_source = (getattr(cheque, "pay_source", None) or "").strip().lower()
+    money_side = cash_gl() if pay_source == "cash" else bank_gl()
     counter = ap_gl() if is_payable else ar_gl()
-    # Payable: Dr AP Cr Bank | Receivable: Dr Bank Cr AR
+    # Payable: Dr AP Cr Cash/Bank | Receivable: Dr Cash/Bank Cr AR
     if is_payable:
         lines = [
             {"gl": counter, "debit": amount, "credit": Decimal("0"), "memo": cheque.party_name},
-            {"gl": bank_side, "debit": Decimal("0"), "credit": amount, "memo": cheque.cheque_number},
+            {"gl": money_side, "debit": Decimal("0"), "credit": amount, "memo": cheque.cheque_number},
         ]
     else:
         lines = [
-            {"gl": bank_side, "debit": amount, "credit": Decimal("0"), "memo": cheque.cheque_number},
+            {"gl": money_side, "debit": amount, "credit": Decimal("0"), "memo": cheque.cheque_number},
             {"gl": counter, "debit": Decimal("0"), "credit": amount, "memo": cheque.party_name},
         ]
+    src_label = "خزينة" if pay_source == "cash" else "بنك"
     return create_posted_system_je(
         source_type="cheque_pay",
         source_id=cheque.pk,
         entry_date=cheque.pay_date or timezone.localdate(),
-        description=f"صرف شيك — {cheque.code} — {cheque.cheque_number}",
+        description=f"صرف شيك ({src_label}) — {cheque.code} — {cheque.cheque_number}",
         lines=lines,
         user=user,
     )

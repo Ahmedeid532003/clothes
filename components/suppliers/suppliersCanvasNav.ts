@@ -1,4 +1,4 @@
-/** ERP supplier tabs ↔ suppliers-v13 sub-tabs (AI Studio الموردين module). */
+/** ERP supplier tabs ↔ suppliers-v13 sub-tabs (Kipu الموردين module). */
 
 export const SUPPLIERS_CANVAS_TABS = [
   'supplier-categories',

@@ -1,0 +1,989 @@
+/* ==========================================================================
+   Premium Shell Chrome — Header + Kipu Logo Card + Sidebar (image refs)
+   Loaded last among shell styles so it wins over legacy ERP blue chrome.
+   ========================================================================== */
+
+:root {
+  --shell-navy: #111b38;
+  --shell-navy-deep: #0c142b;
+  --shell-navy-line: #19274e;
+  --shell-orange: var(--mahaly-accent);
+  --shell-orange-soft: color-mix(in srgb, var(--mahaly-accent) 12%, transparent);
+  --shell-teal: #14b8a6;
+  --shell-header-border: #e2e8f0;
+  --shell-header-text: #334155;
+}
+
+/* --------------------------------------------------------------------------
+   1) HEADER — white bar, RTL: Toggle | spacer | Branch · Bell · EN · تثبيت · FS
+   -------------------------------------------------------------------------- */
+.app-shell-header {
+  border-bottom: 1px solid var(--shell-header-border) !important;
+  background: #ffffff !important;
+  background-image: none !important;
+  box-shadow: 0 1px 0 rgb(15 23 42 / 3%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--shell-header-text) !important;
+}
+
+.app-topbar-primary {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 0.75rem !important;
+  width: 100% !important;
+  min-height: 45px !important;
+  height: 45px !important;
+  padding: 0 1rem !important;
+  grid-template-columns: none !important;
+}
+
+.app-topbar-start {
+  display: flex !important;
+  align-items: center !important;
+  flex: 0 0 auto !important;
+  gap: 0.35rem !important;
+}
+
+.app-topbar-actions {
+  display: flex !important;
+  align-items: center !important;
+  flex: 0 0 auto !important;
+  gap: 0.45rem !important;
+  direction: inherit !important;
+  justify-content: flex-start !important;
+  overflow: visible !important;
+}
+
+.app-topbar-actions > * {
+  flex: 0 0 auto !important;
+}
+
+.app-shell-header .app-icon-button,
+.app-shell-header .app-topbar-chip,
+.app-shell-header .app-language-pill,
+.app-shell-header .app-topbar-branch-trigger,
+.app-shell-header .app-fullscreen-trigger,
+.app-shell-header .app-notification-trigger,
+.app-shell-header .app-split-trigger,
+.app-shell-header .app-topbar-icon-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0.35rem !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  border: 1px solid var(--shell-header-border) !important;
+  border-radius: 5px !important;
+  background: #ffffff !important;
+  color: var(--shell-header-text) !important;
+  box-shadow: none !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease !important;
+}
+
+.app-shell-header .app-icon-button,
+.app-shell-header .app-fullscreen-trigger,
+.app-shell-header .app-notification-trigger,
+.app-shell-header .app-split-trigger,
+.app-shell-header .app-topbar-icon-btn {
+  width: 32px !important;
+  padding: 0 !important;
+}
+
+.app-shell-header .app-language-pill {
+  width: auto !important;
+  min-width: 52px !important;
+  padding-inline: 0.55rem !important;
+}
+
+.app-topbar-branch-trigger {
+  width: 210px !important;
+  max-width: min(210px, 42vw) !important;
+  justify-content: space-between !important;
+  padding-inline: 0.7rem !important;
+}
+
+.app-shell-header .app-topbar-chip--install {
+  padding-inline: 0.7rem !important;
+  color: var(--mahaly-accent) !important;
+  border-color: var(--mahaly-accent) !important;
+}
+
+.app-shell-header .app-topbar-chip--install:not(.app-topbar-chip--installed):hover,
+.app-shell-header .app-icon-button:hover,
+.app-shell-header .app-language-pill:hover,
+.app-shell-header .app-topbar-branch-trigger:hover,
+.app-shell-header .app-fullscreen-trigger:hover,
+.app-shell-header .app-notification-trigger:hover,
+.app-shell-header .app-split-trigger:hover,
+.app-shell-header .app-topbar-icon-btn:hover {
+  border-color: var(--mahaly-accent) !important;
+  color: var(--mahaly-accent) !important;
+  background: #ffffff !important;
+  transform: none !important;
+}
+
+.app-shell-header .app-icon-button svg,
+.app-shell-header .app-topbar-icon-btn svg,
+.app-shell-header .app-fullscreen-trigger svg,
+.app-shell-header .app-notification-trigger svg,
+.app-shell-header .app-split-trigger svg,
+.app-topbar-chip svg,
+.app-topbar-branch-trigger svg,
+.app-shell-header .app-language-pill-icon {
+  width: 14px !important;
+  height: 14px !important;
+  stroke-width: 2 !important;
+  color: currentColor !important;
+}
+
+.app-shell-header .app-notification-trigger {
+  position: relative !important;
+}
+
+.app-shell-header .app-notification-badge,
+.app-shell-header .app-notification-trigger .app-notification-badge,
+.app-shell-header .app-notification-trigger > span.app-notification-badge,
+.app-shell-header .app-notification-trigger > span {
+  position: absolute !important;
+  top: 5px !important;
+  inset-inline-end: 6px !important;
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 999px !important;
+  border: 0 !important;
+  background: var(--shell-orange) !important;
+  box-shadow: 0 0 0 1.5px #ffffff !important;
+  display: block !important;
+}
+
+html[dir="rtl"] .app-shell-header .app-split-trigger svg {
+  transform: scaleX(-1);
+}
+
+/* --------------------------------------------------------------------------
+   2) KIPU LOGO — RTL like image 2: official K mark (right) + Kipu text beside it
+   -------------------------------------------------------------------------- */
+.app-sidebar-aistudio .app-sidebar-brand-header,
+.app-sidebar-aistudio [data-sidebar="header"] {
+  min-height: 56px !important;
+  padding: 0.85rem 1.1rem !important;
+  border-bottom: 1px solid var(--shell-navy-line) !important;
+  background: var(--shell-navy) !important;
+  box-shadow: none !important;
+}
+
+[data-state="expanded"] .app-sidebar-aistudio .app-sidebar-brand,
+[data-state="collapsed"] .app-sidebar-aistudio .app-sidebar-brand,
+.app-sidebar-aistudio .app-sidebar-brand {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 0.6rem !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+
+/* Arabic: brand hugs the RIGHT edge (logo then Kipu), like reference image 2 */
+html[dir="rtl"] .app-sidebar-aistudio .app-sidebar-brand {
+  direction: rtl !important;
+  justify-content: flex-start !important;
+}
+
+html[dir="ltr"] .app-sidebar-aistudio .app-sidebar-brand {
+  direction: ltr !important;
+}
+
+[data-state="expanded"] .app-sidebar-aistudio .app-sidebar-brand-logo,
+.app-sidebar-aistudio .app-sidebar-brand-logo {
+  display: none !important;
+}
+
+[data-state="expanded"] .app-sidebar-aistudio .app-sidebar-brand-mark,
+[data-state="collapsed"][data-collapsible="icon"] .app-sidebar-aistudio .app-sidebar-brand-mark,
+[data-state="collapsed"] .app-sidebar-aistudio .app-sidebar-brand-mark,
+.app-sidebar-aistudio .app-sidebar-brand-mark {
+  display: block !important;
+  width: 2.05rem !important;
+  height: 2.05rem !important;
+  min-width: 2.05rem !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0.35rem !important;
+  background: transparent !important;
+  background-image: none !important;
+  color: transparent !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  box-shadow: none !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  flex-shrink: 0 !important;
+  order: 0 !important;
+}
+
+[data-state="expanded"] .app-sidebar-aistudio .app-sidebar-brand-copy,
+.app-sidebar-aistudio .app-sidebar-brand-copy {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  width: auto !important;
+  min-width: 0 !important;
+  flex: 0 1 auto !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+  order: 0 !important;
+}
+
+[data-state="expanded"] .app-sidebar-aistudio .app-sidebar-brand-copy strong,
+.app-sidebar-aistudio .app-sidebar-brand-copy strong {
+  display: block !important;
+  color: #ffffff !important;
+  font-size: 1.2rem !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+  line-height: 1.1 !important;
+  font-family: Inter, Cairo, ui-sans-serif, system-ui, sans-serif !important;
+}
+
+[data-state="collapsed"][data-collapsible="icon"] .app-sidebar-aistudio .app-sidebar-brand,
+[data-state="collapsed"] .app-sidebar-aistudio .app-sidebar-brand {
+  width: auto !important;
+  min-height: 0 !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+[data-state="collapsed"][data-collapsible="icon"] .app-sidebar-aistudio .app-sidebar-brand-copy,
+[data-state="collapsed"] .app-sidebar-aistudio .app-sidebar-brand-copy,
+[data-state="collapsed"][data-collapsible="icon"] .app-sidebar-aistudio .app-sidebar-brand-logo,
+[data-state="collapsed"] .app-sidebar-aistudio .app-sidebar-brand-logo {
+  display: none !important;
+}
+
+[data-state="collapsed"][data-collapsible="icon"] .app-sidebar-aistudio .app-sidebar-brand-mark,
+[data-state="collapsed"] .app-sidebar-aistudio .app-sidebar-brand-mark {
+  width: 1.85rem !important;
+  height: 1.85rem !important;
+  min-width: 1.85rem !important;
+}
+
+/* --------------------------------------------------------------------------
+   3) SIDEBAR — navy panel + orange rail + orange/teal dots (image 3)
+   -------------------------------------------------------------------------- */
+.app-sidebar-aistudio,
+.app-sidebar-aistudio [data-sidebar="sidebar"],
+.app-sidebar-aistudio [data-slot="sidebar-inner"],
+.app-sidebar-aistudio > div {
+  background: var(--shell-navy) !important;
+  background-image: none !important;
+  color: #b0bdcc !important;
+  border-color: var(--shell-navy-line) !important;
+}
+
+.app-sidebar-aistudio [data-sidebar="header"],
+.app-sidebar-aistudio [data-sidebar="content"],
+.app-sidebar-aistudio [data-sidebar="footer"] {
+  background: var(--shell-navy) !important;
+  border-color: var(--shell-navy-line) !important;
+  color: #ffffff !important;
+}
+
+.app-sidebar-aistudio .app-sidebar-flat-nav {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+  padding: 0.65rem 0.55rem 0.85rem !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
+.app-sidebar-aistudio .app-sidebar-main-stack {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0.2rem !important;
+}
+
+.app-sidebar-aistudio [data-sidebar="group"],
+.app-sidebar-aistudio [data-sidebar="menu"] {
+  padding: 0 !important;
+  gap: 0.2rem !important;
+}
+
+.app-sidebar-aistudio [data-sidebar="menu-button"],
+.app-sidebar-aistudio .sidebar-analytics-button {
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0.7rem 0.9rem !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: #ffffff !important;
+  font-size: 0.8125rem !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 0.75rem !important;
+}
+
+.app-sidebar-aistudio [data-sidebar="menu-button"]:hover,
+.app-sidebar-aistudio .sidebar-analytics-button:hover {
+  background: rgb(25 39 78 / 55%) !important;
+  color: #ffffff !important;
+  transform: none !important;
+}
+
+/* Open / active parent — warm wash + orange label/icon + orange rail (image 2) */
+.app-sidebar-aistudio [data-sidebar="menu-button"][data-state="open"],
+.app-sidebar-aistudio [data-sidebar="menu-button"][data-active="true"],
+.app-sidebar-aistudio [data-sidebar="menu-button"][aria-current="page"],
+.app-sidebar-aistudio .sidebar-analytics-button[data-active="true"] {
+  background: linear-gradient(
+    to left,
+    color-mix(in srgb, var(--mahaly-accent) 18%, transparent) 0%,
+    color-mix(in srgb, var(--mahaly-accent) 8%, transparent) 42%,
+    color-mix(in srgb, var(--mahaly-accent) 0%, transparent) 100%
+  ) !important;
+  color: var(--mahaly-accent-400, var(--mahaly-accent)) !important;
+  border-right: 4px solid var(--mahaly-accent) !important;
+  border-left: 0 !important;
+  border-inline-start: 0 !important;
+  border-inline-end: 0 !important;
+}
+
+html[dir="ltr"] .app-sidebar-aistudio [data-sidebar="menu-button"][data-state="open"],
+html[dir="ltr"] .app-sidebar-aistudio [data-sidebar="menu-button"][data-active="true"],
+html[dir="ltr"] .app-sidebar-aistudio [data-sidebar="menu-button"][aria-current="page"],
+html[dir="ltr"] .app-sidebar-aistudio .sidebar-analytics-button[data-active="true"] {
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--mahaly-accent) 18%, transparent) 0%,
+    color-mix(in srgb, var(--mahaly-accent) 8%, transparent) 42%,
+    color-mix(in srgb, var(--mahaly-accent) 0%, transparent) 100%
+  ) !important;
+  border-left: 4px solid var(--mahaly-accent) !important;
+  border-right: 0 !important;
+}
+
+.app-sidebar-aistudio [data-sidebar="menu-button"] .flex.items-center > svg,
+.app-sidebar-aistudio .sidebar-analytics-button > svg:first-child,
+.app-sidebar-aistudio [data-sidebar="menu-button"] > svg:first-child {
+  width: 17px !important;
+  height: 17px !important;
+  color: #94a3b8 !important;
+  flex-shrink: 0 !important;
+}
+
+.app-sidebar-aistudio [data-sidebar="menu-button"][data-state="open"] .flex.items-center > svg,
+.app-sidebar-aistudio [data-sidebar="menu-button"][data-active="true"] .flex.items-center > svg,
+.app-sidebar-aistudio [data-sidebar="menu-button"][data-state="open"] > svg:first-child,
+.app-sidebar-aistudio [data-sidebar="menu-button"][data-active="true"] > svg:first-child,
+.app-sidebar-aistudio .sidebar-analytics-button[data-active="true"] > svg:first-child,
+.app-sidebar-aistudio [data-sidebar="menu-button"][data-state="open"] .app-sidebar-item-label,
+.app-sidebar-aistudio [data-sidebar="menu-button"][data-active="true"] .app-sidebar-item-label {
+  color: var(--mahaly-accent-400, var(--mahaly-accent)) !important;
+}
+
+.app-sidebar-aistudio .app-sidebar-item-label {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  font-family: Cairo, Tajawal, Inter, ui-sans-serif, system-ui, sans-serif !important;
+  color: inherit !important;
+}
+
+.app-sidebar-aistudio .app-sidebar-chevron {
+  width: 16px !important;
+  height: 16px !important;
+  color: #ffffff !important;
+}
+
+.app-sidebar-aistudio [data-sidebar="menu-button"][data-state="open"] .app-sidebar-chevron,
+.app-sidebar-aistudio [data-sidebar="menu-button"][data-active="true"] .app-sidebar-chevron {
+  color: var(--mahaly-accent-400, var(--mahaly-accent)) !important;
+}
+
+/* Submenu panel — darker rounded inset (image 2) */
+.app-sidebar-aistudio .app-sidebar-submenu,
+.app-sidebar-aistudio [data-sidebar="menu-sub"].app-sidebar-submenu {
+  position: relative !important;
+  margin: 0.25rem 0 0.35rem !important;
+  margin-inline-start: 0.65rem !important;
+  margin-inline-end: 0.35rem !important;
+  padding: 0.35rem 0.25rem !important;
+  padding-inline-start: 0.45rem !important;
+  border: 0 !important;
+  border-radius: 0.75rem !important;
+  background: rgb(8 14 32 / 78%) !important;
+  gap: 0.12rem !important;
+  overflow: hidden !important;
+}
+
+html[dir="rtl"] .app-sidebar-aistudio .app-sidebar-submenu::before,
+html[dir="rtl"] .app-sidebar-aistudio [data-sidebar="menu-sub"].app-sidebar-submenu::before,
+html[dir="ltr"] .app-sidebar-aistudio .app-sidebar-submenu::before,
+html[dir="ltr"] .app-sidebar-aistudio [data-sidebar="menu-sub"].app-sidebar-submenu::before {
+  content: none !important;
+  display: none !important;
+}
+
+.app-sidebar-aistudio [data-sidebar="menu-sub-button"],
+.app-sidebar-aistudio .app-sidebar-sub-button,
+.app-sidebar-aistudio a.app-sidebar-sub-button,
+.app-sidebar-aistudio [data-slot="sidebar-menu-sub-button"] {
+  position: relative !important;
+  min-height: 0 !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0.58rem 0.85rem !important;
+  border: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-radius: 0.45rem !important;
+  background: transparent !important;
+  color: #ffffff !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  font-family: Cairo, Tajawal, Inter, ui-sans-serif, system-ui, sans-serif !important;
+  box-shadow: none !important;
+  gap: 0.7rem !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  transform: none !important;
+  translate: none !important;
+}
+
+.app-sidebar-aistudio [data-sidebar="menu-sub-button"]:hover,
+.app-sidebar-aistudio .app-sidebar-sub-button:hover,
+.app-sidebar-aistudio [data-slot="sidebar-menu-sub-button"]:hover {
+  background: rgb(25 39 78 / 55%) !important;
+  color: #ffffff !important;
+}
+
+/* Active sub — turquoise→orange dot + orange right rail + soft fade (image 1) */
+.app-sidebar-aistudio [data-sidebar="menu-sub-button"][data-active="true"],
+.app-sidebar-aistudio [data-sidebar="menu-sub-button"][aria-current="page"],
+.app-sidebar-aistudio .app-sidebar-sub-button[data-active="true"],
+.app-sidebar-aistudio a.app-sidebar-sub-button[data-active="true"],
+.app-sidebar-aistudio [data-slot="sidebar-menu-sub-button"][data-active="true"],
+.app-sidebar-aistudio [data-slot="sidebar-menu-sub-button"][aria-current="page"] {
+  background: linear-gradient(
+    to left,
+    #1a2748 0%,
+    rgb(26 39 72 / 70%) 48%,
+    rgb(26 39 72 / 0%) 100%
+  ) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  border-radius: 0.45rem 0 0 0.45rem !important;
+  border-right: 4px solid var(--mahaly-accent) !important;
+  border-left: 0 !important;
+  border-inline-start: 0 !important;
+  border-inline-end: 0 !important;
+  box-shadow: none !important;
+}
+
+html[dir="ltr"] .app-sidebar-aistudio [data-sidebar="menu-sub-button"][data-active="true"],
+html[dir="ltr"] .app-sidebar-aistudio [data-sidebar="menu-sub-button"][aria-current="page"],
+html[dir="ltr"] .app-sidebar-aistudio .app-sidebar-sub-button[data-active="true"],
+html[dir="ltr"] .app-sidebar-aistudio [data-slot="sidebar-menu-sub-button"][data-active="true"],
+html[dir="ltr"] .app-sidebar-aistudio [data-slot="sidebar-menu-sub-button"][aria-current="page"] {
+  background: linear-gradient(
+    to right,
+    #1a2748 0%,
+    rgb(26 39 72 / 70%) 48%,
+    rgb(26 39 72 / 0%) 100%
+  ) !important;
+  border-left: 4px solid var(--mahaly-accent) !important;
+  border-right: 0 !important;
+  border-radius: 0 0.45rem 0.45rem 0 !important;
+}
+
+/* Dots: turquoise idle / orange active — always visible */
+.app-sidebar-aistudio .app-sidebar-sub-dot {
+  width: 7px !important;
+  height: 7px !important;
+  min-width: 7px !important;
+  min-height: 7px !important;
+  border-radius: 999px !important;
+  background: #2dd4bf !important;
+  box-shadow: none !important;
+  flex-shrink: 0 !important;
+  display: inline-block !important;
+}
+
+.app-sidebar-aistudio .app-sidebar-sub-dot.is-active {
+  background: var(--mahaly-accent) !important;
+  box-shadow: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   4) FOOTER — pinned user dock
+   -------------------------------------------------------------------------- */
+.app-sidebar-aistudio .app-sidebar-footer-dock,
+.app-sidebar-aistudio [data-sidebar="footer"] {
+  border-top: 1px solid var(--shell-navy-line) !important;
+  padding: 0.65rem 0.85rem !important;
+  background: rgb(12 20 43 / 70%) !important;
+  margin-top: auto !important;
+}
+
+.app-sidebar-aistudio .app-sidebar-user-footer {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.55rem !important;
+  width: 100% !important;
+}
+
+.app-sidebar-aistudio .app-sidebar-user-main {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.65rem !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0.15rem !important;
+  color: inherit !important;
+  text-align: start !important;
+  cursor: pointer !important;
+}
+
+.app-sidebar-aistudio .app-sidebar-user-avatar {
+  width: 2.05rem !important;
+  height: 2.05rem !important;
+  border-radius: 0.55rem !important;
+  background: #19274e !important;
+  color: var(--mahaly-accent-400, var(--mahaly-accent)) !important;
+  border: 1.5px solid color-mix(in srgb, var(--mahaly-accent) 45%, transparent) !important;
+  font-weight: 900 !important;
+  font-size: 0.8rem !important;
+  display: grid !important;
+  place-items: center !important;
+  overflow: hidden !important;
+  flex-shrink: 0 !important;
+}
+
+.app-sidebar-aistudio .app-sidebar-user-copy h4 {
+  margin: 0 !important;
+  font-size: 0.78rem !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
+}
+
+.app-sidebar-aistudio .app-sidebar-user-copy p {
+  margin: 0.1rem 0 0 !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  color: #94a3b8 !important;
+}
+
+.app-sidebar-aistudio .app-sidebar-user-gear {
+  width: 1.85rem !important;
+  height: 1.85rem !important;
+  display: grid !important;
+  place-items: center !important;
+  border: 0 !important;
+  border-radius: 0.45rem !important;
+  background: transparent !important;
+  color: #cbd5e1 !important;
+  cursor: pointer !important;
+  flex-shrink: 0 !important;
+}
+
+.app-sidebar-aistudio .app-sidebar-user-gear:hover {
+  color: #ffffff !important;
+  background: rgb(25 39 78 / 70%) !important;
+}
+
+/* Collapsed icon mode */
+[data-state="collapsed"][data-collapsible="icon"] .app-sidebar-aistudio [data-sidebar="menu-button"],
+[data-state="collapsed"][data-collapsible="icon"] .app-sidebar-aistudio .sidebar-analytics-button {
+  justify-content: center !important;
+  padding: 0.75rem 0 !important;
+  border-radius: 0.5rem !important;
+  border-inline-start: 0 !important;
+}
+
+[data-state="collapsed"][data-collapsible="icon"] .app-sidebar-aistudio .app-sidebar-item-label,
+[data-state="collapsed"][data-collapsible="icon"] .app-sidebar-aistudio .app-sidebar-chevron,
+[data-state="collapsed"][data-collapsible="icon"] .app-sidebar-aistudio .app-sidebar-brand-copy,
+[data-state="collapsed"][data-collapsible="icon"] .app-sidebar-aistudio .app-sidebar-user-copy,
+[data-state="collapsed"][data-collapsible="icon"] .app-sidebar-aistudio .app-sidebar-user-gear {
+  display: none !important;
+}
+
+@media (max-width: 768px) {
+  .app-topbar-branch-trigger {
+    width: 160px !important;
+  }
+
+  .app-shell-header .app-topbar-chip--install span {
+    display: none;
+  }
+
+  .app-shell-header .app-topbar-chip--install {
+    width: 34px !important;
+    padding: 0 !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Dashboard period bar — exact Studio (ma7aly-erp.ai.studio)
+   -------------------------------------------------------------------------- */
+.studio-dashboard .studio-dashboard-period-bar {
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 1rem !important;
+  padding: 0.5rem !important;
+  border-radius: 8px !important;
+  border: 1px solid rgb(209 213 219 / 0.6) !important;
+  background: rgb(255 255 255 / 0.5) !important;
+  backdrop-filter: blur(4px) !important;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05) !important;
+}
+
+@media (min-width: 768px) {
+  .studio-dashboard .studio-dashboard-period-bar {
+    flex-direction: row-reverse !important;
+    align-items: center !important;
+  }
+}
+
+.studio-dashboard .studio-dashboard-period-dates {
+  height: 32px !important;
+  min-height: 32px !important;
+  border-radius: 8px !important;
+  border: 1px solid #d1d5db !important;
+  background: #ffffff !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.375rem !important;
+  padding-inline: 0.5rem !important;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05) !important;
+  flex-shrink: 0 !important;
+}
+
+.studio-dashboard .studio-dashboard-period-dates input[type="date"] {
+  width: 110px !important;
+  min-width: 110px !important;
+  max-width: 110px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  color: #475569 !important;
+  line-height: 28px !important;
+}
+
+.studio-dashboard .studio-dashboard-period-dates:focus-within {
+  border-color: var(--mahaly-accent-400, var(--mahaly-accent)) !important;
+}
+
+/* ==========================================================================
+   EXACT screenshot match (image 2 / Ma7alyErp RTL):
+   Parent: [chevron LEFT] [label] [icon RIGHT] + orange rail FAR RIGHT
+   Sub:    [label] [• turquoise/orange RIGHT] + orange rail FAR RIGHT
+
+   IMPORTANT: [data-slot="sidebar-wrapper"] is forced LTR in index.css for
+   shell layout. Nav rows MUST set direction:rtl themselves — never inherit.
+   ========================================================================== */
+
+/* Force Arabic sidebar chrome out of the wrapper's LTR lock */
+html[dir="rtl"] .app-sidebar-aistudio,
+html[dir="rtl"] .app-sidebar-aistudio .app-sidebar-flat-nav,
+html[dir="rtl"] .app-sidebar-aistudio .app-sidebar-main-stack,
+html[dir="rtl"] .app-sidebar-aistudio [data-sidebar="header"],
+html[dir="rtl"] .app-sidebar-aistudio [data-sidebar="content"],
+html[dir="rtl"] .app-sidebar-aistudio [data-sidebar="footer"],
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-main,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-submenu,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-sub-row,
+html[dir="rtl"] .app-sidebar-aistudio [data-sidebar="menu-button"],
+html[dir="rtl"] .app-sidebar-aistudio .sidebar-analytics-button,
+html[dir="rtl"] .app-sidebar-aistudio .app-sidebar-sub-button,
+html[dir="rtl"] .app-sidebar-aistudio [data-sidebar="menu-sub-button"] {
+  direction: rtl !important;
+}
+
+/* Parent row — grid locks visual order independent of DOM flex quirks
+   In RTL grid: col1 = RIGHT, col3 = LEFT */
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row,
+html[dir="rtl"] .app-sidebar-aistudio [data-sidebar="menu-button"].kipu-nav-row,
+html[dir="rtl"] .app-sidebar-aistudio .sidebar-analytics-button.kipu-nav-row {
+  display: grid !important;
+  grid-template-columns: 17px minmax(0, 1fr) 16px !important;
+  align-items: center !important;
+  column-gap: 0.75rem !important;
+  justify-content: stretch !important;
+  text-align: right !important;
+  direction: rtl !important;
+}
+
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-main {
+  display: contents !important;
+}
+
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-icon {
+  grid-column: 1 !important; /* RIGHT */
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 17px !important;
+  height: 17px !important;
+  flex-shrink: 0 !important;
+}
+
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-label {
+  grid-column: 2 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: #ffffff !important;
+  min-width: 0 !important;
+  text-align: right !important;
+}
+
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-chevron {
+  grid-column: 3 !important; /* LEFT */
+  width: 16px !important;
+  height: 16px !important;
+  margin: 0 !important;
+  color: #ffffff !important;
+  flex-shrink: 0 !important;
+  justify-self: start !important;
+}
+
+/* Analytics rows without chevron: icon + label only */
+html[dir="rtl"] .app-sidebar-aistudio .sidebar-analytics-button.kipu-nav-row {
+  grid-template-columns: 17px minmax(0, 1fr) !important;
+}
+
+.app-sidebar-aistudio .kipu-nav-icon svg {
+  width: 17px !important;
+  height: 17px !important;
+  color: #94a3b8 !important;
+}
+
+/* Active / open parent — orange icon+label, warm fade, rail on FAR RIGHT */
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row[data-active],
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row[data-active="true"],
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row[data-state="open"],
+html[dir="rtl"] .app-sidebar-aistudio [data-sidebar="menu-button"].kipu-nav-row[data-active],
+html[dir="rtl"] .app-sidebar-aistudio [data-sidebar="menu-button"].kipu-nav-row[data-active="true"],
+html[dir="rtl"] .app-sidebar-aistudio [data-sidebar="menu-button"].kipu-nav-row[data-state="open"],
+html[dir="rtl"] .app-sidebar-aistudio .sidebar-analytics-button.kipu-nav-row[data-active],
+html[dir="rtl"] .app-sidebar-aistudio .sidebar-analytics-button.kipu-nav-row[data-active="true"] {
+  background: linear-gradient(
+    to left,
+    color-mix(in srgb, var(--mahaly-accent) 18%, transparent) 0%,
+    color-mix(in srgb, var(--mahaly-accent) 8%, transparent) 42%,
+    transparent 100%
+  ) !important;
+  border-right: 4px solid var(--mahaly-accent) !important;
+  border-left: 0 !important;
+  color: var(--mahaly-accent-400, var(--mahaly-accent)) !important;
+}
+
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row[data-active] .kipu-nav-icon svg,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row[data-active="true"] .kipu-nav-icon svg,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row[data-state="open"] .kipu-nav-icon svg,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row[data-active] .kipu-nav-label,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row[data-active="true"] .kipu-nav-label,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row[data-state="open"] .kipu-nav-label,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row[data-active] .kipu-nav-chevron,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row[data-active="true"] .kipu-nav-chevron,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-nav-row[data-state="open"] .kipu-nav-chevron {
+  color: var(--mahaly-accent-400, var(--mahaly-accent)) !important;
+}
+
+/* Submenu panel — darker rounded inset */
+html[dir="rtl"] .app-sidebar-aistudio .kipu-submenu.app-sidebar-submenu,
+html[dir="rtl"] .app-sidebar-aistudio .app-sidebar-submenu.kipu-submenu {
+  direction: rtl !important;
+  margin: 0.25rem 0.35rem 0.35rem 0.65rem !important;
+  margin-inline-start: 0.65rem !important;
+  margin-inline-end: 0.35rem !important;
+  padding: 0.35rem 0.2rem !important;
+  border-radius: 0.75rem !important;
+  background: rgb(8 14 32 / 78%) !important;
+}
+
+/* Sub row: DOT on RIGHT of label (RTL grid col1 = right) */
+html[dir="rtl"] .app-sidebar-aistudio .kipu-sub-row,
+html[dir="rtl"] .app-sidebar-aistudio .app-sidebar-sub-button.kipu-sub-row {
+  display: grid !important;
+  grid-template-columns: 8px minmax(0, 1fr) !important;
+  align-items: center !important;
+  column-gap: 0.7rem !important;
+  direction: rtl !important;
+  text-align: right !important;
+  padding: 0.58rem 0.85rem !important;
+}
+
+html[dir="rtl"] .app-sidebar-aistudio .kipu-sub-row > svg {
+  display: none !important;
+}
+
+html[dir="rtl"] .app-sidebar-aistudio i.kipu-sub-dot {
+  grid-column: 1 !important; /* RIGHT */
+  display: block !important;
+  width: 8px !important;
+  height: 8px !important;
+  min-width: 8px !important;
+  min-height: 8px !important;
+  max-width: 8px !important;
+  max-height: 8px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: #2dd4bf !important;
+  background-color: #2dd4bf !important;
+  box-shadow: none !important;
+  flex-shrink: 0 !important;
+  font-style: normal !important;
+  line-height: 0 !important;
+  overflow: hidden !important;
+}
+
+html[dir="rtl"] .app-sidebar-aistudio i.kipu-sub-dot.is-active {
+  background: var(--mahaly-accent) !important;
+  background-color: var(--mahaly-accent) !important;
+}
+
+html[dir="rtl"] .app-sidebar-aistudio .app-sidebar-sub-label,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-sub-label,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-sub-row > span {
+  grid-column: 2 !important;
+  color: inherit !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  text-align: right !important;
+}
+
+/* Active sub: soft navy highlight + orange rail on FAR RIGHT */
+html[dir="rtl"] .app-sidebar-aistudio .kipu-sub-row.is-active-sub,
+html[dir="rtl"] .app-sidebar-aistudio .kipu-sub-row[data-active],
+html[dir="rtl"] .app-sidebar-aistudio .kipu-sub-row[data-active="true"],
+html[dir="rtl"] .app-sidebar-aistudio .kipu-sub-row[aria-current="page"],
+html[dir="rtl"] .app-sidebar-aistudio .app-sidebar-sub-button.kipu-sub-row.is-active-sub,
+html[dir="rtl"] .app-sidebar-aistudio .app-sidebar-sub-button.kipu-sub-row[data-active],
+html[dir="rtl"] .app-sidebar-aistudio .app-sidebar-sub-button.kipu-sub-row[data-active="true"],
+html[dir="rtl"] .app-sidebar-aistudio .app-sidebar-sub-button.kipu-sub-row[aria-current="page"] {
+  background: linear-gradient(
+    to left,
+    #1a2748 0%,
+    rgb(26 39 72 / 72%) 50%,
+    transparent 100%
+  ) !important;
+  border-right: 4px solid var(--mahaly-accent) !important;
+  border-left: 0 !important;
+  border-radius: 0.45rem 0 0 0.45rem !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+/* English LTR: icon LEFT, chevron RIGHT, rail LEFT */
+html[dir="ltr"] .app-sidebar-aistudio .kipu-nav-row,
+html[dir="ltr"] .app-sidebar-aistudio [data-sidebar="menu-button"].kipu-nav-row,
+html[dir="ltr"] .app-sidebar-aistudio .sidebar-analytics-button.kipu-nav-row {
+  display: grid !important;
+  grid-template-columns: 17px minmax(0, 1fr) 16px !important;
+  align-items: center !important;
+  column-gap: 0.75rem !important;
+  direction: ltr !important;
+  text-align: left !important;
+}
+
+html[dir="ltr"] .app-sidebar-aistudio .kipu-nav-main {
+  display: contents !important;
+}
+
+html[dir="ltr"] .app-sidebar-aistudio .kipu-nav-icon {
+  grid-column: 1 !important;
+}
+
+html[dir="ltr"] .app-sidebar-aistudio .kipu-nav-label {
+  grid-column: 2 !important;
+  text-align: left !important;
+}
+
+html[dir="ltr"] .app-sidebar-aistudio .kipu-nav-chevron {
+  grid-column: 3 !important;
+  margin: 0 !important;
+}
+
+html[dir="ltr"] .app-sidebar-aistudio .sidebar-analytics-button.kipu-nav-row {
+  grid-template-columns: 17px minmax(0, 1fr) !important;
+}
+
+html[dir="ltr"] .app-sidebar-aistudio .kipu-sub-row,
+html[dir="ltr"] .app-sidebar-aistudio .app-sidebar-sub-button.kipu-sub-row {
+  display: grid !important;
+  grid-template-columns: 8px minmax(0, 1fr) !important;
+  column-gap: 0.7rem !important;
+  direction: ltr !important;
+  text-align: left !important;
+}
+
+html[dir="ltr"] .app-sidebar-aistudio i.kipu-sub-dot {
+  grid-column: 1 !important;
+}
+
+html[dir="ltr"] .app-sidebar-aistudio .kipu-nav-row[data-active],
+html[dir="ltr"] .app-sidebar-aistudio .kipu-nav-row[data-active="true"],
+html[dir="ltr"] .app-sidebar-aistudio .kipu-nav-row[data-state="open"],
+html[dir="ltr"] .app-sidebar-aistudio [data-sidebar="menu-button"].kipu-nav-row[data-active],
+html[dir="ltr"] .app-sidebar-aistudio [data-sidebar="menu-button"].kipu-nav-row[data-state="open"] {
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--mahaly-accent) 18%, transparent) 0%,
+    color-mix(in srgb, var(--mahaly-accent) 8%, transparent) 42%,
+    transparent 100%
+  ) !important;
+  border-left: 4px solid var(--mahaly-accent) !important;
+  border-right: 0 !important;
+}
+
+html[dir="ltr"] .app-sidebar-aistudio .kipu-sub-row.is-active-sub,
+html[dir="ltr"] .app-sidebar-aistudio .kipu-sub-row[data-active],
+html[dir="ltr"] .app-sidebar-aistudio .kipu-sub-row[aria-current="page"] {
+  background: linear-gradient(
+    to right,
+    #1a2748 0%,
+    rgb(26 39 72 / 72%) 50%,
+    transparent 100%
+  ) !important;
+  border-left: 4px solid var(--mahaly-accent) !important;
+  border-right: 0 !important;
+  border-radius: 0 0.45rem 0.45rem 0 !important;
+}

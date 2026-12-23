@@ -123,7 +123,7 @@ export function SalesDataTable({
           </button>
 
           <div className="flex items-center h-8 shrink-0">
-            <ExportDataButton lang={lang} hideText onToast={onToast} />
+            <ExportDataButton lang={lang} hideText onToast={onToast} data={rows} />
           </div>
 
           <div className="relative flex items-center h-8 shrink-0">

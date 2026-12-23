@@ -1,5 +1,6 @@
 from django.http import JsonResponse
 
+from core.middleware.cors_util import apply_cors_headers
 from saas.models import Tenant
 from saas.subscription_policy import evaluate_tenant_subscription
 from tenancy.context import clear_current_tenant, set_current_tenant
@@ -45,15 +46,21 @@ class TenantMiddleware:
 
         slug = self._resolve_slug(request)
         if not slug and path in AUTH_PATHS:
-            return JsonResponse(
-                {"detail": "مطلوب هيدر X-Tenant-Slug لتسجيل الدخول."},
-                status=400,
+            return apply_cors_headers(
+                request,
+                JsonResponse(
+                    {"detail": "مطلوب هيدر X-Tenant-Slug لتسجيل الدخول."},
+                    status=400,
+                ),
             )
         if not slug:
             if path.startswith("/api/"):
-                return JsonResponse(
-                    {"detail": "مطلوب تحديد المنشأة (X-Tenant-Slug أو subdomain)."},
-                    status=400,
+                return apply_cors_headers(
+                    request,
+                    JsonResponse(
+                        {"detail": "مطلوب تحديد المنشأة (X-Tenant-Slug أو subdomain)."},
+                        status=400,
+                    ),
                 )
             return self.get_response(request)
 
@@ -62,23 +69,32 @@ class TenantMiddleware:
                 "subscriptions"
             ).get(slug=slug)
         except Tenant.DoesNotExist:
-            return JsonResponse({"detail": "المنشأة غير موجودة."}, status=404)
+            return apply_cors_headers(
+                request,
+                JsonResponse({"detail": "المنشأة غير موجودة."}, status=404),
+            )
 
         evaluate_tenant_subscription(tenant)
         tenant.refresh_from_db(fields=["status", "updated_at"])
 
         if tenant.status == Tenant.Status.FROZEN:
-            return JsonResponse(
-                {
-                    "detail": "يرجى سداد الاشتراك والتواصل مع الدعم الفني.",
-                    "code": "tenant_frozen",
-                },
-                status=403,
+            return apply_cors_headers(
+                request,
+                JsonResponse(
+                    {
+                        "detail": "يرجى سداد الاشتراك والتواصل مع الدعم الفني.",
+                        "code": "tenant_frozen",
+                    },
+                    status=403,
+                ),
             )
         if tenant.status in (Tenant.Status.SUSPENDED, Tenant.Status.PROVISIONING):
-            return JsonResponse(
-                {"detail": "حساب المنشأة غير متاح حالياً."},
-                status=403,
+            return apply_cors_headers(
+                request,
+                JsonResponse(
+                    {"detail": "حساب المنشأة غير متاح حالياً."},
+                    status=403,
+                ),
             )
 
         ensure_tenant_connection(tenant)

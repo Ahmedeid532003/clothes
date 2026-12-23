@@ -7,7 +7,7 @@ type Props = {
   onNavigate: (tab: string) => void;
 };
 
-const VOUCHERS_CANVAS_CACHE_BUST = 'vouchers-cheques-api-r5b-20261204a';
+const VOUCHERS_CANVAS_CACHE_BUST = 'vouchers-view-20261223c';
 
 export function VouchersCanvasPage({ activeTab, onNavigate }: Props) {
   return (

@@ -15,11 +15,11 @@ import type { CustomerTypeDto } from '@/lib/api/customers';
 import { CustomerCategoriesTab } from './components/CustomerCategoriesTab';
 import { CustomerDataTab } from './components/CustomerDataTab';
 import { CustomerDataCorporateTab } from './components/CustomerDataCorporateTab';
-import { CustomerInstallmentsApiTab as CustomerInstallmentsTab } from './components/CustomerInstallmentsApiTab';
+import { CustomerInstallmentsTab } from '@/vouchers-v13/components/CustomerInstallmentsTab';
 import { CustomerPaymentSystemsApiTab as CustomerPaymentSystemsTab } from './components/CustomerPaymentSystemsApiTab';
-import { CustomerPaymentsApiTab as CustomerPaymentsTab } from './components/CustomerPaymentsApiTab';
-import { CustomerInventoryApiTab as CustomerInventoryTab } from './components/CustomerInventoryApiTab';
-import { CustomerReportsApiTab as CustomerReportsTab } from './components/CustomerReportsApiTab';
+import { CustomerPaymentsTab } from '@/vouchers-v13/components/CustomerPaymentsTab';
+import { CustomerInventoryTab } from './components/CustomerInventoryTab';
+import { CustomerReportsTab } from './components/CustomerReportsTab';
 
 export const CUSTOMERS_SUBMENUS = [
   {
@@ -113,6 +113,7 @@ export default function CustomersCanvasApp({
   const [customerGroups, setCustomerGroups] = useState<CanvasGroup[]>(() => cached?.groups || []);
   const [customerTypes, setCustomerTypes] = useState<CustomerTypeDto[]>(() => cached?.types || []);
   const [actionCustomer, setActionCustomer] = useState<any>(null);
+  const [inventoryCustomer, setInventoryCustomer] = useState<any>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -213,6 +214,22 @@ export default function CustomersCanvasApp({
             setCustomers={setIndividualCustomers}
             groups={customerGroups}
             customerTypes={customerTypes}
+            onRestructureInstallments={(row: any) => {
+              setActionCustomer({
+                id: row.apiId || row.id,
+                code: row.code || row.id,
+                name: row.name,
+                nameAr: row.name,
+                nameEn: row.name,
+                balance: row.balance || 0,
+                restructure: true,
+              });
+              goSubTab('customer-installments');
+            }}
+            onCustomerItems={(row: any) => {
+              setInventoryCustomer(row);
+              goSubTab('customer-inventory');
+            }}
           />
         );
       case 'customer-data-corporate':
@@ -225,18 +242,24 @@ export default function CustomersCanvasApp({
             customerTypes={customerTypes}
             onAddPayment={(dt: any) => {
               setActionCustomer({
-                id: dt.id,
+                id: dt.apiId || dt.id,
+                code: dt.code || dt.id,
                 name: dt.name,
+                nameAr: dt.name,
                 phone: dt.ownerPhone || dt.phone,
                 balance: dt.balance || 0,
                 type: dt.type,
               });
               goSubTab('customer-payments');
             }}
+            onCustomerItems={(row: any) => {
+              setInventoryCustomer(row);
+              goSubTab('customer-inventory');
+            }}
           />
         );
       case 'customer-payment-systems':
-        return <CustomerPaymentSystemsTab lang={lang} />;
+        return <CustomerPaymentSystemsTab key="customer-payment-systems-once" lang={lang} />;
       case 'customer-installments':
         return (
           <CustomerInstallmentsTab
@@ -257,7 +280,14 @@ export default function CustomersCanvasApp({
         );
       case 'customer-inventory':
         return (
-          <CustomerInventoryTab lang={lang} customers={corporateCustomers} products={[]} />
+          <CustomerInventoryTab
+            lang={lang}
+            customers={allCustomers.filter(
+              (c) => c.type === 'منشأة' || c.type === 'Establishment' || c.type === 'منشاه' || c.type === 'محل' || c.type === 'Shop',
+            )}
+            products={[]}
+            focusCustomer={inventoryCustomer}
+          />
         );
       case 'customer-reports':
         return <CustomerReportsTab lang={lang} customers={allCustomers} />;

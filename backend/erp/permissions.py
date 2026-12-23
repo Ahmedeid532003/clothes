@@ -5,10 +5,16 @@ from rest_framework.permissions import BasePermission
 from erp.branch_access import effective_permissions
 
 PAGE_ALIASES: dict[str, list[str]] = {
-    "leave-types": ["official-holidays", "hr-job-structure"],
+    "card-transactions": ["visa-machines", "account-categories", "bank-accounts"],
+    "visa-machines": ["card-transactions", "account-categories"],
+    "e-wallets": ["sales-payment-methods", "account-categories", "bank-accounts"],
+    "sales-payment-methods": ["e-wallets", "account-categories"],
+    "leave-types": ["official-holidays", "hr-job-structure", "leaves", "employee-data"],
     "official-holidays": ["leave-types", "hr-job-structure"],
-    "payroll-payments": ["bonuses"],
-    "payment-auth-types": ["bonuses", "payroll-payments"],
+    "leaves": ["leave-types", "employee-data", "employee-reports", "hr-job-structure"],
+    "payroll-payments": ["bonuses", "voucher-salary", "expense-vouchers"],
+    "payment-auth-types": ["bonuses", "payroll-payments", "voucher-salary", "expense-vouchers"],
+    "voucher-salary": ["payroll-payments", "bonuses"],
     "attendance-import": ["attendance"],
     "employee-data": ["employee-reports", "create-users"],
     "create-users": ["employee-data", "employee-reports"],
@@ -22,6 +28,19 @@ PAGE_ALIASES: dict[str, list[str]] = {
     "mgmt-dashboard": ["inventory-management", "products", "stock-balances", "mgmt-inventory"],
     "suppliers": ["supplier-data"],
     "supplier-data": ["suppliers"],
+    "supplier-accounts": ["supplier-reports", "suppliers", "supplier-data"],
+    "supplier-reports": ["supplier-accounts", "suppliers", "supplier-data"],
+    "supplier-payments": ["supplier-reports", "suppliers"],
+    "supplier-discounts": ["supplier-reports", "store-discounts", "suppliers", "sale-discount-note"],
+    "sale-discount-note": ["supplier-discounts", "suppliers", "price-adjustments"],
+    "general-item-movement": ["supplier-reports", "supplier-inventories", "suppliers"],
+    "customer-installments": [
+        "customer-payment-systems",
+        "voucher-payment-systems",
+        "installment-collection",
+    ],
+    "customer-payment-systems": ["customer-installments", "voucher-payment-systems"],
+    "voucher-payment-systems": ["customer-payment-systems", "customer-installments"],
 }
 
 
@@ -123,13 +142,20 @@ class HasPageAction(BasePermission):
             return True
         page_key = getattr(view, "required_page", None)
         action = getattr(view, "required_action", "view")
+        # scan-orders ↔ sales order screens (same barcode-order feature)
+        page_aliases = {
+            "scan-orders": ("scan-orders", "sales-orders", "sales-order-fast", "sales"),
+        }
+        keys = page_aliases.get(page_key, (page_key,)) if page_key else ()
         if request.method in ("GET", "HEAD", "OPTIONS"):
-            return can_access_page(user, page_key) if page_key else True
+            if not page_key:
+                return True
+            return any(can_access_page(user, k) for k in keys if k)
         # POST/PATCH/DELETE: الافتراضي على الـ view غالباً "view" بينما الكتابة تحتاج "update"
         if action == "view":
             action = "update"
         if page_key:
-            return can_perform_action(user, page_key, action)
+            return any(can_perform_action(user, k, action) for k in keys if k)
         return True
 
 
@@ -183,6 +209,7 @@ SUPPLIER_MODULE_PAGES = (
     "general-item-movement",
     "supplier-weekly-reports",
     "supplier-discounts",
+    "sale-discount-note",
     "store-discounts",
 )
 
@@ -203,6 +230,7 @@ class HasAnySupplierModulePage(BasePermission):
 PRICE_ADJUSTMENT_PAGES = (
     "price-adjustments",
     "supplier-discounts",
+    "sale-discount-note",
     "store-discounts",
 )
 

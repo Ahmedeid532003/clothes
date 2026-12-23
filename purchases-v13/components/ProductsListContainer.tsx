@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import {
   GripVertical, 
   Search, 
@@ -688,8 +689,8 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                               <Edit2 size={13} strokeWidth={2.5} />
                             </button>
                             <button 
-                              onClick={() => {
-                                if (confirm(lang === 'ar' ? 'هل أنت متأكد من حذف هذا الصنف؟' : 'Are you sure you want to delete this?')) {
+                              onClick={async () => {
+                                if (await confirmDelete(lang === 'ar' ? 'هل أنت متأكد من حذف هذا الصنف؟' : 'Are you sure you want to delete this?')) {
                                   handleDeleteProduct(p.id);
                                 }
                               }}
@@ -980,8 +981,8 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                     <button onClick={() => setViewingProduct(p)} className="p-2 bg-[#0a1945] hover:bg-slate-900 text-white rounded-lg transition cursor-pointer"><Eye size={12} /></button>
                     <button onClick={() => openEditProductModal(p)} className="p-2 bg-blue-50 text-blue-650 rounded-lg transition cursor-pointer"><Edit2 size={12} /></button>
                     <button 
-                      onClick={() => {
-                        if (confirm(lang === 'ar' ? 'هل أنت متأكد من الحذف؟' : 'Are you sure you want to delete?')) {
+                      onClick={async () => {
+                        if (await confirmDelete(lang === 'ar' ? 'هل أنت متأكد من الحذف؟' : 'Are you sure you want to delete?')) {
                           handleDeleteProduct(p.id);
                         }
                       }} 

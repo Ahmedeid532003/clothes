@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import { 
   Search, 
   Filter, 
@@ -492,7 +493,7 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                       <tr key={p.id} className={cn("hover:bg-slate-50 transition-colors border-b border-slate-100", isBelowReorder && "bg-red-50/20 hover:bg-red-50/30")}>
                         {visibleColumns.code && (
                           <td className="p-3 text-center">
-                            <span className="font-mono bg-slate-100 text-[#0a1945] px-2 py-0.5 rounded border border-slate-200 font-bold text-[10.5px]">
+                            <span className="font-mono bg-slate-100 text-[#0a1945] px-1.5 py-0.5 rounded border border-slate-200 font-bold text-[9px] whitespace-nowrap inline-block tracking-tight">
                               {p.code}
                             </span>
                           </td>
@@ -538,11 +539,9 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                         )}
                         {visibleColumns.group && (
                           <td className="p-3 text-center">
-                            {group ? (
-                              <span className={cn("inline-flex items-center gap-1 text-[11px] font-bold px-2 rounded-none h-[25.6562px] text-white shrink-0", group.color)}>
-                                {lang === 'ar' ? group.nameAr : group.nameEn}
-                              </span>
-                            ) : '—'}
+                            <span className="text-[11px] font-bold text-slate-700 whitespace-nowrap">
+                              {group ? (lang === 'ar' ? group.nameAr : group.nameEn) : '—'}
+                            </span>
                           </td>
                         )}
                         {visibleColumns.color && (
@@ -626,8 +625,8 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                               <Edit2 size={13} strokeWidth={2.5} />
                             </button>
                             <button 
-                              onClick={() => {
-                                if (confirm(lang === 'ar' ? 'هل أنت متأكد من حذف هذا الصنف؟' : 'Are you sure you want to delete this?')) {
+                              onClick={async () => {
+                                if (await confirmDelete(lang === 'ar' ? 'هل أنت متأكد من حذف هذا الصنف؟' : 'Are you sure you want to delete this?')) {
                                   handleDeleteProduct(p.id);
                                 }
                               }}
@@ -855,8 +854,8 @@ export const ProductsListContainer: React.FC<ProductsListContainerProps> = ({
                     <button onClick={() => setViewingProduct(p)} className="p-2 bg-[#0a1945] hover:bg-slate-900 text-white rounded-lg transition cursor-pointer"><Eye size={12} /></button>
                     <button onClick={() => openEditProductModal(p)} className="p-2 bg-blue-50 text-blue-650 rounded-lg transition cursor-pointer"><Edit2 size={12} /></button>
                     <button 
-                      onClick={() => {
-                        if (confirm(lang === 'ar' ? 'هل أنت متأكد من الحذف؟' : 'Are you sure you want to delete?')) {
+                      onClick={async () => {
+                        if (await confirmDelete(lang === 'ar' ? 'هل أنت متأكد من الحذف؟' : 'Are you sure you want to delete?')) {
                           handleDeleteProduct(p.id);
                         }
                       }} 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from django.db import transaction
@@ -25,7 +27,7 @@ from erp.services.okazion_notice import (
     _variant_branch_qty,
 )
 
-_USING = "tenant"
+_USING = erp_alias()
 _MONEY = Decimal("0.01")
 
 
@@ -81,6 +83,9 @@ def _product_queryset(data: dict):
             | Q(name_en__icontains=q)
             | Q(barcode__icontains=q)
         )
+    product_ids = data.get("product_ids") or []
+    if product_ids:
+        qs = qs.filter(id__in=list(product_ids))
     return qs.order_by("code")
 
 
@@ -185,23 +190,53 @@ def preview_store_offer_notice(*, data: dict) -> dict:
 
 
 def list_store_offer_notices(*, limit: int = 200) -> list[dict]:
-    qs = (
+    from erp.services.inventory_extended import ensure_price_adjustment_extra_columns
+
+    ensure_price_adjustment_extra_columns()
+    base = (
         PriceAdjustment.objects.using(_USING)
         .filter(code__startswith="OFF")
         .select_related("supplier", "season", "created_by")
-        .order_by("-created_at")[:limit]
+        .order_by("-created_at")
     )
+    try:
+        qs = list(base[:limit])
+    except Exception:
+        # Columns notes/is_bulk may be missing on Turso — heal then defer.
+        import erp.services.inventory_extended as inv_ext
+
+        inv_ext._PRICE_ADJ_COLS_READY = False
+        ensure_price_adjustment_extra_columns()
+        try:
+            qs = list(base[:limit])
+        except Exception:
+            qs = list(base.defer("notes", "is_bulk")[:limit])
+
     rows = []
     for adj in qs:
         user_name = ""
         if adj.created_by_id:
-            user_name = adj.created_by.get_full_name() or adj.created_by.username
+            try:
+                user_name = (
+                    getattr(adj.created_by, "full_name", None)
+                    or adj.created_by.username
+                    or ""
+                )
+            except Exception:
+                user_name = getattr(adj.created_by, "username", "") or ""
         total = (
             StoreOfferNoticeLine.objects.using(_USING)
             .filter(notice=adj, excluded=False)
             .aggregate(total=Sum("total_discount_value"))["total"]
             or Decimal("0")
         )
+        notes = ""
+        is_bulk = adj.products_affected > 1
+        try:
+            notes = getattr(adj, "notes", "") or ""
+            is_bulk = bool(getattr(adj, "is_bulk", False)) or is_bulk
+        except Exception:
+            pass
         rows.append(
             {
                 "id": str(adj.id),
@@ -214,6 +249,10 @@ def list_store_offer_notices(*, limit: int = 200) -> list[dict]:
                 "user_name": user_name,
                 "total_value": str(total.quantize(_MONEY)),
                 "products_affected": adj.products_affected,
+                "mode": adj.mode,
+                "value": str(adj.value),
+                "notes": notes,
+                "is_bulk": is_bulk,
                 "offer_starts_at": adj.offer_starts_at.isoformat() if adj.offer_starts_at else None,
                 "offer_ends_at": adj.offer_ends_at.isoformat() if adj.offer_ends_at else None,
             }
@@ -239,7 +278,14 @@ def get_store_offer_notice(*, notice_id) -> dict:
     )
     user_name = ""
     if adj.created_by_id:
-        user_name = adj.created_by.get_full_name() or adj.created_by.username
+        try:
+            user_name = (
+                getattr(adj.created_by, "full_name", None)
+                or adj.created_by.username
+                or ""
+            )
+        except Exception:
+            user_name = getattr(adj.created_by, "username", "") or ""
 
     total = sum((ln.total_discount_value for ln in lines), Decimal("0"))
     return {
@@ -286,7 +332,26 @@ def apply_store_offer_notice(*, data: dict, user) -> dict:
     avg_value = Decimal(str(data.get("default_value") or 0))
     code = catalog_service._next_code("OFF", PriceAdjustment)
 
-    adjustment = PriceAdjustment.objects.using(_USING).create(
+    product_ids = data.get("product_ids") or []
+    is_bulk = bool(data.get("is_bulk"))
+    if not is_bulk and not product_ids and len(rows) > 1:
+        is_bulk = True
+    if product_ids and len(product_ids) == 1:
+        is_bulk = False
+    notes = (data.get("notes") or "").strip()
+    if not notes:
+        notes = (
+            "عرض تخفيض موسمي على تشكيلة محددة"
+            if is_bulk
+            else "عرض خاص على الصنف لمدة محدودة"
+        )
+
+    from erp.services import inventory_extended as inv_ext
+
+    inv_ext._PRICE_ADJ_COLS_READY = False
+    inv_ext.ensure_price_adjustment_extra_columns()
+
+    create_kwargs = dict(
         code=code,
         scope=PriceAdjustment.Scope.CARD,
         target=PriceAdjustment.Target.OFFER,
@@ -303,6 +368,16 @@ def apply_store_offer_notice(*, data: dict, user) -> dict:
         supplier_account_amount=None,
         created_by=user,
     )
+    if inv_ext._PRICE_ADJ_COLS_READY:
+        create_kwargs["notes"] = notes
+        create_kwargs["is_bulk"] = is_bulk
+
+    try:
+        adjustment = PriceAdjustment.objects.using(_USING).create(**create_kwargs)
+    except Exception:
+        create_kwargs.pop("notes", None)
+        create_kwargs.pop("is_bulk", None)
+        adjustment = PriceAdjustment.objects.using(_USING).create(**create_kwargs)
 
     for row in rows:
         product = Product.objects.using(_USING).get(pk=row["product_id"])

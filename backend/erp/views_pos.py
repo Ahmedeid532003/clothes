@@ -1,3 +1,4 @@
+from erp.db import erp_alias
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -78,7 +79,7 @@ class PosSaleListCreateView(APIView):
     def get(self, request):
         branch = get_request_branch(request, required=True)
         qs = (
-            Sale.objects.using("tenant")
+            Sale.objects.using(erp_alias())
             .filter(branch=branch)
             .select_related("branch", "created_by", "customer")
             .prefetch_related(
@@ -104,7 +105,7 @@ class PosSaleListCreateView(APIView):
         sale = pos_service.create_sale(branch=branch, user=request.user, data=ser.validated_data)
         installment_receipt = getattr(sale, "_installment_receipt", None)
         sale = (
-            Sale.objects.using("tenant")
+            Sale.objects.using(erp_alias())
             .prefetch_related(
                 "lines__variant__product",
                 "lines__variant__size",
@@ -219,7 +220,7 @@ class PosDeliveryOrderDetailView(APIView):
     def get(self, request, pk):
         branch = get_request_branch(request, required=True)
         sale = (
-            Sale.objects.using("tenant")
+            Sale.objects.using(erp_alias())
             .filter(branch=branch, pk=pk)
             .select_related("branch", "created_by", "customer", "delivery_agent")
             .prefetch_related(

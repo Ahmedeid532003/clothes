@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Download,
@@ -10,6 +10,12 @@ import {
   CircleCheck,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import {
+  loadChartOfAccounts,
+  fetchGeneralLedgerReport,
+} from '@/lib/canvas/accountingPersistence';
+import { fetchBranches } from '@/lib/api/branches';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 
 type Lang = 'ar' | 'en';
 
@@ -33,175 +39,125 @@ type LedgerMovement = {
   balanceType: 'debit' | 'credit';
 };
 
-const LEDGER_ACCOUNTS: LedgerAccount[] = [
-  { code: '1201', name: 'الصندوق والخزائن النقدية الرئيسية', nature: 'debit', opening: 45e3 },
-  { code: '1202', name: 'البنك الأهلي المصري - حساب جاري', nature: 'debit', opening: 28e4 },
-  { code: '1203', name: 'بنك CIB - حساب الشركات', nature: 'debit', opening: 195e3 },
-  { code: '1204', name: 'العملاء والمدينون', nature: 'debit', opening: 85e3 },
-  { code: '1206', name: 'مخزون البضاعة بالمستودعات والمعارض', nature: 'debit', opening: 52e4 },
-  { code: '2101', name: 'الموردون والدائنون', nature: 'credit', opening: 14e4 },
-  { code: '4101', name: 'إيرادات المبيعات النقدية', nature: 'credit', opening: 0 },
-  { code: '5201', name: 'مصروفات الإيجار', nature: 'debit', opening: 0 },
-  { code: '5202', name: 'مصروفات الرواتب والأجور', nature: 'debit', opening: 0 },
-  { code: '5203', name: 'مصروفات الكهرباء والمياه والمرافق', nature: 'debit', opening: 0 },
-];
+const LEDGER_ACCOUNTS: LedgerAccount[] = [];
 
-const BRANCHES: string[] = [
-  'كل الفروع',
-  'المسرح الرومانى',
-  'فرع النزهة',
-  'فرع المعادي',
-  'فرع مصر الجديدة',
-];
+const LEDGER_MOVEMENTS: Record<string, LedgerMovement[]> = {};
 
-const LEDGER_MOVEMENTS: Record<string, LedgerMovement[]> = {
-  '1201': [
-    {
-      id: 'M-1',
-      date: '2026-09-01',
-      voucherNumber: 'JV-2026-0080',
-      referenceNo: 'SH-0998',
-      branch: 'المسرح الرومانى',
-      description: 'توريد كاش مبيعات وردية مسائية',
-      debit: 28400,
-      credit: 0,
-      runningBalance: 73400,
-      balanceType: 'debit',
-    },
-    {
-      id: 'M-2',
-      date: '2026-09-01',
-      voucherNumber: 'JV-2026-0081',
-      referenceNo: 'EXP-490',
-      branch: 'المسرح الرومانى',
-      description: 'سداد مصروفات وقود ونقليات',
-      debit: 0,
-      credit: 3200,
-      runningBalance: 70200,
-      balanceType: 'debit',
-    },
-    {
-      id: 'M-3',
-      date: '2026-09-02',
-      voucherNumber: 'JV-2026-0085',
-      referenceNo: 'SH-1000',
-      branch: 'فرع النزهة',
-      description: 'إيراد نقدية كاشير وردية 1',
-      debit: 16500,
-      credit: 0,
-      runningBalance: 86700,
-      balanceType: 'debit',
-    },
-    {
-      id: 'M-4',
-      date: '2026-09-02',
-      voucherNumber: 'JV-2026-0086',
-      referenceNo: 'ADV-12',
-      branch: 'فرع مصر الجديدة',
-      description: 'صرف سلف مؤقتة للموظفين',
-      debit: 0,
-      credit: 6e3,
-      runningBalance: 80700,
-      balanceType: 'debit',
-    },
-    {
-      id: 'M-5',
-      date: '2026-09-03',
-      voucherNumber: 'JV-2026-0089',
-      referenceNo: 'SH-1001',
-      branch: 'المسرح الرومانى',
-      description: 'تحصيل كاش نقاط البيع وردية صباحية',
-      debit: 18500,
-      credit: 0,
-      runningBalance: 99200,
-      balanceType: 'debit',
-    },
-    {
-      id: 'M-6',
-      date: '2026-09-03',
-      voucherNumber: 'JV-2026-0090',
-      referenceNo: 'EXP-502',
-      branch: 'فرع النزهة',
-      description: 'سداد فاتورة كهرباء الفرع',
-      debit: 0,
-      credit: 4200,
-      runningBalance: 95e3,
-      balanceType: 'debit',
-    },
-  ],
-  '1202': [
-    {
-      id: 'M-11',
-      date: '2026-09-01',
-      voucherNumber: 'JV-2026-0075',
-      referenceNo: 'DEP-101',
-      branch: 'المسرح الرومانى',
-      description: 'إيداع نقدية في الحساب الجاري',
-      debit: 5e4,
-      credit: 0,
-      runningBalance: 33e4,
-      balanceType: 'debit',
-    },
-    {
-      id: 'M-12',
-      date: '2026-09-02',
-      voucherNumber: 'JV-2026-0092',
-      referenceNo: 'SAL-08-2026',
-      branch: 'فرع مصر الجديدة',
-      description: 'تحويل رواتب الموظفين البنكية',
-      debit: 0,
-      credit: 32e3,
-      runningBalance: 298e3,
-      balanceType: 'debit',
-    },
-  ],
-  '2101': [
-    {
-      id: 'M-21',
-      date: '2026-09-01',
-      voucherNumber: 'JV-2026-0070',
-      referenceNo: 'PMT-88',
-      branch: 'المسرح الرومانى',
-      description: 'سداد دفعة للمورد شركة الأقمشة الحديثة',
-      debit: 25e3,
-      credit: 0,
-      runningBalance: 115e3,
-      balanceType: 'credit',
-    },
-    {
-      id: 'M-22',
-      date: '2026-09-02',
-      voucherNumber: 'JV-2026-0091',
-      referenceNo: 'PO-2026-044',
-      branch: 'المسرح الرومانى',
-      description: 'استحقاق فاتورة توريد مصنع النيل',
-      debit: 0,
-      credit: 58e3,
-      runningBalance: 173e3,
-      balanceType: 'credit',
-    },
-  ],
+const EMPTY_ACCOUNT: LedgerAccount = {
+  code: '—',
+  name: '—',
+  nature: 'debit',
+  opening: 0,
 };
 
 export function GeneralLedgerTab({ lang }: { lang: Lang }) {
   const isAr = lang === 'ar';
-  const [accountCode, setAccountCode] = useState('1201');
-  const [branch, setBranch] = useState('كل الفروع');
+  const allBranchesLabel = isAr ? 'كل الفروع' : 'All Branches';
+  const [accountCode, setAccountCode] = useState('');
+  const [branch, setBranch] = useState(allBranchesLabel);
+  const [branchNames, setBranchNames] = useState<string[]>([]);
   const [fromDate, setFromDate] = useState('2026-09-01');
   const [toDate, setToDate] = useState(new Date().toISOString().split('T')[0]);
   const [search, setSearch] = useState('');
+  const [accounts, setAccounts] = useState<LedgerAccount[]>(LEDGER_ACCOUNTS);
+  const [accountIdByCode, setAccountIdByCode] = useState<Record<string, string>>({});
+  const [rawMovements, setRawMovements] = useState<LedgerMovement[]>([]);
 
-  const account = useMemo(
-    () => LEDGER_ACCOUNTS.find((a) => a.code === accountCode) || LEDGER_ACCOUNTS[0],
-    [accountCode],
+  const branchFilterOptions = useMemo(
+    () => [allBranchesLabel, ...branchNames],
+    [allBranchesLabel, branchNames],
   );
 
-  const rawMovements = LEDGER_MOVEMENTS[accountCode] || [];
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const [rows, branches] = await Promise.all([
+          loadChartOfAccounts(),
+          fetchBranches().catch(() => []),
+        ]);
+        if (cancelled) return;
+        const map: Record<string, string> = {};
+        const list: LedgerAccount[] = rows.map((a) => {
+          map[a.code] = a.id;
+          return {
+            code: a.code,
+            name: a.nameAr,
+            nature: (a.nature as 'debit' | 'credit') || 'debit',
+            opening: 0,
+          };
+        });
+        setAccounts(list);
+        setAccountIdByCode(map);
+        if (!accountCode && list[0]) setAccountCode(list[0].code);
+        const names = (Array.isArray(branches) ? branches : [])
+          .filter((b) => b.is_active !== false)
+          .map((b) => (isAr ? b.name_ar || b.name_en : b.name_en || b.name_ar) || b.code)
+          .filter(Boolean);
+        setBranchNames(names);
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const stop = whenCanvasAuthReady('mahaly-accounts-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAr]);
+
+  useEffect(() => {
+    const accountId = accountIdByCode[accountCode];
+    if (!accountId || !fromDate || !toDate) {
+      setRawMovements([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await fetchGeneralLedgerReport({
+          account: accountId,
+          from_date: fromDate,
+          to_date: toDate,
+        });
+        if (cancelled) return;
+        const lines = ((data.lines as any[]) || (data.movements as any[]) || []).map(
+          (row: any, idx: number) => ({
+            id: String(row.id || idx),
+            date: String(row.entry_date || row.date || ''),
+            voucherNumber: String(row.entry_code || row.voucherNumber || row.code || ''),
+            referenceNo: String(row.reference || row.referenceNo || ''),
+            branch: String(row.branch_name || row.branch || ''),
+            description: String(row.memo || row.description || ''),
+            debit: Number(row.debit) || 0,
+            credit: Number(row.credit) || 0,
+            runningBalance: Number(row.running_balance || row.balance) || 0,
+            balanceType: (Number(row.running_balance || row.balance) || 0) >= 0 ? 'debit' : 'credit',
+          }),
+        ) as LedgerMovement[];
+        setRawMovements(lines);
+      } catch (err) {
+        console.error(err);
+        setRawMovements([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [accountCode, accountIdByCode, fromDate, toDate]);
+
+  const account = useMemo(
+    () => accounts.find((a) => a.code === accountCode) || accounts[0] || EMPTY_ACCOUNT,
+    [accounts, accountCode],
+  );
 
   const movements = useMemo(
     () =>
       rawMovements.filter((row) => {
-        if (branch !== 'كل الفروع' && row.branch !== branch) return false;
+        if (branch !== allBranchesLabel && row.branch !== branch) return false;
         if (fromDate && row.date < fromDate) return false;
         if (toDate && row.date > toDate) return false;
         if (search) {
@@ -215,7 +171,7 @@ export function GeneralLedgerTab({ lang }: { lang: Lang }) {
         }
         return true;
       }),
-    [rawMovements, branch, fromDate, toDate, search],
+    [rawMovements, branch, allBranchesLabel, fromDate, toDate, search],
   );
 
   const totalDebit = movements.reduce((sum, row) => sum + row.debit, 0);
@@ -299,7 +255,7 @@ export function GeneralLedgerTab({ lang }: { lang: Lang }) {
               onChange={(e) => setAccountCode(e.target.value)}
               className="w-full bg-slate-50 border border-gray-300 rounded-[8px] p-2 text-xs font-bold text-slate-800 outline-none focus:border-[#FF6900]"
             >
-              {LEDGER_ACCOUNTS.map((a) => (
+              {accounts.map((a) => (
                 <option key={a.code} value={a.code}>
                   {a.code} - {a.name}
                 </option>
@@ -315,7 +271,7 @@ export function GeneralLedgerTab({ lang }: { lang: Lang }) {
               onChange={(e) => setBranch(e.target.value)}
               className="w-full bg-slate-50 border border-gray-300 rounded-[8px] p-2 text-xs font-bold text-slate-700 outline-none focus:border-[#FF6900]"
             >
-              {BRANCHES.map((b) => (
+              {branchFilterOptions.map((b) => (
                 <option key={b} value={b}>
                   {b}
                 </option>

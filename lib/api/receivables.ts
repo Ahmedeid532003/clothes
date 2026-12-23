@@ -85,6 +85,25 @@ export type ArrearsReport = {
   };
 };
 
+export type InstallmentPenaltyRule = {
+  id?: string;
+  delay_count: number;
+  fine_type: 'percent' | 'fixed' | string;
+  fine_value: string;
+  change_group: boolean;
+  target_group_id?: string;
+  target_group_name?: string;
+};
+
+export type InstallmentPenaltyRules = {
+  collect_on_last_day: boolean;
+  collection_day_of_month: number;
+  allowed_user_ids: string[];
+  allowed_user_labels: string[];
+  created_by_name: string;
+  rules: InstallmentPenaltyRule[];
+};
+
 export type InstallmentPlan = {
   id: string;
   code: string;
@@ -105,9 +124,17 @@ export type InstallmentPlan = {
   penalty_day_of_month: number;
   grace_days: number;
   first_due_after_days: number;
+  early_settlement_discount_percent?: string;
   show_interest_on_receipt: boolean;
   show_penalty_on_receipt: boolean;
+  penalty_rules?: InstallmentPenaltyRules;
+  collect_on_last_day?: boolean;
+  collection_day_of_month?: number;
+  allowed_user_ids?: string[];
+  allowed_user_labels?: string[];
+  created_by_name?: string;
   is_active: boolean;
+  created_at?: string | null;
 };
 
 export type InstallmentPlanPreview = {
@@ -255,6 +282,8 @@ export const receivablesApi = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  deleteInstallmentPlan: (id: string) =>
+    apiFetch<void>(`/inventory/installment-plans/${id}/`, { method: 'DELETE' }),
   previewInstallmentPlan: (params: {
     plan: string;
     principal: string;

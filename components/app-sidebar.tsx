@@ -2,7 +2,8 @@
 
 import * as React from "react"
 
-import { NavMain } from "@/components/nav-main"
+import {
+  NavMain } from "@/components/nav-main"
 import { NavUser } from "@/components/nav-user"
 import { NavAnalytics } from "@/components/nav-analytics"
 import {
@@ -12,7 +13,7 @@ import {
   SidebarHeader,
   SidebarRail,
   useSidebar,
-} from "@/components/ui/sidebar"
+  } from "@/components/ui/sidebar"
 import { useLanguage } from "@/lib/i18n/LanguageContext"
 import { useAuth } from "@/lib/auth/AuthContext"
 import { canViewPage } from "@/lib/permissions/access"
@@ -21,13 +22,13 @@ import {
   ANALYTICS_NAV,
   CRM_NAV,
   ERP_NAV,
-  HELP_NAV,
   HR_NAV,
   MANAGEMENT_SECTION_NAV,
   REPORTS_NAV,
   SETTINGS_NAV,
+  SETTINGS_TABS,
   VOUCHERS_NAV,
-} from "@/lib/navigation"
+  } from "@/lib/navigation"
 import { isProductModuleRoute } from "@/components/product/productModuleNav"
 import { isPurchasesCanvasRoute } from "@/components/purchases/purchasesCanvasNav"
 import { isEmployeesCanvasRoute } from "@/components/hr/employeesCanvasNav"
@@ -37,11 +38,11 @@ import { isSalesCanvasRoute } from "@/components/sales/salesCanvasNav"
 import { isVouchersCanvasRoute } from "@/components/vouchers/vouchersCanvasNav"
 import { isAccountsCanvasRoute } from "@/components/accounts/accountsCanvasNav"
 import { isReportsCanvasRoute } from "@/components/reports/reportsCanvasNav"
-import { tenantHasCrm, tenantHasModule } from "@/lib/modules"
+import { tenantHasCrm,
+  tenantHasModule } from "@/lib/modules"
 import {
   Settings,
   UsersIcon,
-  CircleHelp,
   Building2Icon,
   LayersIcon,
   BriefcaseIcon,
@@ -49,6 +50,7 @@ import {
   UserSquareIcon,
   UserPlusIcon,
   UserCircleIcon,
+  TagsIcon,
   TagsIcon as CustomerTagsIcon,
   GiftIcon,
   AwardIcon,
@@ -60,7 +62,6 @@ import {
   ClockIcon,
   BanknoteIcon,
   TruckIcon,
-  TagsIcon,
   DatabaseIcon,
   WarehouseIcon,
   PackageIcon,
@@ -80,7 +81,6 @@ import {
   BarChart3Icon,
   ClipboardCheckIcon,
   BoxesIcon,
-  BadgePercentIcon as PriceTagIcon,
   PrinterIcon,
   ArrowLeftRight,
   ShieldAlert,
@@ -101,9 +101,20 @@ import {
   Sparkles,
   Shirt,
   Receipt,
+  Shield,
+  ShieldCheck,
+  Activity,
+  UsersRound,
+  BadgePercentIcon as PriceTagIcon,
 } from "lucide-react"
 
 const SUB_ICONS: Record<string, React.ReactNode> = {
+  control: <Settings className="h-4 w-4 shrink-0" />,
+  generalSettings: <Settings className="h-4 w-4 shrink-0" />,
+  settingsUsers: <UsersRound className="h-4 w-4 shrink-0" />,
+  permissionGroups: <Shield className="h-4 w-4 shrink-0" />,
+  userPermissions: <ShieldCheck className="h-4 w-4 shrink-0" />,
+  userActivity: <Activity className="h-4 w-4 shrink-0" />,
   hrJobStructure: <GitBranch className="h-4 w-4 shrink-0" />,
   createUsers: <UserPlusIcon className="h-4 w-4 shrink-0" />,
   departments: <Building2Icon className="h-4 w-4 shrink-0" />,
@@ -267,11 +278,12 @@ const SUB_ICONS: Record<string, React.ReactNode> = {
   ownerWithdrawals: <ArrowUpFromLine className="h-4 w-4 shrink-0" />,
   ownerDeposits: <ArrowDownToLine className="h-4 w-4 shrink-0" />,
   bankDeposits: <LandmarkIcon className="h-4 w-4 shrink-0" />,
+  voucherPaymentSystems: <BanknoteIcon className="h-4 w-4 shrink-0" />,
   voucherInstallments: <UserCircleIcon className="h-4 w-4 shrink-0" />,
   voucherCustomerPayments: <Building2Icon className="h-4 w-4 shrink-0" />,
 }
 
-/** Icons match AI Studio sidebar DOM (lucide class names from live scrape). */
+/** Sidebar group icons for Kipu shell navigation (lucide). */
 const GROUP_ICONS: Record<string, React.ReactNode> = {
   employees: <UsersIcon />,
   sales: <ShoppingCart />,
@@ -290,6 +302,7 @@ const GROUP_ICONS: Record<string, React.ReactNode> = {
   customers: <UserPlusIcon />,
   vouchers: <Receipt />,
   reports: <ChartColumn />,
+  settings: <Settings />,
 }
 
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
@@ -338,6 +351,13 @@ export function AppSidebar({ activeTab, onTabChange, side, user: userProp, onLog
       REPORTS_NAV[0].items.some((sub) => sub.tab === activeTab)
     ) {
       setOpenSection('reports')
+    } else if (
+      activeTab === 'settings' ||
+      activeTab === 'interface-settings' ||
+      activeTab === 'control' ||
+      (activeTab && SETTINGS_TABS.includes(activeTab))
+    ) {
+      setOpenSection('settings')
     }
   }, [activeTab])
 
@@ -359,24 +379,6 @@ export function AppSidebar({ activeTab, onTabChange, side, user: userProp, onLog
       isActive: item.tab === activeTab,
     }))
 
-  const settingsItems = SETTINGS_NAV.filter((item) => canViewPage(authUser, item.tab)).map(
-    (item) => ({
-      id: item.id,
-      name: t(`nav.${item.id}`),
-      tab: item.tab,
-      icon: <Settings />,
-      isActive: item.tab === activeTab || activeTab === 'interface-settings',
-    }),
-  )
-
-  const helpItems = HELP_NAV.map((item) => ({
-    id: item.id,
-    name: t(`nav.${item.id}`),
-    tab: item.tab,
-    icon: <CircleHelp />,
-    isActive: false,
-  }))
-
   const buildNavItems = (groups: typeof HR_NAV) =>
     groups
       .map((group) => ({
@@ -385,6 +387,11 @@ export function AppSidebar({ activeTab, onTabChange, side, user: userProp, onLog
         icon: GROUP_ICONS[group.id],
         isActive:
           group.items.some((sub) => sub.tab === activeTab) ||
+          (group.id === 'settings' &&
+            (activeTab === 'settings' ||
+              activeTab === 'interface-settings' ||
+              activeTab === 'control' ||
+              (!!activeTab && SETTINGS_TABS.includes(activeTab)))) ||
           (group.id === 'pmProductsGroup' && !!activeTab && isProductModuleRoute(activeTab)),
         items: group.items
           .filter((sub) => sub.sectionHeader || canViewPage(authUser, sub.tab))
@@ -393,7 +400,13 @@ export function AppSidebar({ activeTab, onTabChange, side, user: userProp, onLog
             title: t(`nav.${sub.id}`),
             tab: sub.tab,
             icon: SUB_ICONS[sub.id],
-            isActive: !sub.sectionHeader && sub.tab === activeTab,
+            isActive:
+              !sub.sectionHeader &&
+              (sub.tab === activeTab ||
+                (sub.id === 'control' &&
+                  (activeTab === 'settings' ||
+                    activeTab === 'interface-settings' ||
+                    activeTab === 'control'))),
             sectionHeader: !!sub.sectionHeader,
           })),
       }))
@@ -417,6 +430,7 @@ export function AppSidebar({ activeTab, onTabChange, side, user: userProp, onLog
     ? buildNavItems(VOUCHERS_NAV)
     : []
   const reportsNav = buildNavItems(REPORTS_NAV)
+  const settingsNav = buildNavItems(SETTINGS_NAV)
 
   const renderGroup = (items: ReturnType<typeof buildNavItems>) =>
     items.length > 0 ? (
@@ -438,26 +452,18 @@ export function AppSidebar({ activeTab, onTabChange, side, user: userProp, onLog
       {...props}
     >
       <SidebarHeader className="app-sidebar-brand-header app-sidebar-top-dock">
-        <div className="app-sidebar-brand">
+        <div className="app-sidebar-brand" title="Kipu">
           <img
             className="app-sidebar-brand-mark"
-            src="/kipu-mark.png"
-            alt="Kipu"
+            src="/kipu-mark-transparent.png"
+            alt=""
             width={36}
             height={36}
             decoding="async"
             draggable={false}
           />
           <div className="app-sidebar-brand-copy">
-            <img
-              className="app-sidebar-brand-logo"
-              src="/kipu-logo-640.png"
-              alt="Kipu Retail ERP · Business OS"
-              width={176}
-              height={34}
-              decoding="async"
-              draggable={false}
-            />
+            <strong>Kipu</strong>
           </div>
         </div>
       </SidebarHeader>
@@ -475,8 +481,7 @@ export function AppSidebar({ activeTab, onTabChange, side, user: userProp, onLog
           {renderGroup(reportsNav)}
         </div>
         <div className="app-sidebar-bottom-stack">
-          <NavAnalytics analytics={helpItems} onItemClick={handleTabChange} />
-          <NavAnalytics analytics={settingsItems} onItemClick={handleTabChange} />
+          {renderGroup(settingsNav)}
         </div>
       </SidebarContent>
       <SidebarFooter className="app-sidebar-footer-dock">

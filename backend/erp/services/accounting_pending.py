@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from datetime import timedelta
 from decimal import Decimal
 
@@ -9,7 +11,7 @@ from django.utils import timezone
 
 from erp.accounting_models import AccountingSettings, CashShift, ShiftHandover
 
-_USING = "tenant"
+_USING = erp_alias()
 
 
 def _serialize_pending_shift(s: CashShift, *, issue: str, severity: str) -> dict:

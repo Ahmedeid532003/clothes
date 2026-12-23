@@ -16,8 +16,9 @@ export type DepartmentDto = {
   updated_at: string;
 };
 
-export async function fetchDepartments(): Promise<DepartmentDto[]> {
-  return apiFetch<DepartmentDto[]>('/hr/departments/');
+export async function fetchDepartments(opts?: { compact?: boolean }): Promise<DepartmentDto[]> {
+  const q = opts?.compact ? '?compact=1' : '';
+  return apiFetch<DepartmentDto[]>(`/hr/departments/${q}`);
 }
 
 export type DepartmentPayload = {

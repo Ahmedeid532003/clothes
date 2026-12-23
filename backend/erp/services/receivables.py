@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
+import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -23,7 +26,7 @@ from erp.receivable_models import (
 from erp.services import catalog as catalog_service
 from erp.services.customers import log_customer_activity
 
-_USING = "tenant"
+_USING = erp_alias()
 _QUANT = Decimal("0.01")
 _AGING_BUCKETS = (30, 60, 90, 120)
 
@@ -229,7 +232,7 @@ def arrears_report(*, salesperson_id=None, bucket=None) -> dict:
     bucket_totals = {b: Decimal("0") for b in ["current", "1_30", "31_60", "61_90", "91_120", "120_plus"]}
     by_customer: dict[str, dict] = {}
 
-    for inv in qs.order_by("-due_date"):
+    for inv in qs.order_by("due_date"):
         ser = _serialize_invoice(inv)
         if bucket and ser["aging_bucket"] != bucket:
             continue
@@ -589,7 +592,80 @@ def run_auto_reminder_engine():
 
 # ——— Installment plans ———
 
+def _normalize_penalty_rules(raw) -> dict:
+    """توحيد شكل قواعد الغرامة + يوم التحصيل + المستخدمين."""
+    data = raw if isinstance(raw, dict) else {}
+    rules_in = data.get("rules") if isinstance(data.get("rules"), list) else []
+    if not rules_in and isinstance(raw, list):
+        rules_in = raw
+    rules = []
+    for row in rules_in:
+        if not isinstance(row, dict):
+            continue
+        fine_type = str(row.get("fine_type") or "percent").strip().lower()
+        if fine_type in ("نسبة", "percentage", "%"):
+            fine_type = "percent"
+        elif fine_type in ("مبلغ", "amount", "fixed"):
+            fine_type = "fixed"
+        else:
+            fine_type = "percent"
+        rules.append(
+            {
+                "id": str(row.get("id") or ""),
+                "delay_count": int(row.get("delay_count") or row.get("installmentCount") or 1),
+                "fine_type": fine_type,
+                "fine_value": str(row.get("fine_value") or row.get("fineValue") or "0"),
+                "change_group": bool(row.get("change_group") or row.get("changeGroup")),
+                "target_group_id": str(
+                    row.get("target_group_id") or row.get("targetGroup") or ""
+                ).strip(),
+                "target_group_name": str(
+                    row.get("target_group_name") or row.get("target_group") or ""
+                ).strip(),
+            }
+        )
+    collect_on_last_day = data.get("collect_on_last_day")
+    if collect_on_last_day is None:
+        collect_on_last_day = True
+    return {
+        "collect_on_last_day": collect_on_last_day not in (False, "false", "0", 0),
+        "collection_day_of_month": int(data.get("collection_day_of_month") or 1),
+        "allowed_user_ids": [
+            str(x).strip()
+            for x in (data.get("allowed_user_ids") or [])
+            if str(x).strip()
+        ],
+        "allowed_user_labels": [
+            str(x).strip()
+            for x in (data.get("allowed_user_labels") or [])
+            if str(x).strip()
+        ],
+        "created_by_name": str(data.get("created_by_name") or "").strip(),
+        "rules": rules,
+    }
+
+
+def _sync_penalty_scalars_from_rules(plan: InstallmentPlanTemplate, rules_payload: dict) -> None:
+    """أول قاعدة غرامة تُنسخ للحقول الرقمية المستخدمة في POS/العقود."""
+    rules = rules_payload.get("rules") or []
+    if not rules:
+        return
+    first = rules[0]
+    value = Decimal(str(first.get("fine_value") or 0))
+    if first.get("fine_type") == "fixed":
+        plan.penalty_fixed_amount = value
+        plan.penalty_rate_percent = Decimal("0")
+    else:
+        plan.penalty_rate_percent = value
+        plan.penalty_fixed_amount = Decimal("0")
+    day = int(rules_payload.get("collection_day_of_month") or plan.penalty_day_of_month or 15)
+    if rules_payload.get("collect_on_last_day"):
+        day = 28
+    plan.penalty_day_of_month = max(1, min(28, day))
+
+
 def _serialize_plan(p: InstallmentPlanTemplate) -> dict:
+    rules = _normalize_penalty_rules(p.penalty_rules or {})
     return {
         "id": str(p.pk),
         "code": p.code,
@@ -613,7 +689,14 @@ def _serialize_plan(p: InstallmentPlanTemplate) -> dict:
         "early_settlement_discount_percent": str(p.early_settlement_discount_percent),
         "show_interest_on_receipt": p.show_interest_on_receipt,
         "show_penalty_on_receipt": p.show_penalty_on_receipt,
+        "penalty_rules": rules,
+        "collect_on_last_day": rules["collect_on_last_day"],
+        "collection_day_of_month": rules["collection_day_of_month"],
+        "allowed_user_ids": rules["allowed_user_ids"],
+        "allowed_user_labels": rules["allowed_user_labels"],
+        "created_by_name": rules["created_by_name"],
         "is_active": p.is_active,
+        "created_at": p.created_at.isoformat() if p.created_at else None,
     }
 
 
@@ -640,9 +723,45 @@ def _plan_frequency_from_data(data: dict, existing: InstallmentPlanTemplate | No
     )
 
 
-def create_installment_plan(data: dict) -> dict:
+def _build_penalty_rules_from_request(data: dict, existing: dict | None = None) -> dict:
+    base = _normalize_penalty_rules(existing or {})
+    incoming = data.get("penalty_rules")
+    if incoming is not None:
+        merged = _normalize_penalty_rules(incoming)
+    else:
+        merged = dict(base)
+        if "collect_on_last_day" in data:
+            merged["collect_on_last_day"] = data["collect_on_last_day"] not in (
+                False,
+                "false",
+                "0",
+                0,
+            )
+        if "collection_day_of_month" in data:
+            merged["collection_day_of_month"] = int(data["collection_day_of_month"] or 1)
+        if "allowed_user_ids" in data:
+            merged["allowed_user_ids"] = [
+                str(x).strip() for x in (data.get("allowed_user_ids") or []) if str(x).strip()
+            ]
+        if "allowed_user_labels" in data:
+            merged["allowed_user_labels"] = [
+                str(x).strip()
+                for x in (data.get("allowed_user_labels") or [])
+                if str(x).strip()
+            ]
+        if "created_by_name" in data and data.get("created_by_name"):
+            merged["created_by_name"] = str(data.get("created_by_name") or "").strip()
+    if not merged.get("created_by_name") and base.get("created_by_name"):
+        merged["created_by_name"] = base["created_by_name"]
+    return _normalize_penalty_rules(merged)
+
+
+def create_installment_plan(data: dict, *, actor_name: str = "") -> dict:
     period_unit = data.get("period_unit") or InstallmentPlanTemplate.PeriodUnit.MONTHS
-    plan = InstallmentPlanTemplate.objects.using(_USING).create(
+    rules = _build_penalty_rules_from_request(data)
+    if actor_name and not rules.get("created_by_name"):
+        rules["created_by_name"] = actor_name.strip()
+    plan = InstallmentPlanTemplate(
         code=(data.get("code") or catalog_service._next_code("PLN", InstallmentPlanTemplate)).strip(),
         name_ar=(data.get("name_ar") or "").strip(),
         name_en=(data.get("name_en") or "").strip(),
@@ -668,8 +787,11 @@ def create_installment_plan(data: dict) -> dict:
         not in (False, "false", "0", 0),
         show_penalty_on_receipt=data.get("show_penalty_on_receipt", True)
         not in (False, "false", "0", 0),
+        penalty_rules=rules,
         is_active=data.get("is_active", True) not in (False, "false", "0", 0),
     )
+    _sync_penalty_scalars_from_rules(plan, rules)
+    plan.save(using=_USING)
     return get_installment_plan(plan.pk)
 
 
@@ -709,6 +831,10 @@ def update_installment_plan(pk, data: dict) -> dict:
         plan.grace_days = int(data["grace_days"] or 0)
     if "first_due_after_days" in data:
         plan.first_due_after_days = int(data["first_due_after_days"] or 30)
+    if "early_settlement_discount_percent" in data:
+        plan.early_settlement_discount_percent = Decimal(
+            str(data["early_settlement_discount_percent"] or 0)
+        )
     if "show_interest_on_receipt" in data:
         plan.show_interest_on_receipt = data["show_interest_on_receipt"] not in (
             False,
@@ -723,10 +849,29 @@ def update_installment_plan(pk, data: dict) -> dict:
             "0",
             0,
         )
+    if (
+        "penalty_rules" in data
+        or "collect_on_last_day" in data
+        or "collection_day_of_month" in data
+        or "allowed_user_ids" in data
+        or "allowed_user_labels" in data
+    ):
+        rules = _build_penalty_rules_from_request(data, plan.penalty_rules or {})
+        plan.penalty_rules = rules
+        _sync_penalty_scalars_from_rules(plan, rules)
     if "is_active" in data:
         plan.is_active = data["is_active"] not in (False, "false", "0", 0)
     plan.save(using=_USING)
     return get_installment_plan(plan.pk)
+
+
+def delete_installment_plan(pk) -> None:
+    plan = InstallmentPlanTemplate.objects.using(_USING).get(pk=pk)
+    if plan.contracts.using(_USING).exists():
+        plan.is_active = False
+        plan.save(using=_USING, update_fields=["is_active"])
+        return
+    plan.delete(using=_USING)
 
 
 def preview_installment_plan(
@@ -1033,6 +1178,19 @@ def _serialize_line(ln: InstallmentLine) -> dict:
     }
 
 
+def _resolve_customer_ref(customer_ref):
+    """Accept customer UUID or customer code."""
+    raw = str(customer_ref or "").strip()
+    if not raw:
+        return None
+    qs = Customer.objects.using(_USING)
+    try:
+        uuid.UUID(raw)
+    except (ValueError, TypeError, AttributeError):
+        return qs.filter(code=raw).first()
+    return qs.filter(pk=raw).first() or qs.filter(code=raw).first()
+
+
 def installment_collection_overview(*, customer_id=None, include_paid=False) -> dict:
     qs = InstallmentLine.objects.using(_USING).select_related("contract__customer")
     if include_paid:
@@ -1042,7 +1200,10 @@ def installment_collection_overview(*, customer_id=None, include_paid=False) -> 
             status__in=[InstallmentLine.Status.PAID, InstallmentLine.Status.CANCELLED]
         )
     if customer_id:
-        qs = qs.filter(contract__customer_id=customer_id)
+        customer = _resolve_customer_ref(customer_id)
+        if not customer:
+            return {"lines": [], "monthly_dues": [], "total_balance": "0.00"}
+        qs = qs.filter(contract__customer_id=customer.pk)
     rows = []
     monthly: dict[str, dict] = {}
     for ln in qs.order_by("due_date", "sequence")[:500]:
@@ -1107,7 +1268,7 @@ def _post_installment_cash_receipt(*, amount: Decimal, user, customer_name: str)
         .first()
     )
     if not treasury:
-        return
+        raise ValidationError("لا توجد خزينة نقدية نشطة — تعذر ترحيل تحصيل الأقساط.")
     movement = treasury_service.create_treasury_movement(
         data={
             "movement_date": _today(),
@@ -1123,7 +1284,9 @@ def _post_installment_cash_receipt(*, amount: Decimal, user, customer_name: str)
 
 @transaction.atomic(using=_USING)
 def collect_installment_payment(*, customer_id, amount, method="cash", reference="", user) -> dict:
-    customer = Customer.objects.using(_USING).get(pk=customer_id)
+    customer = _resolve_customer_ref(customer_id)
+    if not customer:
+        raise ValidationError("العميل غير موجود.")
     remaining = Decimal(str(amount)).quantize(_QUANT)
     if remaining <= 0:
         raise ValidationError("المبلغ المدفوع يجب أن يكون أكبر من صفر.")
@@ -1162,11 +1325,12 @@ def collect_installment_payment(*, customer_id, amount, method="cash", reference
     if not allocations:
         raise ValidationError("لا توجد أقساط مفتوحة لهذا العميل.")
 
+    applied_total = sum((Decimal(a["amount"]) for a in allocations), Decimal("0")).quantize(_QUANT)
     payment = ReceivablePayment.objects.using(_USING).create(
         code=catalog_service._next_code("ARP", ReceivablePayment),
         customer=customer,
         payment_date=_today(),
-        amount=Decimal(str(amount)).quantize(_QUANT),
+        amount=applied_total,
         method=method,
         reference=reference,
         allocations=allocations,
@@ -1176,10 +1340,18 @@ def collect_installment_payment(*, customer_id, amount, method="cash", reference
         if not contract.lines.exclude(status=InstallmentLine.Status.PAID).exclude(status=InstallmentLine.Status.CANCELLED).exists():
             contract.status = InstallmentContract.Status.COMPLETED
             contract.save(using=_USING, update_fields=["status", "updated_at"])
+
+    # Keep denormalized AR counter aligned with installment collections API used by POS exchange.
+    customer.balance_due = max(
+        Decimal("0"),
+        (customer.balance_due or Decimal("0")) - applied_total,
+    ).quantize(_QUANT)
+    customer.total_collected = ((customer.total_collected or Decimal("0")) + applied_total).quantize(_QUANT)
+    customer.save(using=_USING, update_fields=["balance_due", "total_collected", "updated_at"])
+
     if method == ReceivablePayment.Method.CASH:
-        collected = payment.amount
         _post_installment_cash_receipt(
-            amount=collected,
+            amount=applied_total,
             user=user,
             customer_name=customer.name_ar,
         )
@@ -1189,7 +1361,7 @@ def collect_installment_payment(*, customer_id, amount, method="cash", reference
         record_shift_movement_for_user(
             user,
             ShiftMovement.MovementType.COLLECTION,
-            collected,
+            applied_total,
             reference=payment.code,
         )
     log_customer_activity(customer.pk, "installment_payment", f"تحصيل أقساط {payment.amount}", user)
@@ -1216,7 +1388,7 @@ def _contract_totals(contract: InstallmentContract) -> dict:
 
 
 def list_installment_contracts(*, customer_id=None) -> list[dict]:
-    qs = InstallmentContract.objects.using(_USING).select_related("customer").order_by("-created_at")
+    qs = InstallmentContract.objects.using(_USING).select_related("customer").order_by("created_at")
     if customer_id:
         qs = qs.filter(customer_id=customer_id)
     return [

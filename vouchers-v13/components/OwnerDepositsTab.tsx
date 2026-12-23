@@ -3,6 +3,7 @@
  * Exact port from ma7aly-erp.ai.studio vouchers submenu.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import {
   PiggyBank,
   Plus,
@@ -23,6 +24,15 @@ import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { SearchableSelect } from './ui/SearchableSelect';
 import { ExportShareModal } from './ExportShareModal';
+import {
+  loadCanvasCashVouchers,
+  loadCashVoucherMeta,
+  persistCanvasCashVoucher,
+  removeCanvasCashVoucher,
+  type CanvasCashVoucherRow,
+} from '@/lib/canvas/cashVoucherPersistence';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
+import { eWalletsApi } from '@/lib/api/banking';
 
 type Lang = 'ar' | 'en';
 
@@ -30,6 +40,7 @@ type DepositType = 'vault' | 'bank';
 
 type OwnerDeposit = {
   id: string;
+  apiId?: string;
   documentNo: string;
   ownerName: string;
   date: string;
@@ -37,6 +48,8 @@ type OwnerDeposit = {
   depositedTo: string;
   depositType: DepositType;
   bankName?: string;
+  treasuryId?: string;
+  bankAccountId?: string;
   isWalletTransfer?: boolean;
   selectedWallet?: string;
   isInstaTransfer?: boolean;
@@ -52,58 +65,42 @@ type WalletOption = {
   employee: string;
 };
 
-/** Studio sample rows inside `rj` */
-const buildInitialRows = (isAr: boolean): OwnerDeposit[] => [
-  {
-    id: 'DEP-123456',
-    documentNo: '123456',
-    ownerName: 'أ. عبد الرحمن مؤسس المنشأة',
-    date: '2026-10-15',
-    amount: 10000,
-    depositedTo: isAr ? 'خزنة فرعية هاني' : 'Vault - Hany',
-    depositType: 'vault',
-    notes: 'تمويل رأس مال',
-    source: 'vault',
-  },
-  {
-    id: 'DEP-123457',
-    documentNo: '123457',
-    ownerName: 'شركة جروب مالك فرعي',
-    date: '2026-10-16',
-    amount: 25000,
-    depositedTo: isAr ? 'حساب البنك (البنك الأهلي)' : 'Bank Account (NBE)',
-    depositType: 'bank',
-    bankName: 'البنك الأهلي المصري',
-    notes: 'إيداع بنكي من المالك',
-    source: 'bank',
-  },
-];
+function ownerDepositFromCanvas(c: CanvasCashVoucherRow): OwnerDeposit {
+  const depositType = (c.depositType || c.source || 'vault') as DepositType;
+  return {
+    id: c.id,
+    apiId: c.apiId,
+    documentNo: c.documentNo,
+    ownerName: c.ownerName,
+    date: c.date,
+    amount: c.amount,
+    depositedTo: c.depositedTo || '',
+    depositType,
+    bankName: c.bankName,
+    treasuryId: c.treasuryId,
+    bankAccountId: c.bankAccountId,
+    isWalletTransfer: c.isWalletTransfer,
+    selectedWallet: c.selectedWallet,
+    isInstaTransfer: c.isInstaTransfer,
+    selectedInsta: c.selectedInsta,
+    notes: c.notes,
+    source: depositType,
+  };
+}
 
-/** Studio `tj` / `Li` wallet options */
-const WALLET_OPTIONS: WalletOption[] = [
-  { id: '1', name: 'فودافون كاش 2', number: '01211932200', employee: 'هانى' },
-  { id: '2', name: 'انستا 1', number: '0102003005', employee: 'أحمد' },
-  { id: '3', name: 'اورنج كاش 3', number: '01144556677', employee: 'حسين' },
-  { id: '4', name: 'فودافون كاش 1', number: '01099887766', employee: 'محمود' },
-  { id: '5', name: 'انستا باي - الإدارة', number: '01555667788', employee: 'خالد' },
-];
-
-const INSTA_ACCOUNTS = [
-  { id: 'i1', name: 'ahmed@instapay' },
-  { id: 'i2', name: 'hany@instapay' },
-];
-
-/** Studio `Li` — searchable wallet table dropdown */
+/** Studio Li — searchable wallet table dropdown */
 function WalletSelect({
   value,
   onChange,
   isAr,
   placeholder,
+  options,
 }: {
   value: string;
   onChange: (name: string) => void;
   isAr: boolean;
   placeholder?: string;
+  options: WalletOption[];
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -123,7 +120,7 @@ function WalletSelect({
     }
   }, [open]);
 
-  const selected = WALLET_OPTIONS.find(
+  const selected = options.find(
     (w) => w.number === value || w.name === value || w.id === value,
   );
   const label = selected
@@ -181,7 +178,14 @@ function WalletSelect({
                 </tr>
               </thead>
               <tbody>
-                {WALLET_OPTIONS.map((w) => {
+                {options.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="p-3 text-slate-400 font-bold">
+                      {isAr ? 'لا توجد محافظ في النظام' : 'No wallets in system'}
+                    </td>
+                  </tr>
+                ) : null}
+                {options.map((w) => {
                   const active = value === w.number || value === w.name || value === w.id;
                   return (
                     <tr
@@ -285,23 +289,13 @@ function RowActionsMenu({
 export function OwnerDepositsTab({ lang }: { lang: Lang }) {
   const isAr = lang === 'ar';
 
-  const owners = useMemo(
-    () => [
-      { id: '1', name: isAr ? 'أ. عبد الرحمن مؤسس المنشأة' : 'Mr. Abdelrahman - Founder' },
-      { id: '2', name: isAr ? 'شركة جروب مالك فرعي' : 'Group Co. - Sub-owner' },
-      { id: '3', name: isAr ? 'أ. محمود مالك فرعي' : 'Mr. Mahmoud - Sub-owner' },
-    ],
-    [isAr],
-  );
-
-  const banks = useMemo(
-    () => [
-      { id: 'b1', name: isAr ? 'البنك الأهلي المصري' : 'National Bank of Egypt' },
-      { id: 'b2', name: isAr ? 'بنك مصر' : 'Banque Misr' },
-      { id: 'b3', name: isAr ? 'بنك CIB' : 'CIB Bank' },
-    ],
-    [isAr],
-  );
+  const [owners, setOwners] = useState<{ id: string; name: string }[]>([]);
+  const [banks, setBanks] = useState<{ id: string; name: string }[]>([]);
+  const [treasuries, setTreasuries] = useState<{ id: string; name: string }[]>([]);
+  const [walletOptions, setWalletOptions] = useState<WalletOption[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [treasuryId, setTreasuryId] = useState('');
+  const [bankAccountId, setBankAccountId] = useState('');
 
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -329,7 +323,54 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
   const [selectedInsta, setSelectedInsta] = useState('');
   const [notes, setNotes] = useState('');
 
-  const [rows, setRows] = useState<OwnerDeposit[]>(() => buildInitialRows(true));
+  const [rows, setRows] = useState<OwnerDeposit[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const [list, meta, wallets] = await Promise.all([
+          loadCanvasCashVouchers('owner_deposit'),
+          loadCashVoucherMeta().catch(() => null),
+          eWalletsApi.list().catch(() => [] as any[]),
+        ]);
+        if (cancelled) return;
+        setRows(list.map(ownerDepositFromCanvas));
+        if (meta) {
+          setOwners((meta.owners || []).map((name, i) => ({ id: 'o-' + i, name })));
+          const treas = (meta.treasuries || []).map((t) => ({
+            id: t.id,
+            name: t.name_ar || t.code,
+          }));
+          setTreasuries(treas);
+          if (treas[0]?.id) setTreasuryId((prev) => prev || treas[0].id);
+          setBanks(
+            (meta.bank_accounts || []).map((b) => ({
+              id: b.id,
+              name: b.bank_name ? b.bank_name + ' — ' + b.name_ar : b.name_ar,
+            })),
+          );
+        }
+        setWalletOptions(
+          (Array.isArray(wallets) ? wallets : []).map((w: any) => ({
+            id: String(w.id),
+            name: String(w.name_ar || w.code || w.id),
+            number: String(w.wallet_number || ''),
+            employee: String(w.provider_name || ''),
+          })),
+        );
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const stop = whenCanvasAuthReady('mahaly-vouchers-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, []);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -349,10 +390,12 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
     setOwnerName('');
     setDate(new Date().toISOString().split('T')[0]);
     setDepositType('vault');
+    setTreasuryId(treasuries[0]?.id || '');
+    setBankAccountId('');
+    setBankName('');
     setAmount('');
     setIsWalletTransfer(false);
     setSelectedWallet('');
-    setBankName('');
     setIsInstaTransfer(false);
     setSelectedInsta('');
     setNotes('');
@@ -367,10 +410,10 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
           row.documentNo.toLowerCase().includes(search.toLowerCase());
         if (!advOpen) return quick;
         const docOk = row.documentNo.toLowerCase().includes(fDoc.toLowerCase());
-        const ownerOk = row.ownerName.toLowerCase().includes(fOwner.toLowerCase());
+        const ownerOk = !fOwner || row.ownerName === fOwner;
         const dateOk = row.date.includes(fDate);
         const amountOk = row.amount.toString().includes(fAmount);
-        const destOk = row.depositedTo.toLowerCase().includes(fDest.toLowerCase());
+        const destOk = !fDest || row.depositedTo === fDest;
         return quick && docOk && ownerOk && dateOk && amountOk && destOk;
       }),
     [rows, search, advOpen, fDoc, fOwner, fDate, fAmount, fDest],
@@ -383,6 +426,8 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
 
   const openAdd = () => {
     resetForm();
+    if (owners[0]?.name) setOwnerName(owners[0].name);
+    if (treasuries[0]?.id) setTreasuryId(treasuries[0].id);
     setModalOpen(true);
   };
 
@@ -391,10 +436,19 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
     setOwnerName(row.ownerName);
     setDate(row.date || new Date().toISOString().split('T')[0]);
     setDepositType(row.depositType || row.source || 'vault');
+    setTreasuryId(
+      row.treasuryId ||
+        treasuries.find((t) => t.name === row.depositedTo)?.id ||
+        treasuries[0]?.id ||
+        '',
+    );
+    setBankAccountId(
+      row.bankAccountId || banks.find((b) => b.name === row.bankName || b.name === row.depositedTo)?.id || '',
+    );
+    setBankName(row.bankName || '');
     setAmount(String(row.amount));
     setIsWalletTransfer(!!row.isWalletTransfer);
     setSelectedWallet(row.selectedWallet || '');
-    setBankName(row.bankName || '');
     setIsInstaTransfer(!!row.isInstaTransfer);
     setSelectedInsta(row.selectedInsta || '');
     setNotes(row.notes || '');
@@ -406,41 +460,73 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
     setDetailsOpen(true);
   };
 
-  const onDelete = (row: OwnerDeposit) => {
+  const onDelete = async (row: OwnerDeposit) => {
     if (
-      !window.confirm(isAr ? 'هل أنت متأكد من الحذف؟' : 'Are you sure you want to delete?')
+      !await confirmDelete(isAr ? 'هل أنت متأكد من الحذف؟' : 'Are you sure you want to delete?')
     ) {
       return;
     }
-    setRows((prev) => prev.filter((r) => r.id !== row.id));
-    notify(isAr ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    try {
+      const canvasRow: CanvasCashVoucherRow = {
+        id: row.id,
+        apiId: row.apiId,
+        documentNo: row.documentNo,
+        ownerName: row.ownerName,
+        date: row.date,
+        amount: row.amount,
+        depositedTo: row.depositedTo,
+        depositType: row.depositType,
+        bankName: row.bankName,
+        isWalletTransfer: row.isWalletTransfer,
+        selectedWallet: row.selectedWallet,
+        isInstaTransfer: row.isInstaTransfer,
+        selectedInsta: row.selectedInsta,
+        notes: row.notes,
+        source: row.source,
+      };
+      await removeCanvasCashVoucher('owner_deposit', canvasRow);
+      setRows((prev) => prev.filter((r) => r.id !== row.id));
+      notify(isAr ? 'تم الحذف بنجاح' : 'Deleted successfully');
+    } catch (err: unknown) {
+      console.error(err);
+      const message = err instanceof Error ? err.message : '';
+      alert(message || (isAr ? 'فشل الحذف' : 'Delete failed'));
+    }
   };
 
-  const onSave = () => {
+  const onSave = async () => {
+    if (saving) return;
     if (!ownerName || !amount) {
       alert(isAr ? 'يرجى إكمال البيانات الأساسية' : 'Please complete basic info');
       return;
     }
-    const depositedTo =
+    if (depositType === 'vault' && !treasuryId) {
+      alert(isAr ? 'اختر خزنة من النظام' : 'Select a system treasury');
+      return;
+    }
+    if (depositType === 'bank' && !bankAccountId) {
+      alert(isAr ? 'اختر حساب بنكي من النظام' : 'Select a system bank account');
+      return;
+    }
+    const existing = editingId ? rows.find((r) => r.id === editingId) : undefined;
+    const selectedTreasury = treasuries.find((t) => t.id === treasuryId);
+    const selectedBank = banks.find((b) => b.id === bankAccountId);
+    const resolvedDest =
       depositType === 'vault'
-        ? isAr
-          ? 'خزنة فرعية هاني'
-          : 'Vault - Hany'
-        : isAr
-          ? `حساب البنك (${bankName})`
-          : `Bank Account (${bankName})`;
-
-    const payload: OwnerDeposit = {
-      id: editingId || `DEP-${Date.now()}`,
-      documentNo: editingId
-        ? rows.find((r) => r.id === editingId)?.documentNo || String(789123 + rows.length)
-        : String(789123 + rows.length),
+        ? selectedTreasury?.name || ''
+        : selectedBank?.name || bankName || '';
+    const canvasRow: CanvasCashVoucherRow = {
+      id: existing?.id || `tmp-${Date.now()}`,
+      apiId: existing?.apiId,
+      documentNo: existing?.documentNo || '',
       ownerName,
       date,
       amount: Number(amount),
-      depositedTo,
+      depositedTo: resolvedDest,
       depositType,
-      bankName,
+      bankName: depositType === 'bank' ? selectedBank?.name || bankName : undefined,
+      treasuryId: depositType === 'vault' ? treasuryId || undefined : undefined,
+      bankAccountId: depositType === 'bank' ? bankAccountId || undefined : undefined,
       isWalletTransfer,
       selectedWallet,
       isInstaTransfer,
@@ -448,15 +534,27 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
       notes,
       source: depositType,
     };
-
-    if (editingId) {
-      setRows((prev) => prev.map((r) => (r.id === editingId ? payload : r)));
-      notify(isAr ? 'تم تحديث إذن الإيداع بنجاح' : 'Deposit updated successfully');
-    } else {
-      setRows((prev) => [payload, ...prev]);
-      notify(isAr ? 'تم حفظ إذن الإيداع بنجاح' : 'Deposit saved successfully');
+    setSaving(true);
+    try {
+      const saved = await persistCanvasCashVoucher('owner_deposit', canvasRow, {
+        isNew: !existing?.apiId,
+      });
+      const next = ownerDepositFromCanvas(saved);
+      if (existing) {
+        setRows((prev) => prev.map((r) => (r.id === existing.id ? next : r)));
+        notify(isAr ? 'تم تحديث إذن الإيداع بنجاح' : 'Deposit updated successfully');
+      } else {
+        setRows((prev) => [next, ...prev.filter((r) => r.id !== next.id && r.apiId !== next.apiId)]);
+        notify(isAr ? 'تم حفظ إذن الإيداع بنجاح' : 'Deposit saved successfully');
+      }
+      resetForm();
+    } catch (err: unknown) {
+      console.error(err);
+      const message = err instanceof Error ? err.message : '';
+      alert(message || (isAr ? 'فشل حفظ الإيداع' : 'Failed to save deposit'));
+    } finally {
+      setSaving(false);
     }
-    resetForm();
   };
 
   const exportRows = filtered.map((r) => ({
@@ -642,25 +740,18 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
                       </div>
                     </td>
                     <td className="px-1 py-[1.5px]">
-                      <div className="relative h-[34px]">
-                        <Search
-                          className={cn(
-                            'absolute top-1/2 -translate-y-1/2 text-slate-400',
-                            isAr ? 'right-2.5' : 'left-2.5',
-                          )}
-                          size={13}
-                        />
-                        <input
-                          type="text"
-                          value={fOwner}
-                          onChange={(e) => setFOwner(e.target.value)}
-                          placeholder={isAr ? 'بحث...' : 'Search...'}
-                          className={cn(
-                            'w-full h-full text-[11px] font-bold bg-transparent border border-transparent rounded-[3px] focus:bg-white focus:border-[#FF6900] outline-none transition-all',
-                            isAr ? 'pr-8 pl-2' : 'pl-8 pr-2',
-                          )}
-                        />
-                      </div>
+                      <select
+                        value={fOwner}
+                        onChange={(e) => setFOwner(e.target.value)}
+                        className="w-full h-[34px] text-[11px] font-bold bg-transparent border border-transparent rounded-[3px] focus:bg-white focus:border-[#FF6900] outline-none transition-all cursor-pointer"
+                      >
+                        <option value="">{isAr ? 'كل الملاك' : 'All owners'}</option>
+                        {owners.map((o) => (
+                          <option key={o.id} value={o.name}>
+                            {o.name}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td className="px-1 py-[1.5px]">
                       <input
@@ -692,25 +783,23 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
                       </div>
                     </td>
                     <td className="px-1 py-[1.5px]">
-                      <div className="relative h-[34px]">
-                        <Search
-                          className={cn(
-                            'absolute top-1/2 -translate-y-1/2 text-slate-400',
-                            isAr ? 'right-2.5' : 'left-2.5',
-                          )}
-                          size={13}
-                        />
-                        <input
-                          type="text"
-                          value={fDest}
-                          onChange={(e) => setFDest(e.target.value)}
-                          placeholder={isAr ? 'بحث...' : 'Search...'}
-                          className={cn(
-                            'w-full h-full text-[11px] font-bold bg-transparent border border-transparent rounded-[3px] focus:bg-white focus:border-[#FF6900] outline-none transition-all',
-                            isAr ? 'pr-8 pl-2' : 'pl-8 pr-2',
-                          )}
-                        />
-                      </div>
+                      <select
+                        value={fDest}
+                        onChange={(e) => setFDest(e.target.value)}
+                        className="w-full h-[34px] text-[11px] font-bold bg-transparent border border-transparent rounded-[3px] focus:bg-white focus:border-[#FF6900] outline-none transition-all cursor-pointer"
+                      >
+                        <option value="">{isAr ? 'كل الوجهات' : 'All destinations'}</option>
+                        {treasuries.map((t) => (
+                          <option key={`t-${t.id}`} value={t.name}>
+                            {t.name}
+                          </option>
+                        ))}
+                        {banks.map((b) => (
+                          <option key={`b-${b.id}`} value={b.name}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td className="px-1 py-[1.5px]" />
                     <td className="px-1 py-[1.5px]" />
@@ -878,23 +967,57 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
                       {isAr ? 'إيداع إلى :' : 'Deposit To:'}
                     </label>
                     <select
-                      value={depositType}
+                      value={
+                        depositType === 'vault'
+                          ? `vault:${treasuryId || ''}`
+                          : `bank:${bankAccountId || ''}`
+                      }
                       onChange={(e) => {
-                        const next = e.target.value as DepositType;
-                        setDepositType(next);
-                        if (next === 'vault') {
+                        const raw = e.target.value;
+                        if (raw.startsWith('vault:')) {
+                          setDepositType('vault');
+                          setTreasuryId(raw.slice(6));
+                          setBankAccountId('');
                           setBankName('');
                           setIsInstaTransfer(false);
                           setSelectedInsta('');
-                        } else {
+                        } else if (raw.startsWith('bank:')) {
+                          const id = raw.slice(5);
+                          setDepositType('bank');
+                          setBankAccountId(id);
+                          setBankName(banks.find((b) => b.id === id)?.name || '');
                           setIsWalletTransfer(false);
                           setSelectedWallet('');
                         }
                       }}
                       className="w-full h-10 border border-gray-300 rounded-[5px] px-3 text-xs font-bold focus:border-orange-500 outline-none bg-slate-50 focus:bg-white transition-all shadow-2xs cursor-pointer"
                     >
-                      <option value="vault">{isAr ? 'خزينه فرعيه هانى' : 'Sub-Vault Hany'}</option>
-                      <option value="bank">{isAr ? 'حساب البنك' : 'Bank Account'}</option>
+                      <optgroup label={isAr ? 'خزائن النظام' : 'System treasuries'}>
+                        {treasuries.length === 0 ? (
+                          <option value="vault:" disabled>
+                            {isAr ? 'لا توجد خزائن' : 'No treasuries'}
+                          </option>
+                        ) : (
+                          treasuries.map((t) => (
+                            <option key={t.id} value={`vault:${t.id}`}>
+                              {t.name}
+                            </option>
+                          ))
+                        )}
+                      </optgroup>
+                      <optgroup label={isAr ? 'حسابات بنكية' : 'Bank accounts'}>
+                        {banks.length === 0 ? (
+                          <option value="bank:" disabled>
+                            {isAr ? 'لا توجد حسابات' : 'No bank accounts'}
+                          </option>
+                        ) : (
+                          banks.map((b) => (
+                            <option key={b.id} value={`bank:${b.id}`}>
+                              {b.name}
+                            </option>
+                          ))
+                        )}
+                      </optgroup>
                     </select>
                   </div>
 
@@ -937,21 +1060,6 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
                     />
                   </div>
 
-                  {depositType === 'bank' && (
-                    <div className="space-y-1">
-                      <SearchableSelect
-                        label={isAr ? 'اختر حساب بنكى' : 'Select Bank Account'}
-                        placeholder={isAr ? 'اختر البنك...' : 'Select Bank...'}
-                        options={banks.map((b) => b.name)}
-                        value={bankName}
-                        onChange={setBankName}
-                        isAr={isAr}
-                        triggerClassName="rounded-[5px] h-10 shadow-2xs"
-                        containerClassName="space-y-1"
-                      />
-                    </div>
-                  )}
-
                   {depositType === 'bank' && isInstaTransfer && (
                     <div className="space-y-1">
                       <label className="block text-xs font-black text-slate-800 px-0.5">
@@ -965,9 +1073,10 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
                         <option value="">
                           {isAr ? 'اختر حساب انستا...' : 'Select Insta Account...'}
                         </option>
-                        {INSTA_ACCOUNTS.map((a) => (
+                        {walletOptions.map((a) => (
                           <option key={a.id} value={a.name}>
                             {a.name}
+                            {a.number ? (' (' + a.number + ')') : ''}
                           </option>
                         ))}
                       </select>
@@ -983,6 +1092,7 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
                         value={selectedWallet}
                         onChange={setSelectedWallet}
                         isAr={isAr}
+                        options={walletOptions}
                         placeholder={isAr ? 'اختر المحفظة' : 'Select Wallet'}
                       />
                     </div>
@@ -1012,11 +1122,15 @@ export function OwnerDepositsTab({ lang }: { lang: Lang }) {
                 </button>
                 <button
                   type="button"
-                  onClick={onSave}
-                  className="px-6 h-[32px] rounded-[8px] text-white bg-[#FF6900] font-black hover:bg-orange-600 transition-all shadow-xs active:scale-95 flex items-center gap-2 text-xs cursor-pointer"
+                  disabled={saving}
+                  onClick={() => void onSave()}
+                  className={cn(
+                    'px-6 h-[32px] rounded-[8px] text-white bg-[#FF6900] font-black hover:bg-orange-600 transition-all shadow-xs active:scale-95 flex items-center gap-2 text-xs',
+                    saving ? 'opacity-60 cursor-not-allowed pointer-events-none' : 'cursor-pointer',
+                  )}
                 >
                   <Save className="w-3.5 h-3.5" />
-                  {isAr ? 'حفظ' : 'Save'}
+                  {saving ? (isAr ? 'جاري الحفظ…' : 'Saving…') : isAr ? 'حفظ' : 'Save'}
                 </button>
               </div>
             </motion.div>

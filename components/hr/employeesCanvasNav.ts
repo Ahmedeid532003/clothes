@@ -1,4 +1,4 @@
-/** ERP HR tabs ↔ employees-v13 sub-menus (AI Studio الموظفين module). */
+/** ERP HR tabs ↔ employees-v13 sub-menus (Kipu الموظفين module). */
 
 export const EMPLOYEES_CANVAS_SUBTABS = [
   'org',
@@ -11,6 +11,7 @@ export const EMPLOYEES_CANVAS_SUBTABS = [
   'payroll',
   'disbursals',
   'reports',
+  'commissions',
 ] as const;
 
 export type EmployeesCanvasSubTab = (typeof EMPLOYEES_CANVAS_SUBTABS)[number];
@@ -21,6 +22,7 @@ const ERP_TO_SUB: Record<string, EmployeesCanvasSubTab> = {
   'hr-sections': 'org',
   'job-titles': 'org',
   'employee-groups': 'org',
+  'official-holidays': 'org',
   'work-shifts': 'shifts',
   'employee-data': 'directory',
   'create-users': 'directory',

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from datetime import date as date_cls
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -24,7 +27,7 @@ from erp.services import banking as banking_service
 from erp.services import catalog as catalog_service
 from erp.services.accounting_vouchers import ensure_default_treasuries
 
-_USING = "tenant"
+_USING = erp_alias()
 _KINDS = {k for k, _ in CashVoucher.Kind.choices}
 _PREFIX = {
     CashVoucher.Kind.OWNER_WITHDRAWAL: "OWD",
@@ -245,7 +248,7 @@ def get_voucher(pk) -> dict:
 
 
 def voucher_meta() -> dict:
-    ensure_default_treasuries()
+    # GET-safe: do not auto-seed treasuries/COA — return whatever exists.
     treasuries = [
         {
             "id": str(t.pk),
@@ -269,12 +272,8 @@ def voucher_meta() -> dict:
         .filter(is_active=True)
         .order_by("code")
     ]
-    owners = set(
-        CashVoucher.objects.using(_USING)
-        .exclude(party_name="")
-        .values_list("party_name", flat=True)
-        .distinct()
-    )
+    # ملاك النظام فقط (User.is_owner) — لا نخلط بأسماء وهمية من سندات قديمة
+    owners: set[str] = set()
     for u in User.objects.using(_USING).filter(is_owner=True, is_active=True):
         name = (u.full_name or u.username or "").strip()
         if name:
@@ -314,6 +313,26 @@ def create_voucher(*, data: dict, user) -> dict:
     else:
         channel = CashVoucher.Channel.VAULT
         treasury = _resolve_treasury(data.get("treasury"))
+
+    # منع الحفظ المتكرر لنفس السند خلال ثوانٍ (ضغط زر الحفظ عدة مرات)
+    if kind in (CashVoucher.Kind.OWNER_WITHDRAWAL, CashVoucher.Kind.OWNER_DEPOSIT, CashVoucher.Kind.BANK_DEPOSIT):
+        recent = (
+            CashVoucher.objects.using(_USING)
+            .filter(
+                kind=kind,
+                party_name=party,
+                amount=amount,
+                voucher_date=when,
+                channel=channel,
+                notes=notes,
+                created_by=user,
+                created_at__gte=timezone.now() - timedelta(seconds=10),
+            )
+            .order_by("-created_at")
+            .first()
+        )
+        if recent:
+            return get_voucher(recent.pk)
 
     code = catalog_service._next_code(_PREFIX[kind], CashVoucher)
     voucher = CashVoucher.objects.using(_USING).create(

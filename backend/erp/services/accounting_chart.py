@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 import re
 
 from django.db import transaction
@@ -16,7 +18,7 @@ from erp.accounting_models import (
 )
 from erp.accounting_models import FixedAsset
 
-_USING = "tenant"
+_USING = erp_alias()
 _TYPE_ROOT: dict[str, str] = {
     GlAccount.AccountType.ASSET: "1000",
     GlAccount.AccountType.LIABILITY: "2000",
@@ -147,7 +149,6 @@ def ensure_default_chart():
 
 
 def suggest_chart_code(*, parent_id=None, account_type: str = "", code_segment: str = "", name_ar: str = "") -> str:
-    ensure_default_chart()
     parent = None
     if parent_id:
         parent = GlAccount.objects.using(_USING).get(pk=parent_id, is_active=True)
@@ -165,7 +166,7 @@ def suggest_chart_code(*, parent_id=None, account_type: str = "", code_segment: 
 
 
 def list_chart_flat(*, account_type: str | None = None) -> list[dict]:
-    ensure_default_chart()
+    # Do NOT auto-seed COA on list — empty tenant stays empty until user creates accounts.
     qs = GlAccount.objects.using(_USING).filter(is_active=True).select_related(
         "parent", "cost_center", "branch"
     )
@@ -246,7 +247,6 @@ def soft_delete_chart_account(row: GlAccount) -> None:
 
 def list_gl_accounts_simple() -> list[dict]:
     """قائمة مختصرة لربط الحقول (كل الأنواع)."""
-    ensure_default_chart()
     return [
         {
             "id": str(a.pk),

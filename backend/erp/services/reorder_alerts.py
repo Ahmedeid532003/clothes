@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from collections import defaultdict
 from decimal import Decimal
 
-from django.db.models import Case, Count, DecimalField, F, Sum, When
+from django.db.models import Count, F, Sum
 from django.db.models.functions import Coalesce
 from rest_framework.exceptions import ValidationError
 
-from erp.models import Branch, BranchWarehouse, Season, Warehouse
+from erp.models import BranchWarehouse, Season, Warehouse
 from erp.product_models import Product, StockBalance
 from erp.purchase_models import PurchaseInvoice, PurchaseInvoiceLine
 from erp.purchase_order_models import PurchaseOrder, PurchaseOrderLine
 from erp.sale_models import Sale, SaleLine
-_USING = "tenant"
+from erp.services.catalog import get_default_reorder_percent
+
+_USING = erp_alias()
+_FALLBACK_REORDER_PERCENT = Decimal("50")
 
 
 def _open_po_product_ids(season_id) -> set[str]:
@@ -45,39 +50,54 @@ def _resolve_season(season_id: str | None) -> Season | None:
     return Season.objects.using(_USING).filter(is_current=True, is_open=True).first()
 
 
+def _supplier_phone(supplier) -> str:
+    if not supplier:
+        return ""
+    return (getattr(supplier, "whatsapp", None) or getattr(supplier, "phone", None) or "").strip()
+
+
+def _supplier_whatsapp(supplier) -> str:
+    if not supplier:
+        return ""
+    return (getattr(supplier, "whatsapp", None) or getattr(supplier, "phone", None) or "").strip()
+
+
 def build_reorder_alerts(*, season_id: str | None = None) -> dict:
     season = _resolve_season(season_id)
     if not season:
-        return _empty_response(None, warning="لا يوجد موسم حالي مفتوح — عرّف موسمًا من شاشة المواسم.")
+        return _empty_response(
+            None, warning="لا يوجد موسم حالي مفتوح — عرّف موسمًا من شاشة المواسم."
+        )
     if not season.is_open:
         return _empty_response(season, warning="حد الطلب يُطبق على الموسم المفتوح فقط.")
 
     sid = str(season.id)
     excluded_products = _open_po_product_ids(sid)
 
-    purchase_sign = Case(
-        When(
-            invoice__invoice_type=PurchaseInvoice.InvoiceType.PURCHASE,
-            then=F("quantity"),
-        ),
-        When(
-            invoice__invoice_type=PurchaseInvoice.InvoiceType.RETURN,
-            then=-F("quantity"),
-        ),
-        default=Decimal("0"),
-        output_field=DecimalField(max_digits=14, decimal_places=3),
-    )
-
-    purchases = (
+    purchases_gross = (
         PurchaseInvoiceLine.objects.using(_USING)
         .filter(
             invoice__status=PurchaseInvoice.Status.RECEIVED,
+            invoice__invoice_type=PurchaseInvoice.InvoiceType.PURCHASE,
             invoice__season_id=sid,
             variant__product__season_id=sid,
             variant__product__is_active=True,
         )
         .values("variant__product_id")
-        .annotate(purchased_qty=Coalesce(Sum(purchase_sign), Decimal("0")))
+        .annotate(in_qty=Coalesce(Sum("quantity"), Decimal("0")))
+    )
+
+    returns = (
+        PurchaseInvoiceLine.objects.using(_USING)
+        .filter(
+            invoice__status=PurchaseInvoice.Status.RECEIVED,
+            invoice__invoice_type=PurchaseInvoice.InvoiceType.RETURN,
+            invoice__season_id=sid,
+            variant__product__season_id=sid,
+            variant__product__is_active=True,
+        )
+        .values("variant__product_id")
+        .annotate(return_qty=Coalesce(Sum("quantity"), Decimal("0")))
     )
 
     sales = (
@@ -122,15 +142,20 @@ def build_reorder_alerts(*, season_id: str | None = None) -> dict:
 
     by_product_agg: dict = defaultdict(
         lambda: {
-            "purchased_qty": Decimal("0"),
+            "in_qty": Decimal("0"),
+            "return_qty": Decimal("0"),
             "sold_qty": Decimal("0"),
             "stock_by_wh": defaultdict(lambda: Decimal("0")),
         }
     )
 
-    for row in purchases:
+    for row in purchases_gross:
         pid = str(row["variant__product_id"])
-        by_product_agg[pid]["purchased_qty"] = row["purchased_qty"] or Decimal("0")
+        by_product_agg[pid]["in_qty"] = row["in_qty"] or Decimal("0")
+
+    for row in returns:
+        pid = str(row["variant__product_id"])
+        by_product_agg[pid]["return_qty"] = row["return_qty"] or Decimal("0")
 
     for row in sales:
         pid = str(row["variant__product_id"])
@@ -148,8 +173,54 @@ def build_reorder_alerts(*, season_id: str | None = None) -> dict:
         str(p.id): p
         for p in Product.objects.using(_USING)
         .filter(pk__in=by_product_agg.keys(), is_active=True)
-        .select_related("supplier", "brand", "season")
+        .select_related("supplier", "brand", "season", "section", "classification")
     }
+
+    # آخر مورد من فواتير الشراء — لأن كثير من الأصناف بدون supplier على الكرت
+    supplier_from_purchase: dict[str, dict[str, str]] = {}
+    purchase_supplier_rows = (
+        PurchaseInvoiceLine.objects.using(_USING)
+        .filter(
+            invoice__status=PurchaseInvoice.Status.RECEIVED,
+            invoice__invoice_type=PurchaseInvoice.InvoiceType.PURCHASE,
+            invoice__season_id=sid,
+            variant__product_id__in=list(by_product_agg.keys()),
+            invoice__supplier_id__isnull=False,
+        )
+        .order_by("-invoice__invoice_date", "-invoice__created_at")
+        .values(
+            "variant__product_id",
+            "invoice__supplier_id",
+            "invoice__supplier__name_ar",
+            "invoice__supplier__name_en",
+            "invoice__supplier__phone",
+            "invoice__supplier__whatsapp",
+        )
+    )
+    for row in purchase_supplier_rows:
+        pid = str(row.get("variant__product_id") or "")
+        if not pid or pid in supplier_from_purchase:
+            continue
+        sid_sup = str(row.get("invoice__supplier_id") or "")
+        if not sid_sup:
+            continue
+        supplier_from_purchase[pid] = {
+            "id": sid_sup,
+            "name": row.get("invoice__supplier__name_ar")
+            or row.get("invoice__supplier__name_en")
+            or "—",
+            "phone": row.get("invoice__supplier__phone") or "",
+            "whatsapp": row.get("invoice__supplier__whatsapp")
+            or row.get("invoice__supplier__phone")
+            or "",
+        }
+
+    try:
+        default_reorder = get_default_reorder_percent() or Decimal("0")
+    except Exception:
+        default_reorder = Decimal("0")
+    if default_reorder <= 0:
+        default_reorder = _FALLBACK_REORDER_PERCENT
 
     warehouses = list(
         Warehouse.objects.using(_USING)
@@ -198,9 +269,9 @@ def build_reorder_alerts(*, season_id: str | None = None) -> dict:
     by_product: dict = defaultdict(
         lambda: {
             "product": None,
-            "purchased_qty": Decimal("0"),
+            "in_qty": Decimal("0"),
+            "return_qty": Decimal("0"),
             "sold_qty": Decimal("0"),
-            "remaining_qty": Decimal("0"),
             "purchase_count": 0,
             "stock_by_branch": defaultdict(lambda: Decimal("0")),
             "reorder_percent": Decimal("0"),
@@ -215,8 +286,12 @@ def build_reorder_alerts(*, season_id: str | None = None) -> dict:
             continue
         bucket = by_product[pid]
         bucket["product"] = product
-        bucket["reorder_percent"] = product.reorder_percent or Decimal("0")
-        bucket["purchased_qty"] += agg["purchased_qty"]
+        product_reorder = product.reorder_percent or Decimal("0")
+        bucket["reorder_percent"] = (
+            product_reorder if product_reorder > 0 else default_reorder
+        )
+        bucket["in_qty"] += agg["in_qty"]
+        bucket["return_qty"] += agg["return_qty"]
         bucket["sold_qty"] += agg["sold_qty"]
         bucket["purchase_count"] = purchase_count_by_product.get(pid, 0)
         for wh_id, qty in agg["stock_by_wh"].items():
@@ -229,13 +304,18 @@ def build_reorder_alerts(*, season_id: str | None = None) -> dict:
         product = bucket["product"]
         if not product:
             continue
-        purchased = bucket["purchased_qty"]
+        in_qty = bucket["in_qty"]
+        return_qty = bucket["return_qty"]
+        net_in = in_qty - return_qty
+        if net_in <= 0 and in_qty <= 0:
+            continue
+        purchased = net_in if net_in > 0 else in_qty
         if purchased <= 0:
             continue
-        reorder_pct = bucket["reorder_percent"]
+        reorder_pct = bucket["reorder_percent"] or default_reorder
         if reorder_pct <= 0:
-            continue
-        # إجمالي الرصيد من كل المخازن (وليس الفروع فقط)
+            reorder_pct = _FALLBACK_REORDER_PERCENT
+
         total_stock = sum(
             (agg["stock_by_wh"].values() if (agg := by_product_agg.get(pid)) else []),
             Decimal("0"),
@@ -243,8 +323,13 @@ def build_reorder_alerts(*, season_id: str | None = None) -> dict:
         remaining = total_stock
         sold = bucket["sold_qty"]
         threshold = (purchased * reorder_pct / Decimal("100")).quantize(Decimal("0.001"))
-        if remaining > threshold:
-            continue
+        sold_pct = (
+            (sold / purchased * Decimal("100")).quantize(Decimal("0.01"))
+            if purchased > 0
+            else Decimal("0")
+        )
+        # تنبيه عند نقص الرصيد أو وصول نسبة البيع لحد الطلب
+        meets_threshold = remaining <= threshold or sold_pct >= reorder_pct
 
         branch_stocks = []
         for br in branches:
@@ -257,36 +342,102 @@ def build_reorder_alerts(*, season_id: str | None = None) -> dict:
                 }
             )
 
+        suggested = max(sold, max(Decimal("0"), purchased - remaining))
+        if suggested <= 0:
+            suggested = max(Decimal("1"), (purchased * Decimal("0.25")).quantize(Decimal("1")))
+
+        section_name = ""
+        section_id = ""
+        if product.section_id and product.section:
+            section_name = product.section.name_ar or product.section.name_en or ""
+            section_id = str(product.section_id)
+
+        classification_name = ""
+        if product.classification_id and product.classification:
+            classification_name = (
+                product.classification.name_ar or product.classification.name_en or ""
+            )
+
+        supplier = product.supplier if product.supplier_id else None
+        supplier_id = str(product.supplier_id) if product.supplier_id else ""
+        supplier_name = supplier.name_ar if supplier else ""
+        supplier_phone = _supplier_phone(supplier)
+        supplier_whatsapp = _supplier_whatsapp(supplier)
+        if not supplier_id and pid in supplier_from_purchase:
+            hit = supplier_from_purchase[pid]
+            supplier_id = hit["id"]
+            supplier_name = hit["name"]
+            supplier_phone = hit.get("phone") or ""
+            supplier_whatsapp = hit.get("whatsapp") or supplier_phone
+        if not supplier_name:
+            supplier_name = "—"
+
+        balance_str = str(total_stock.quantize(Decimal("0.001")))
+        in_str = str(in_qty.quantize(Decimal("0.001")))
+        return_str = str(return_qty.quantize(Decimal("0.001")))
+        sold_str = str(sold.quantize(Decimal("0.001")))
+        net_in_str = str(purchased.quantize(Decimal("0.001")))
+
         alerts.append(
             {
                 "product_id": pid,
-                "supplier_id": str(product.supplier_id) if product.supplier_id else "",
-                "supplier_name": product.supplier.name_ar if product.supplier_id else "—",
+                "supplier_id": supplier_id,
+                "supplier_name": supplier_name,
+                "supplier_phone": supplier_phone,
+                "supplier_whatsapp": supplier_whatsapp,
                 "product_code": product.code,
                 "product_name": product.name_ar,
                 "product_description": product.description or "",
+                "barcode": product.barcode or product.code,
+                "model": product.code,
                 "brand_name": product.brand.name_ar if product.brand_id else "—",
+                "department": section_name,
+                "section_id": section_id,
+                "group_name": classification_name or section_name,
                 "season_id": sid,
                 "season_name": season.name_ar,
-                "purchased_qty": str(purchased.quantize(Decimal("0.001"))),
-                "sold_qty": str(sold.quantize(Decimal("0.001"))),
-                "remaining_qty": str(total_stock.quantize(Decimal("0.001"))),
+                "purchased_qty": net_in_str,
+                "in_qty": in_str,
+                "return_qty": return_str,
+                "net_in": net_in_str,
+                "sold_qty": sold_str,
+                "net_sold": sold_str,
+                "remaining_qty": balance_str,
+                "balance": balance_str,
                 "reorder_percent": str(reorder_pct),
                 "threshold_qty": str(threshold),
+                "sold_percent": str(sold_pct),
+                "meets_threshold": meets_threshold,
                 "purchase_count": bucket["purchase_count"],
                 "branch_stocks": branch_stocks,
-                "suggested_order_qty": "",
+                "suggested_order_qty": str(suggested.quantize(Decimal("1"))),
             }
         )
 
-    alerts.sort(key=lambda r: (r["supplier_name"], r["product_code"]))
+    # كل أصناف الموسم المشتراة تظهر؛ الواجهة تفلتر بنسبة البيع/الرصيد
+    alerts.sort(
+        key=lambda r: (
+            0 if r.get("meets_threshold") else 1,
+            r["supplier_name"],
+            r["product_code"],
+        )
+    )
+    below = sum(1 for r in alerts if r.get("meets_threshold"))
+    warning = ""
+    if alerts and below == 0:
+        warning = (
+            "لا يوجد صنف وصل لحد الطلب بعد — معروض كل أصناف الموسم المشتراة "
+            "لتقدر تفلتر وتعمل أمر شراء."
+        )
     return {
         "season_id": sid,
         "season_name": season.name_ar,
-        "branches": [{"branch_id": b["branch_id"], "branch_name": b["branch_name"]} for b in branches],
+        "branches": [
+            {"branch_id": b["branch_id"], "branch_name": b["branch_name"]} for b in branches
+        ],
         "items": alerts,
         "total": len(alerts),
-        "warning": "",
+        "warning": warning,
     }
 
 

@@ -1,8 +1,10 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
+  loadCanvasProducts,
   persistCanvasProduct,
   removeCanvasProduct,
 } from "@/lib/canvas/productPersistence";
+import { fetchSeasons, fetchStockTransferOptions, fetchSuppliers } from "@/lib/api/inventory";
 import {
   approveCanvasStockDoc,
   cancelCanvasStockDoc,
@@ -14,6 +16,7 @@ import {
   catalogSaveErrorMessage,
   type CanvasCatalogKind,
 } from "@/lib/canvas/catalogPersistence";
+import { whenCanvasAuthReady } from "@/lib/canvas/waitAuth";
 import {
   Layers,
   Boxes,
@@ -38,7 +41,6 @@ import {
   Copy,
   Sliders,
   Sparkles,
-  RefreshCw,
   MoreVertical,
   CheckCircle2,
   AlertTriangle,
@@ -52,11 +54,13 @@ import {
   Layers2,
   User,
   Printer,
+  Download,
   Maximize2,
   Minimize2,
   Camera,
   Image as ImageIcon,
   Scale,
+  File,
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { motion, AnimatePresence } from "motion/react";
@@ -66,10 +70,12 @@ import { ProductTablePagination } from "./ProductTablePagination";
 import { CompositeItemsTab, CompositeItem } from "./CompositeItemsTab";
 import { BundledItemsTab, BundledItem } from "./BundledItemsTab";
 import { BarcodePrintingTab } from "./BarcodePrintingTab";
-import { PriceModificationApiTab as PriceModificationTab } from "./PriceModificationApiTab";
-import { InventoryCheckApiTab as InventoryCheckTab } from "./InventoryCheckApiTab";
+import { PriceModificationTab } from "./PriceModificationTab";
+import { InventoryCheckTab } from "./InventoryCheckTab";
 import { ProductReportsTab } from "./ProductReportsTab";
-import { ProductOffersApiTab as ProductOffersTab } from "./ProductOffersApiTab";
+import { ProductOffersTab } from "./ProductOffersTab";
+import { ProductViewTabs } from "./ProductViewTabs";
+import { ProductViewSpecs, catalogLabel } from "./ProductViewSpecs";
 
 interface ProductsTabProps {
   lang: "ar" | "en";
@@ -107,6 +113,32 @@ export function ProductsTab({
   };
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const reloadProductsFromDb = async () => {
+    try {
+      const rows = await loadCanvasProducts();
+      setProducts(rows);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  useEffect(() => {
+    if (activeSubTab !== "products-list") return;
+    void reloadProductsFromDb();
+    const onFocus = () => {
+      void reloadProductsFromDb();
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void reloadProductsFromDb();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSubTab]);
   const [maximizedBox, setMaximizedBox] = useState<string | null>(null);
   /** Search opens together with full-card maximize (like org structure). */
   const [catSearchOpen, setCatSearchOpen] = useState<Record<string, boolean>>({});
@@ -208,6 +240,8 @@ export function ProductsTab({
 
   // View & Edit product state
   const [editingProduct, setEditingProduct] = useState<any | null>(null);
+  const [productFormReadOnly, setProductFormReadOnly] = useState(false);
+  const [productViewMode, setProductViewMode] = useState(false);
   const [viewingProduct, setViewingProduct] = useState<any | null>(null);
   const [viewingTab, setViewingTab] = useState<
     "specs" | "movement" | "promotions"
@@ -227,31 +261,54 @@ export function ProductsTab({
   const [formAutoBarcode, setFormAutoBarcode] = useState(true);
   const [formNameAr, setFormNameAr] = useState("");
   const [formNameEn, setFormNameEn] = useState("");
+  const [formDescription, setFormDescription] = useState("");
   const [formMainImage, setFormMainImage] = useState<string | null>(null);
   const [formSubImages, setFormSubImages] = useState<(string | null)[]>([
     null,
     null,
     null,
   ]);
-  const [formBrandId, setFormBrandId] = useState("BRD1");
-  const [formGroupId, setFormGroupId] = useState("GRP1");
-  const [formColorId, setFormColorId] = useState("CLR1");
-  const [formSizeId, setFormSizeId] = useState("SZ1");
-  const [formDivisionId, setFormDivisionId] = useState("DIV1");
-  const [formItemId, setFormItemId] = useState("ITM1");
+  const [formMainImageFile, setFormMainImageFile] = useState<File | null>(null);
+  const [formSubImageFiles, setFormSubImageFiles] = useState<
+    Array<File | null>
+  >([null, null, null]);
+  const [formBrandId, setFormBrandId] = useState("");
+  const [formGroupId, setFormGroupId] = useState("");
+  const [formColorId, setFormColorId] = useState("");
+  const [formSizeId, setFormSizeId] = useState("");
+  const [formDivisionId, setFormDivisionId] = useState("");
+  const [formItemId, setFormItemId] = useState("");
   const [formCostPrice, setFormCostPrice] = useState(0);
   const [formProfitMargin, setFormProfitMargin] = useState(40);
   const [formSellPrice, setFormSellPrice] = useState(0);
   const [formPromoPrice, setFormPromoPrice] = useState<number | "">("");
+  const [formSupplierId, setFormSupplierId] = useState("");
   const [formSupplierName, setFormSupplierName] = useState("");
   const [formIsCustomReorder, setFormIsCustomReorder] = useState(false);
   const [formReorderPoint, setFormReorderPoint] = useState(15);
   const [formQty, setFormQty] = useState(10);
-  const [formReorderSalePercent, setFormReorderSalePercent] = useState(50);
+  const [formReorderSalePercent, setFormReorderSalePercent] = useState(60);
   const [formIsReorderSaleActive, setFormIsReorderSaleActive] = useState(false);
-  const [formSeason, setFormSeason] = useState("");
+  const [formSeasonId, setFormSeasonId] = useState("");
+  const [formShowInStore, setFormShowInStore] = useState(true);
+  const [formCommissionType, setFormCommissionType] = useState<
+    "none" | "fixed" | "percent"
+  >("none");
+  const [formCommissionValue, setFormCommissionValue] = useState(0);
   const [formHasVariants, setFormHasVariants] = useState(false);
   const [formVariants, setFormVariants] = useState<any[]>([]);
+  const [formHasExtraUnits, setFormHasExtraUnits] = useState(false);
+  const [formUnitId, setFormUnitId] = useState("");
+  const [formUnitPieces, setFormUnitPieces] = useState("");
+  const [formExtraUnits, setFormExtraUnits] = useState<
+    Array<{ unitId: string; unitName: string; pieces: number }>
+  >([]);
+  const [seasonOptions, setSeasonOptions] = useState<
+    Array<{ id: string; name_ar: string; name_en?: string }>
+  >([]);
+  const [supplierOptions, setSupplierOptions] = useState<
+    Array<{ id: string; name_ar: string; name_en?: string }>
+  >([]);
   // ------------------------------------
 
   // Modal forms management states
@@ -270,6 +327,9 @@ export function ProductsTab({
 
   // --- Transfer / issue / addition / destruction docs (API-backed; no localStorage as DB) ---
   const [transfers, setTransfers] = useState<any[]>([]);
+  const [stockLocationNames, setStockLocationNames] = useState<string[]>([]);
+  const [stockAccountNames, setStockAccountNames] = useState<string[]>([]);
+  const [preparedByName, setPreparedByName] = useState("");
 
   useEffect(() => {
     try {
@@ -279,7 +339,7 @@ export function ProductsTab({
       /* ignore */
     }
     let cancelled = false;
-    (async () => {
+    const hydrateMeta = async () => {
       try {
         const catalogs = await loadCanvasCatalogs();
         if (cancelled) return;
@@ -290,6 +350,26 @@ export function ProductsTab({
         setSizes(catalogs.sizes);
         setColors(catalogs.colors);
         setUnits(catalogs.units);
+        const [seasons, suppliers] = await Promise.all([
+          fetchSeasons().catch(() => []),
+          fetchSuppliers().catch(() => []),
+        ]);
+        if (!cancelled) {
+          setSeasonOptions(
+            (seasons || []).map((row: any) => ({
+              id: row.id,
+              name_ar: row.name_ar,
+              name_en: row.name_en,
+            })),
+          );
+          setSupplierOptions(
+            (suppliers || []).map((row: any) => ({
+              id: row.id,
+              name_ar: row.name_ar || row.name_en || row.code,
+              name_en: row.name_en || row.name_ar,
+            })),
+          );
+        }
       } catch (err: any) {
         if (cancelled) return;
         const detail =
@@ -302,8 +382,36 @@ export function ProductsTab({
         console.error(err);
       }
       try {
-        const docs = await loadCanvasStockDocs();
-        if (!cancelled) setTransfers(docs);
+        const [docs, transferOpts] = await Promise.all([
+          loadCanvasStockDocs(),
+          fetchStockTransferOptions().catch(() => null),
+        ]);
+        if (cancelled) return;
+        setTransfers(docs);
+        const branchNames = (transferOpts?.branches || [])
+          .map((b: any) => String(b.name_ar || '').trim())
+          .filter(Boolean);
+        const warehouseNames = (transferOpts?.warehouses || [])
+          .map((w: any) => String(w.name_ar || '').trim())
+          .filter(Boolean);
+        const locations = Array.from(new Set([...branchNames, ...warehouseNames]));
+        setStockLocationNames(locations);
+        setStockAccountNames(locations);
+        try {
+          const raw = localStorage.getItem('auth_user') || localStorage.getItem('user');
+          if (raw) {
+            const user = JSON.parse(raw);
+            const name =
+              user?.full_name ||
+              user?.name_ar ||
+              user?.name ||
+              user?.username ||
+              '';
+            if (name) setPreparedByName(String(name));
+          }
+        } catch {
+          /* ignore */
+        }
       } catch (err: any) {
         if (cancelled) return;
         const detail =
@@ -315,9 +423,13 @@ export function ProductsTab({
         triggerToast(typeof detail === "string" ? detail : JSON.stringify(detail));
         console.error(err);
       }
-    })();
+    };
+    const stop = whenCanvasAuthReady("mahaly-product-auth-ready", () => {
+      void hydrateMeta();
+    });
     return () => {
       cancelled = true;
+      stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -325,6 +437,7 @@ export function ProductsTab({
   const [transferSearchQuery, setTransferSearchQuery] = useState("");
 
   // Transfer form field states
+  const [trfMenuOpenId, setTrfMenuOpenId] = useState<string | null>(null);
   const [transferFormOpen, setTransferFormOpen] = useState(false);
   const [transferFormEditingId, setTransferFormEditingId] = useState<
     string | null
@@ -394,90 +507,92 @@ export function ProductsTab({
     notes: true,
   });
 
-  const branchesList = [
-    "فرع الممر",
-    "فرع المسرح الروماني",
-    "فرع السيدة زينب",
-    "فرع شبرا",
-    "فرع المنصورة",
-    "فرع التجمع",
-  ];
+  const branchesList = stockLocationNames.length
+    ? stockLocationNames
+    : ["—"];
+  const accountsList = stockAccountNames.length
+    ? stockAccountNames
+    : branchesList;
 
-  const accountsList = [
-    ...branchesList,
-    "المخزن الرئيسي",
-    "مخزن العبور",
-    "مخزن جدة",
-    "حساب المبيعات",
-    "حساب المشتريات",
-    "حساب المصروفات العامة",
-    "حساب رواتب الموظفين",
-    "حساب البنك (Visa)",
-    "الخزينة الرئيسية (Cash)",
-    "اهلاك الاصناف",
-  ];
-
-  // --- Normalize Products List ---
+  // --- Normalize from API/DB only (no demo BRD1/SZ1/fake qty/promo) ---
   const richProducts = useMemo(() => {
     return (products || []).map((p: any) => {
-      // Safely default each lookup property
-      const pCost = p.costPrice || 0;
-      const pSell = p.sellPrice || 0;
+      const variants = Array.isArray(p.variants) ? p.variants : [];
+      const first = variants[0] || null;
+      const pCost = Number(p.costPrice) || 0;
+      const pSell = Number(p.sellPrice) || 0;
       const computedMargin =
-        p.profitMargin !== undefined
-          ? p.profitMargin
-          : Math.round(((pSell - pCost) / (pCost || 1)) * 100) || 40;
-      const pQty = p.qty !== undefined ? p.qty : 10;
-      const pInitialQty = p.initialQty !== undefined ? p.initialQty : pQty;
-      const pReorderSalePercent =
-        p.reorderSalePercent !== undefined ? p.reorderSalePercent : 50;
-      const pReorderPoint = p.reorderPoint !== undefined ? p.reorderPoint : 15;
-
-      const soldQty = Math.max(0, pInitialQty - pQty);
-      const salesPercent = pInitialQty > 0 ? (soldQty / pInitialQty) * 100 : 0;
+        p.profitMargin !== undefined && p.profitMargin !== null && p.profitMargin !== ''
+          ? Number(p.profitMargin) || 0
+          : pCost > 0
+            ? Math.round(((pSell - pCost) / pCost) * 100)
+            : 0;
+      const pQty = Number(p.qty) || 0;
+      const pInitialQty =
+        p.initialQty !== undefined && p.initialQty !== null ? Number(p.initialQty) || 0 : pQty;
+      const pReorderSalePercent = Number(p.reorderSalePercent) || 0;
+      const pReorderPoint = Number(p.reorderPoint) || 0;
+      const soldQty =
+        p.soldQty !== undefined && p.soldQty !== null
+          ? Number(p.soldQty) || 0
+          : Math.max(0, pInitialQty - pQty);
+      const salesPercent =
+        p.salesPercent !== undefined && p.salesPercent !== null
+          ? Number(p.salesPercent) || 0
+          : pInitialQty > 0
+            ? (soldQty / pInitialQty) * 100
+            : 0;
       const hasReachedSalePercent =
         pReorderSalePercent > 0 ? salesPercent >= pReorderSalePercent : false;
-      const isBelowReorder = pQty <= pReorderPoint || hasReachedSalePercent;
+      const isBelowReorder =
+        (pReorderPoint > 0 && pQty <= pReorderPoint) || hasReachedSalePercent;
 
       return {
-        id: p.id || `P${Math.floor(Math.random() * 10000)}`,
-        code: p.code || `SKU-${p.id}`,
-        barcode: p.barcode || `2026${p.id || "99"}`,
-        nameAr: p.nameAr || p.name || "صنف افتراضي",
-        nameEn: p.nameEn || p.name || "Default Item",
-        brandId: p.brandId || "BRD1",
-        groupId: p.groupId || "GRP1",
-        colorId: p.colorId || "CLR1",
-        sizeId: p.sizeId || "SZ1",
-        divisionId: p.divisionId || "DIV1",
-        itemId: p.itemId || "ITM1",
+        ...p,
+        id: p.id,
+        code: p.code || '',
+        barcode: p.barcode || '',
+        nameAr: p.nameAr || p.name || '',
+        nameEn: p.nameEn || p.name || '',
+        brandId: p.brandId || '',
+        brandName: p.brandName || '',
+        groupId: p.groupId || '',
+        groupName: p.groupName || '',
+        colorId: p.colorId || first?.colorId || '',
+        colorName: p.colorName || first?.colorName || '',
+        sizeId: p.sizeId || first?.sizeId || '',
+        sizeName: p.sizeName || first?.sizeName || '',
+        divisionId: p.divisionId || '',
+        divisionName: p.divisionName || '',
+        itemId: p.itemId || '',
+        itemName: p.itemName || '',
         costPrice: pCost,
         profitMargin: computedMargin,
         sellPrice: pSell,
-        promoPrice: p.promoPrice || null,
-        promoDetails: p.promoDetails || [
-          {
-            offerNo: "OFF-101",
-            currentCost: pCost || 12.0,
-            discountValue: Math.round(pSell * 0.15),
-            promoSellPrice: Math.round(pSell * 0.85),
-          },
-        ],
-        supplierName: p.supplierName || "شركة توريدات المحبة",
+        promoPrice: p.promoPrice != null && p.promoPrice !== '' ? Number(p.promoPrice) : null,
+        promoDetails: Array.isArray(p.promoDetails) ? p.promoDetails : [],
+        supplierName: p.supplierName || '',
+        supplierId: p.supplierId || '',
         reorderPoint: pReorderPoint,
-        isCustomReorderPoint: p.isCustomReorderPoint || false,
+        isCustomReorderPoint: !!p.isCustomReorderPoint,
         qty: pQty,
         initialQty: pInitialQty,
-        allBranchesStock: pQty,
+        allBranchesStock:
+          p.allBranchesStock !== undefined && p.allBranchesStock !== null
+            ? Number(p.allBranchesStock) || pQty
+            : pQty,
         soldQty,
         salesPercent,
         reorderSalePercent: pReorderSalePercent,
+        variants,
         status:
-          pQty === 0
-            ? "Out of Stock"
-            : isBelowReorder
-              ? "Low Stock"
-              : "In Stock",
+          p.status === 'Inactive'
+            ? 'Inactive'
+            : pQty === 0
+              ? 'Out of Stock'
+              : isBelowReorder
+                ? 'Low Stock'
+                : 'In Stock',
       };
     });
   }, [products]);
@@ -533,14 +648,20 @@ export function ProductsTab({
         return false;
       if (advBrandId !== "ALL" && p.brandId !== advBrandId) return false;
       if (advGroupId !== "ALL" && p.groupId !== advGroupId) return false;
-      if (advColorId !== "ALL" && p.colorId !== advColorId) return false;
-      if (advSizeId !== "ALL" && p.sizeId !== advSizeId) return false;
+      if (advColorId !== "ALL") {
+        const variantColors = (p.variants || []).map((v: any) => v.colorId);
+        if (p.colorId !== advColorId && !variantColors.includes(advColorId)) return false;
+      }
+      if (advSizeId !== "ALL") {
+        const variantSizes = (p.variants || []).map((v: any) => v.sizeId);
+        if (p.sizeId !== advSizeId && !variantSizes.includes(advSizeId)) return false;
+      }
       if (advDivisionId !== "ALL" && p.divisionId !== advDivisionId)
         return false;
       if (advItemId !== "ALL" && p.itemId !== advItemId) return false;
       if (
         advSupplierName &&
-        !p.supplierName.toLowerCase().includes(advSupplierName.toLowerCase())
+        !(p.supplierName || "").toLowerCase().includes(advSupplierName.toLowerCase())
       )
         return false;
 
@@ -589,35 +710,50 @@ export function ProductsTab({
 
   // --- Product Forms Handlers ---
   const openAddProductModal = () => {
+    setProductFormReadOnly(false);
+    setProductViewMode(false);
+    setViewingTab("specs");
     setEditingProduct("NEW"); // Indicator for modal open
     setFormCode(`PROD-${Math.floor(1000 + Math.random() * 9000)}`);
     setFormBarcode(`2026${Math.floor(10000000 + Math.random() * 90000000)}`);
     setFormAutoBarcode(true);
     setFormNameAr("");
     setFormNameEn("");
+    setFormDescription("");
     setFormMainImage(null);
     setFormSubImages([null, null, null]);
-    setFormBrandId(brands[0]?.id || "BRD1");
-    setFormGroupId(groups[0]?.id || "GRP1");
-    setFormColorId(colors[0]?.id || "CLR1");
-    setFormSizeId(sizes[0]?.id || "SZ1");
-    setFormDivisionId(divisions[0]?.id || "DIV1");
-    setFormItemId(items[0]?.id || "ITM1");
+    setFormMainImageFile(null);
+    setFormSubImageFiles([null, null, null]);
+    setFormBrandId(brands[0]?.id || "");
+    setFormGroupId(groups[0]?.id || "");
+    setFormColorId(colors[0]?.id || "");
+    setFormSizeId(sizes[0]?.id || "");
+    setFormDivisionId(divisions[0]?.id || "");
+    setFormItemId(items[0]?.id || "");
     setFormCostPrice(0);
     setFormProfitMargin(40);
     setFormSellPrice(0);
     setFormPromoPrice("");
-    setFormSupplierName("");
+    setFormSupplierId(supplierOptions[0]?.id || "");
+    setFormSupplierName(supplierOptions[0]?.name_ar || "");
     setFormIsCustomReorder(false);
-    setFormReorderPoint(globalReorderLimit);
+    setFormReorderPoint(globalReorderLimit || 15);
     setFormQty(0);
-    setFormReorderSalePercent(50);
-    setFormIsReorderSaleActive(false);
+    setFormReorderSalePercent(60);
+    setFormIsReorderSaleActive(true);
+    setFormSeasonId(seasonOptions[0]?.id || "");
+    setFormShowInStore(true);
+    setFormCommissionType("percent");
+    setFormCommissionValue(2);
     setFormHasVariants(false);
+    setFormHasExtraUnits(false);
+    setFormUnitId(units[0]?.id || "");
+    setFormUnitPieces("");
+    setFormExtraUnits([]);
     setFormVariants([
       {
-        sizeId: sizes[0]?.id || "SZ1",
-        colorId: colors[0]?.id || "CLR1",
+        sizeId: sizes[0]?.id || "",
+        colorId: colors[0]?.id || "",
         costPrice: 0,
         sellPrice: 0,
         barcode: `2026${Math.floor(10000000 + Math.random() * 90000000)}`,
@@ -626,39 +762,55 @@ export function ProductsTab({
     ]);
   };
 
-  const openEditProductModal = (p: any) => {
+  const openEditProductModal = (p: any, readOnly = false) => {
+    setProductFormReadOnly(!!readOnly);
+    setProductViewMode(!!readOnly);
+    setViewingTab("specs");
     setEditingProduct(p);
     setFormCode(p.code);
     setFormBarcode(p.barcode);
     setFormAutoBarcode(false);
     setFormNameAr(p.nameAr);
     setFormNameEn(p.nameEn);
+    setFormDescription(p.description || "");
     setFormMainImage(p.mainImage || null);
     setFormSubImages(p.subImages || [null, null, null]);
-    setFormBrandId(p.brandId);
-    setFormGroupId(p.groupId);
-    setFormColorId(p.colorId);
-    setFormSizeId(p.sizeId);
-    setFormDivisionId(p.divisionId);
-    setFormItemId(p.itemId);
+    setFormMainImageFile(null);
+    setFormSubImageFiles([null, null, null]);
+    setFormBrandId(p.brandId || "");
+    setFormGroupId(p.groupId || "");
+    setFormColorId(p.colorId || "");
+    setFormSizeId(p.sizeId || "");
+    setFormDivisionId(p.divisionId || "");
+    setFormItemId(p.itemId || "");
     setFormCostPrice(p.costPrice);
     setFormProfitMargin(p.profitMargin);
     setFormSellPrice(p.sellPrice);
     setFormPromoPrice(
       p.promoPrice !== null && p.promoPrice !== undefined ? p.promoPrice : "",
     );
-    setFormSupplierName(p.supplierName);
-    setFormIsCustomReorder(p.isCustomReorderPoint);
-    setFormReorderPoint(p.reorderPoint);
+    setFormSupplierId(p.supplierId || "");
+    setFormSupplierName(p.supplierName || "");
+    setFormIsCustomReorder(!!p.isCustomReorderPoint || Number(p.reorderPoint) > 0);
+    setFormReorderPoint(p.reorderPoint || 15);
     setFormQty(p.qty);
     setFormReorderSalePercent(
       p.reorderSalePercent !== undefined && p.reorderSalePercent > 0
         ? p.reorderSalePercent
-        : 50,
+        : 60,
     );
     setFormIsReorderSaleActive(
       p.reorderSalePercent !== undefined && p.reorderSalePercent > 0,
     );
+    setFormSeasonId(p.seasonId || "");
+    setFormShowInStore(p.showInStore !== false);
+    setFormCommissionType(p.commissionType || "none");
+    setFormCommissionValue(Number(p.commissionValue) || 0);
+    const savedUnits = Array.isArray(p.extraUnits) ? p.extraUnits : [];
+    setFormExtraUnits(savedUnits);
+    setFormHasExtraUnits(savedUnits.length > 0);
+    setFormUnitId(units[0]?.id || "");
+    setFormUnitPieces("");
     const hasVar = p.variants && p.variants.length > 0;
     setFormHasVariants(hasVar);
     setFormVariants(
@@ -666,8 +818,8 @@ export function ProductsTab({
         ? p.variants
         : [
             {
-              sizeId: sizes[0]?.id || "SZ1",
-              colorId: colors[0]?.id || "CLR1",
+              sizeId: sizes[0]?.id || "",
+              colorId: colors[0]?.id || "",
               costPrice: p.costPrice || 0,
               sellPrice: p.sellPrice || 0,
               barcode: `2026${Math.floor(10000000 + Math.random() * 90000000)}`,
@@ -740,11 +892,12 @@ export function ProductsTab({
 
   const handleSaveProductForm = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (productFormReadOnly) return;
     if (!formNameAr.trim() && !formNameEn.trim()) {
       triggerToast(
         lang === "ar"
-          ? "الرجاء إدخال اسم أو وصف للصنف"
-          : "Please enter a name or description",
+          ? "الرجاء إدخال اسم الصنف"
+          : "Please enter a product name",
       );
       return;
     }
@@ -795,6 +948,7 @@ export function ProductsTab({
       barcode: formBarcode,
       nameAr: formNameAr || formNameEn,
       nameEn: formNameEn || formNameAr,
+      description: formDescription,
       brandId: formBrandId,
       groupId: formGroupId,
       colorId: formColorId,
@@ -806,11 +960,18 @@ export function ProductsTab({
       sellPrice: Number(calculatedSellPrice),
       promoPrice: formPromoPrice !== "" ? Number(formPromoPrice) : null,
       promoDetails: isNew ? [] : editingProduct.promoDetails || [],
+      supplierId: formSupplierId,
       supplierName:
-        formSupplierName || (lang === "ar" ? "مورد عام" : "General Supplier"),
+        formSupplierName ||
+        supplierOptions.find((x) => x.id === formSupplierId)?.name_ar ||
+        "",
+      seasonId: formSeasonId,
+      showInStore: formShowInStore,
+      commissionType: formCommissionType,
+      commissionValue: Number(formCommissionValue) || 0,
       reorderPoint: formIsCustomReorder
         ? Number(formReorderPoint)
-        : globalReorderLimit,
+        : Number(globalReorderLimit) || 0,
       isCustomReorderPoint: formIsCustomReorder,
       qty: finalQty,
       initialQty: finalInitialQty,
@@ -819,10 +980,14 @@ export function ProductsTab({
         : 0,
       status: finalStatus,
       variants: formHasVariants ? formVariants : [],
+      extraUnits: formHasExtraUnits ? formExtraUnits : [],
     };
 
     try {
-      const saved = await persistCanvasProduct(productPayload, isNew);
+      const saved = await persistCanvasProduct(productPayload, isNew, {
+        mainImage: formMainImageFile,
+        gallery: formSubImageFiles,
+      });
       const merged = {
         ...productPayload,
         ...saved,
@@ -843,6 +1008,8 @@ export function ProductsTab({
         : [...products, merged];
       setProducts(updatedList);
       setEditingProduct(null);
+      setProductViewMode(false);
+      void reloadProductsFromDb();
       triggerToast(
         lang === "ar"
           ? "تم حفظ بيانات الصنف بنجاح!"
@@ -1320,6 +1487,7 @@ export function ProductsTab({
       if (q) {
         const matchesGeneral =
           t.id.toLowerCase().includes(q) ||
+          String(t.code || "").toLowerCase().includes(q) ||
           t.fromBranch.toLowerCase().includes(q) ||
           t.toBranch.toLowerCase().includes(q) ||
           t.username.toLowerCase().includes(q) ||
@@ -1328,7 +1496,11 @@ export function ProductsTab({
       }
 
       // 2. Advanced filters
-      if (advTrfId && !t.id.toLowerCase().includes(advTrfId.toLowerCase()))
+      if (
+        advTrfId &&
+        !t.id.toLowerCase().includes(advTrfId.toLowerCase()) &&
+        !String(t.code || "").toLowerCase().includes(advTrfId.toLowerCase())
+      )
         return false;
       if (
         advTrfFromBranch &&
@@ -1747,7 +1919,19 @@ export function ProductsTab({
       };
 
       try {
-        const savedOrder = await persistCanvasStockDoc(draft, products || []);
+        let savedOrder = await persistCanvasStockDoc(draft, products || []);
+        if (tfStatus === "approved") {
+          try {
+            savedOrder = await approveCanvasStockDoc(savedOrder);
+          } catch (approveErr) {
+            console.error(approveErr);
+            triggerToast(
+              lang === "ar"
+                ? "تم الحفظ كمسودة — تعذر الاعتماد تلقائياً"
+                : "Saved as draft — automatic approval failed",
+            );
+          }
+        }
         setTransfers([savedOrder, ...transfers]);
         setTransferFormOpen(false);
         triggerToast(
@@ -1788,10 +1972,13 @@ export function ProductsTab({
       }
     };
 
+    const isProductsRegistry =
+      !isTransferMode && !isIssueMode && !isAdditionMode && !isDestructionMode;
+
     return (
       <div
         className={cn(
-          "bg-white border border-slate-200 rounded-3xl shadow-sm p-6 space-y-6 font-sans",
+          "space-y-5 font-sans",
           lang === "ar" && "rtl font-[Cairo] text-right",
         )}
       >
@@ -1803,12 +1990,12 @@ export function ProductsTab({
           </div>
         )}
 
-        {/* Page Header — Studio exact h-[76px] card */}
-        <div className="bg-white shadow-sm border border-gray-300 rounded-[8px] h-[76px] pt-[9px] pb-[9px] px-[10px] -mx-[8px] mb-[20px]">
+        {/* Page Header — screenshot parity h-[76px] card */}
+        <div className="bg-white shadow-sm border border-gray-300 rounded-[8px] h-[76px] pt-[9px] pb-[9px] px-[10px] -mx-[8px]">
           <div className="flex items-center justify-between h-full gap-4">
             <div className="space-y-0.5 overflow-hidden">
               <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2 truncate">
-                <Package className="w-5 h-5 text-orange-500 shrink-0" />
+                <Package className="w-5 h-5 text-[#FF6900] shrink-0" />
                 <span className="truncate">
                   {isTransferMode
                     ? lang === "ar"
@@ -1854,14 +2041,30 @@ export function ProductsTab({
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {isProductsRegistry && (
+                <div
+                  className="hidden sm:flex flex-col items-center justify-center min-w-[72px] h-[32px] px-3 rounded-[5px] border border-orange-300 bg-orange-50 text-[#FF6900] leading-tight"
+                  title={lang === "ar" ? "عدد المنتجات من قاعدة البيانات" : "Product count from database"}
+                >
+                  <span className="text-sm font-black tabular-nums">{richProducts.length}</span>
+                  <span className="text-[9px] font-bold uppercase tracking-wide">
+                    {lang === "ar" ? "منتج" : "products"}
+                  </span>
+                </div>
+              )}
               <button
                 onClick={() => {
                   if (isTransferMode || isIssueMode || isAdditionMode || isDestructionMode) {
                     setTransferFormEditingId(null);
-                    setTfFromBranch("فرع الممر");
-                    setTfToBranch(isDestructionMode ? "اهلاك الاصناف" : "فرع المسرح الروماني");
+                    const fromDefault = branchesList[0] || "";
+                    const toDefault =
+                      branchesList.find((b) => b !== fromDefault) ||
+                      accountsList.find((b) => b !== fromDefault) ||
+                      fromDefault;
+                    setTfFromBranch(fromDefault);
+                    setTfToBranch(isDestructionMode ? fromDefault : toDefault);
                     setTfDate(new Date().toISOString().split("T")[0]);
-                    setTfUsername(" دياب");
+                    setTfUsername(preparedByName || (lang === "ar" ? "هاني دياب" : "Hani Diab"));
                     setTfStatus("pending");
                     setTfNotes("");
                     setTfItems([]);
@@ -2141,8 +2344,12 @@ export function ProductsTab({
                       }}
                       placeholder={
                         lang === "ar"
-                          ? "البحث بالاسم، الكود، الباركود..."
-                          : "Search by name, SKU..."
+                          ? isTransferMode
+                            ? "البحث برقم الإذن، الفرع، المستخدم..."
+                            : "البحث بالاسم، الكود، الباركود..."
+                          : isTransferMode
+                            ? "Search by permit no, branch, user..."
+                            : "Search by name, SKU..."
                       }
                       className="w-full text-xs p-2 pl-8 pr-8 rtl:pr-8 rtl:pl-8 bg-white border border-slate-200 rounded-xl outline-none focus:border-orange-400 transition h-[36px]"
                     />
@@ -2270,9 +2477,7 @@ export function ProductsTab({
                                    : "Notes"}
                              </th>
                            )}
-                          <th className="p-3.5 text-center w-[120px]">
-                            {lang === "ar" ? "الإجراءات" : "Actions"}
-                          </th>
+                          <th className="p-3.5 text-center w-[56px]"></th>
                         </tr>
                         {isTrfColumnFiltersOpen && (
                           <tr className="bg-slate-100 border-b border-slate-200 text-slate-700">
@@ -2485,7 +2690,7 @@ export function ProductsTab({
                               >
                                 {trfVisibleColumns.id && (
                                   <td className="p-3.5 text-center font-mono font-black text-orange-600">
-                                    {t.id}
+                                    {t.code || t.id}
                                   </td>
                                 )}
                                 {trfVisibleColumns.fromBranch && (
@@ -2523,7 +2728,7 @@ export function ProductsTab({
                                     >
                                       {t.status === "approved"
                                         ? lang === "ar"
-                                          ? "تمت الموافقة"
+                                          ? "معتمد"
                                           : "Approved"
                                         : t.status === "rejected"
                                           ? lang === "ar"
@@ -2548,59 +2753,74 @@ export function ProductsTab({
                                     {t.notes || "-"}
                                   </td>
                                 )}
-                                <td className="p-3.5 text-center">
-                                  <div className="flex items-center gap-1 justify-center bg-white border border-slate-100 rounded-lg p-0.5 shadow-xs w-fit mx-auto">
-                                    <button
-                                      type="button"
-                                      onClick={() => setViewingTransfer(t)}
-                                      className="p-1.5 hover:bg-slate-50 text-slate-655 rounded-lg transition cursor-pointer"
-                                      title={
-                                        lang === "ar"
-                                          ? "عرض تفاصيل الإذن"
-                                          : "View Transfer"
-                                      }
-                                    >
-                                      <Eye size={13} strokeWidth={2.5} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setTransferFormEditingId(t.id);
-                                        setTfFromBranch(t.fromBranch);
-                                        setTfToBranch(t.toBranch);
-                                        setTfDate(t.date);
-                                        setTfUsername(t.username);
-                                        setTfStatus(t.status);
-                                        setTfNotes(t.notes || "");
-                                        setTfItems([...t.items]);
-                                        setTfSelectedProductId("");
-                                        setTfItemQty("");
-                                        setTransferFormOpen(true);
-                                      }}
-                                      className="p-1.5 hover:bg-slate-50 text-blue-655 rounded-lg transition cursor-pointer"
-                                      title={
-                                        lang === "ar"
-                                          ? "تعديل الإذن"
-                                          : "Edit Transfer"
-                                      }
-                                    >
-                                      <Edit2 size={13} strokeWidth={2.5} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        void handleCancelStockDoc(t);
-                                      }}
-                                      className="p-1.5 hover:bg-slate-50 text-red-655 rounded-lg transition cursor-pointer"
-                                      title={
-                                        lang === "ar"
-                                          ? "حذف الإذن"
-                                          : "Delete Transfer"
-                                      }
-                                    >
-                                      <Trash2 size={13} strokeWidth={2.5} />
-                                    </button>
-                                  </div>
+                                <td className="p-3.5 text-center relative">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setTrfMenuOpenId(trfMenuOpenId === t.id ? null : t.id);
+                                    }}
+                                    className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:border-orange-400 hover:text-[#f06424] transition cursor-pointer"
+                                    title={lang === "ar" ? "خيارات الإذن" : "Permit options"}
+                                  >
+                                    <MoreVertical size={15} />
+                                  </button>
+                                  {trfMenuOpenId === t.id && (
+                                    <div className="absolute z-40 top-10 left-1/2 -translate-x-1/2 w-40 bg-white border border-slate-200 rounded-xl shadow-xl p-1.5 text-right">
+                                      <button
+                                        type="button"
+                                        className="w-full px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer"
+                                        onClick={() => {
+                                          setTrfMenuOpenId(null);
+                                          setViewingTransfer(t);
+                                        }}
+                                      >
+                                        {lang === "ar" ? "عرض" : "View"}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="w-full px-3 py-2 text-[11px] font-bold text-blue-700 hover:bg-blue-50 rounded-lg cursor-pointer"
+                                        onClick={() => {
+                                          setTrfMenuOpenId(null);
+                                          setTransferFormEditingId(t.id);
+                                          setTfFromBranch(t.fromBranch);
+                                          setTfToBranch(t.toBranch);
+                                          setTfDate(t.date);
+                                          setTfUsername(t.username);
+                                          setTfStatus(t.status);
+                                          setTfNotes(t.notes || "");
+                                          setTfItems([...t.items]);
+                                          setTfSelectedProductId("");
+                                          setTfItemQty("");
+                                          setTransferFormOpen(true);
+                                        }}
+                                      >
+                                        {lang === "ar" ? "تعديل" : "Edit"}
+                                      </button>
+                                      {t.status !== "approved" && (
+                                        <button
+                                          type="button"
+                                          className="w-full px-3 py-2 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 rounded-lg cursor-pointer"
+                                          onClick={() => {
+                                            setTrfMenuOpenId(null);
+                                            void handleApproveStockDoc(t);
+                                          }}
+                                        >
+                                          {lang === "ar" ? "اعتماد" : "Approve"}
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        className="w-full px-3 py-2 text-[11px] font-bold text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                                        onClick={() => {
+                                          setTrfMenuOpenId(null);
+                                          void handleCancelStockDoc(t);
+                                        }}
+                                      >
+                                        {lang === "ar" ? "إلغاء" : "Cancel"}
+                                      </button>
+                                    </div>
+                                  )}
                                 </td>
                               </tr>
                             );
@@ -2956,7 +3176,7 @@ export function ProductsTab({
             sizes={sizes}
             divisions={divisions}
             items={items}
-            setViewingProduct={setViewingProduct}
+            setViewingProduct={(p) => openEditProductModal(p, true)}
             openEditProductModal={openEditProductModal}
             handleDeleteProduct={handleDeleteProduct}
             triggerToast={triggerToast}
@@ -4133,14 +4353,14 @@ export function ProductsTab({
                 initial={{ scale: 0.9, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.9, opacity: 0 }}
-                className="bg-white rounded-3xl w-full max-w-[95vw] md:max-w-none md:w-[774px] border border-slate-100 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+                className="bg-white rounded-[8px] w-full max-w-[96vw] md:w-[980px] min-h-[560px] border border-slate-100 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
               >
                 {/* Header — title on the right for Arabic */}
                 <div
                   className="px-5 flex items-center shrink-0 gap-2"
                   style={{
                     height: "57px",
-                    backgroundColor: "#e47b12",
+                    backgroundColor: "#FF6900",
                     color: "#eceff5",
                     direction: lang === "ar" ? "rtl" : "ltr",
                   }}
@@ -4161,8 +4381,8 @@ export function ProductsTab({
                             ? "إنشاء إذن اهلاك جديد"
                             : "Create New Destruction Voucher"
                           : lang === "ar"
-                            ? "إنشاء وإدراج صنف جديد بالسيستم"
-                            : "Register New Inventory Style"
+                            ? "إنشاء صنف جديد"
+                            : "Create New Product"
                       : isTransferMode
                         ? lang === "ar"
                           ? `تعديل إذن التحويل: ${editingProduct.code}`
@@ -4175,35 +4395,484 @@ export function ProductsTab({
                           ? lang === "ar"
                             ? `تعديل إذن الاهلاك: ${editingProduct.code}`
                             : `Edit Destruction Voucher: ${editingProduct.code}`
-                          : lang === "ar"
-                            ? `تعديل بيانات الصنف: ${editingProduct.code}`
-                            : `Edit Product Style: ${editingProduct.code}`}
+                          : productViewMode
+                            ? lang === "ar"
+                              ? "تفاصيل الصنف"
+                              : "Product Details"
+                            : lang === "ar"
+                              ? `تعديل بيانات الصنف: ${editingProduct.code}`
+                              : `Edit Product: ${editingProduct.code}`}
                   </h3>
+                  {productViewMode && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="p-1.5 hover:bg-black/10 text-[#eceff5] rounded-md transition cursor-pointer"
+                        title={lang === "ar" ? "طباعة" : "Print"}
+                      >
+                        <Printer size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const blob = new Blob(
+                            [JSON.stringify(editingProduct, null, 2)],
+                            { type: "application/json" },
+                          );
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = `${editingProduct.code || "product"}.json`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="p-1.5 hover:bg-black/10 text-[#eceff5] rounded-md transition cursor-pointer"
+                        title={lang === "ar" ? "تحميل" : "Download"}
+                      >
+                        <Download size={15} />
+                      </button>
+                    </div>
+                  )}
                   <button
-                    onClick={() => setEditingProduct(null)}
+                    onClick={() => {
+                      setProductFormReadOnly(false);
+                      setProductViewMode(false);
+                      setEditingProduct(null);
+                    }}
                     className="p-1.5 hover:bg-black/10 text-[#eceff5] rounded-lg transition cursor-pointer shrink-0"
                   >
                     <X size={15} />
                   </button>
                 </div>
 
+                {productViewMode && (
+                  <div className="grid grid-cols-3 bg-slate-50 border-b border-slate-200 shrink-0" style={{ direction: lang === "ar" ? "rtl" : "ltr" }}>
+                    {(
+                      [
+                        ["specs", lang === "ar" ? "بيانات الصنف" : "Product Data"],
+                        ["movement", lang === "ar" ? "حركة الصنف" : "Item Movement"],
+                        ["promotions", lang === "ar" ? "العروض الترويجية" : "Promotions"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setViewingTab(key)}
+                        className={cn(
+                          "py-2.5 text-xs font-extrabold transition cursor-pointer",
+                          viewingTab === key
+                            ? "bg-[#FF6900] text-white"
+                            : "text-slate-600 hover:bg-slate-100",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {productViewMode && viewingTab === "specs" && editingProduct && editingProduct !== "NEW" && (
+                  <ProductViewSpecs
+                    lang={lang}
+                    product={editingProduct}
+                    barcode={formBarcode}
+                    code={formCode}
+                    name={lang === "ar" ? formNameAr || formNameEn : formNameEn || formNameAr}
+                    brand={catalogLabel(brands, formBrandId, editingProduct.brandName || editingProduct.brand)}
+                    description={formDescription}
+                    showInStore={formShowInStore}
+                    season={editingProduct.seasonName || editingProduct.season || "—"}
+                    costPrice={Number(formCostPrice) || 0}
+                    profitMargin={Number(formProfitMargin) || 0}
+                    sellPrice={Number(formSellPrice) || 0}
+                    promoPrice={formPromoPrice}
+                    supplier={formSupplierName || editingProduct.supplierName || ""}
+                    section={catalogLabel(divisions, formDivisionId, editingProduct.sectionName)}
+                    group={catalogLabel(groups, formGroupId, editingProduct.groupName)}
+                    item={catalogLabel(items, formItemId, editingProduct.itemName)}
+                    mainImage={formMainImage}
+                    subImages={formSubImages}
+                    reorderPoint={Number(formReorderPoint) || 0}
+                    reorderActive={formIsCustomReorder}
+                    salePercent={Number(formReorderSalePercent) || 0}
+                    salePercentActive={formIsReorderSaleActive}
+                    variants={formVariants}
+                    extraUnits={formExtraUnits}
+                  />
+                )}
+
+                {productViewMode && viewingTab !== "specs" && editingProduct && editingProduct !== "NEW" && (
+                  <ProductViewTabs
+                    lang={lang}
+                    productId={String(editingProduct.id || "")}
+                    tab={viewingTab === "promotions" ? "promotions" : "movement"}
+                    branch={movementBranch}
+                    startDate={movementStartDate}
+                    endDate={movementEndDate}
+                    onBranch={setMovementBranch}
+                    onStartDate={setMovementStartDate}
+                    onEndDate={setMovementEndDate}
+                  />
+                )}
+
+                {productViewMode && (
+                  <div className="flex justify-end px-4 py-3 border-t border-slate-100" dir={lang === "ar" ? "rtl" : "ltr"}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProductFormReadOnly(false);
+                        setProductViewMode(false);
+                        setEditingProduct(null);
+                      }}
+                      className="py-2 px-4 bg-white text-red-500 border border-slate-200 hover:bg-red-50 font-bold rounded-[6px] text-xs cursor-pointer"
+                    >
+                      {lang === "ar" ? "← إلغاء ورجوع" : "← Cancel & Back"}
+                    </button>
+                  </div>
+                )}
+
                 {/* Form body */}
                 <form
                   onSubmit={handleSaveProductForm}
-                  className="overflow-y-auto flex-1 p-6 text-xs font-bold text-slate-700 w-full md:w-[772px] flex flex-col md:flex-row md:flex-wrap gap-4 md:gap-x-2 md:gap-y-4 md:rtl:flex-row-reverse content-start"
-                  style={{ paddingLeft: "3px", paddingRight: "41px" }}
+                  className={`overflow-y-auto flex-1 px-4 py-3 text-xs font-bold text-slate-700 w-full flex flex-col gap-3 ${productFormReadOnly ? "select-text [&_input]:pointer-events-none [&_select]:pointer-events-none [&_textarea]:pointer-events-none [&_input]:bg-slate-50 [&_select]:bg-slate-50 [&_textarea]:bg-slate-50" : ""} ${productViewMode ? "hidden" : "flex"}`}
+                  dir={lang === "ar" ? "rtl" : "ltr"}
                 >
+                  <div className="w-full flex flex-col gap-3">
+                    <div className="grid grid-cols-2 md:grid-cols-[repeat(20,minmax(0,1fr))] gap-x-3 gap-y-2 w-full">
+                        {/* Code */}
+                        <div className="space-y-1 flex flex-col items-start text-start order-2 md:col-span-4">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "موديل" : "Model"}
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={formCode}
+                            onChange={(e) => setFormCode(e.target.value)}
+                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] font-mono text-center font-bold outline-none focus:border-orange-500 text-[15px] px-2"
+                          />
+                        </div>
+
+                        {/* Barcode */}
+                        <div className="space-y-1 flex flex-col items-start text-start order-1 md:col-span-4">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "باركود الصنف" : "EAN / Barcode"}
+                          </label>
+                          <div className="relative w-full h-[34px]">
+                            <input
+                              type="text"
+                              required
+                              disabled={false}
+                              value={formBarcode}
+                              onChange={(e) => setFormBarcode(e.target.value)}
+                              className={cn(
+                                "w-full h-full border border-slate-200 rounded-[8px] font-mono text-center font-bold outline-none focus:border-orange-500 text-[15px] pl-2 pr-7 transition-colors",
+                                formAutoBarcode
+                                  ? "bg-slate-100 text-slate-500 cursor-not-allowed"
+                                  : "bg-slate-50 text-slate-800",
+                              )}
+                            />
+                            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center">
+                              <input
+                                type="checkbox"
+                                checked={formAutoBarcode}
+                                onChange={(e) =>
+                                  handleAutoBarcodeChange(e.target.checked)
+                                }
+                                className="accent-orange-500 w-3.5 h-3.5 cursor-pointer"
+                                title={
+                                  lang === "ar"
+                                    ? "إنشاء الباركود آلياً"
+                                    : "Auto Generate Barcode"
+                                }
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Purchase Price */}
+                        <div className="space-y-1 flex flex-col items-start text-start order-8 md:col-span-4">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "سعر الشراء" : "Purchase Price"}
+                          </label>
+                          <input
+                            type="number"
+                            required
+                            min="0"
+                            step="0.01"
+                            value={formCostPrice || ""}
+                            onChange={(e) => {
+                              const cost = Number(e.target.value);
+                              setFormCostPrice(cost);
+                              setFormSellPrice(
+                                Number(
+                                  (cost * (1 + formProfitMargin / 100)).toFixed(
+                                    2,
+                                  ),
+                                ),
+                              );
+                            }}
+                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] font-mono text-center font-bold text-[15px] px-2 outline-none focus:border-orange-500 text-slate-800"
+                          />
+                        </div>
+
+                        {/* Profit Margin */}
+                        <div className="space-y-1 flex flex-col items-start text-start order-9 md:col-span-4">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "نسبة الربح (%)" : "Profit Margin"}
+                          </label>
+                          <input
+                            type="number"
+                            step="1"
+                            value={formProfitMargin || ""}
+                            onChange={(e) => {
+                              const margin = Number(e.target.value);
+                              setFormProfitMargin(margin);
+                              setFormSellPrice(
+                                Number(
+                                  (formCostPrice * (1 + margin / 100)).toFixed(
+                                    2,
+                                  ),
+                                ),
+                              );
+                            }}
+                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] font-mono text-center font-bold outline-none focus:border-orange-500 text-[15px] px-2 text-emerald-600"
+                          />
+                        </div>
+
+                        {/* Selling Price */}
+                        <div className="space-y-1 flex flex-col items-start text-start order-10 md:col-span-4">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "سعر البيع" : "Selling Price"}
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={formSellPrice || ""}
+                            onChange={(e) => {
+                              const sell = Number(e.target.value);
+                              setFormSellPrice(sell);
+                              if (formCostPrice > 0) {
+                                setFormProfitMargin(
+                                  Number(
+                                    (
+                                      ((sell - formCostPrice) / formCostPrice) *
+                                      100
+                                    ).toFixed(0),
+                                  ),
+                                );
+                              }
+                            }}
+                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] font-mono text-center font-bold outline-none focus:border-orange-500 text-[15px] px-2 text-[#0a1945]"
+                          />
+                        </div>
+
+                        {/* Offer Price */}
+                        <div className="space-y-1 flex flex-col items-start text-start order-11 md:col-span-4">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "سعر العرض" : "Offer Price"}
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={formPromoPrice || ""}
+                            onChange={(e) =>
+                              setFormPromoPrice(
+                                e.target.value === ""
+                                  ? ""
+                                  : Number(e.target.value),
+                              )
+                            }
+                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] font-mono text-center font-bold outline-none focus:border-orange-500 text-[15px] px-2 text-red-500"
+                          />
+                        </div>
+
+                        {/* Product name */}
+                        <div className="space-y-1 flex flex-col items-start text-start order-3 md:col-span-7">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "اسم الصنف" : "Product Name"}
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={formNameAr}
+                            onChange={(e) => {
+                              setFormNameAr(e.target.value);
+                              setFormNameEn(e.target.value);
+                            }}
+                            placeholder={lang === "ar" ? "اسم الصنف..." : "Product name..."}
+                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold outline-none focus:border-orange-500 text-xs px-2"
+                          />
+                        </div>
+
+                        {/* Show in store */}
+                        <div className="space-y-1 flex flex-col items-start justify-end text-start order-6 md:col-span-4">
+                          <label className="inline-flex items-center gap-2 h-[34px] cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={formShowInStore}
+                              onChange={(e) => setFormShowInStore(e.target.checked)}
+                              className="accent-orange-500 w-4 h-4"
+                            />
+                            <span className="text-slate-700 text-[11px] font-bold">
+                              {lang === "ar" ? "ظهور في المتجر" : "Show in store"}
+                            </span>
+                          </label>
+                        </div>
+
+                        {/* Description */}
+                        <div className="space-y-1 flex flex-col items-start text-start col-span-2 md:col-[span_16] order-5">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "وصف الصنف" : "Description"}
+                          </label>
+                          <textarea
+                            value={formDescription}
+                            onChange={(e) => setFormDescription(e.target.value)}
+                            placeholder={
+                              lang === "ar"
+                                ? "اكتب وصف الصنف..."
+                                : "Write product description..."
+                            }
+                            className="w-full bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold outline-none focus:border-orange-500 text-xs px-2 py-2 resize-none"
+                            style={{ height: "69px" }}
+                          />
+                        </div>
+
+                        {/* Season */}
+                        <div className="space-y-1 flex flex-col items-start text-start order-7 md:col-span-4">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "الموسم" : "Season"}
+                          </label>
+                          <select
+                            value={formSeasonId}
+                            onChange={(e) => setFormSeasonId(e.target.value)}
+                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold text-xs px-2 outline-none focus:border-orange-500"
+                          >
+                            <option value="">
+                              {lang === "ar"
+                                ? "اختر الموسم..."
+                                : "Select Season..."}
+                            </option>
+                            {seasonOptions.map((season) => (
+                              <option key={season.id} value={season.id}>
+                                {lang === "ar"
+                                  ? season.name_ar
+                                  : season.name_en || season.name_ar}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Brand */}
+                        <div className="space-y-1 flex flex-col items-start text-start order-4 md:col-span-5">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "العلامة التجارية" : "Brand"}
+                          </label>
+                          <select
+                            value={formBrandId}
+                            onChange={(e) => setFormBrandId(e.target.value)}
+                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold text-xs px-2 outline-none focus:border-orange-500"
+                          >
+                            {brands.map((b) => (
+                              <option key={b.id} value={b.id}>
+                                {lang === "ar" ? b.nameAr : b.nameEn}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="col-span-2 md:col-[span_20] order-[16] grid grid-cols-1 md:grid-cols-[1fr_210px] gap-3 items-start">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        {/* Supplier Name Dropdown */}
+                        <div className="space-y-1 flex flex-col items-start text-start max-md:order-8">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "اسم المورد" : "Supplier Name"}
+                          </label>
+                          <select
+                            value={formSupplierId}
+                            onChange={(e) => {
+                              const id = e.target.value;
+                              setFormSupplierId(id);
+                              const hit = supplierOptions.find((x) => x.id === id);
+                              setFormSupplierName(hit?.name_ar || "");
+                            }}
+                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold text-xs px-2 outline-none focus:border-orange-500"
+                          >
+                            <option value="">
+                              {lang === "ar"
+                                ? "اختر المورد..."
+                                : "Select Supplier..."}
+                            </option>
+                            {supplierOptions.map((sup) => (
+                              <option key={sup.id} value={sup.id}>
+                                {lang === "ar" ? sup.name_ar : sup.name_en || sup.name_ar}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Division */}
+                        <div className="space-y-1 flex flex-col items-start text-start max-md:order-11">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "القسم الرئيسي" : "Division"}
+                          </label>
+                          <select
+                            value={formDivisionId}
+                            onChange={(e) => setFormDivisionId(e.target.value)}
+                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold text-xs px-2 outline-none focus:border-orange-500"
+                          >
+                            {divisions.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {lang === "ar" ? d.nameAr : d.nameEn}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Group */}
+                        <div className="space-y-1 flex flex-col items-start text-start max-md:order-12">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "مجموعة الصنف" : "Item Group"}
+                          </label>
+                          <select
+                            value={formGroupId}
+                            onChange={(e) => setFormGroupId(e.target.value)}
+                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold text-xs px-2 outline-none focus:border-orange-500"
+                          >
+                            {groups.map((g) => (
+                              <option key={g.id} value={g.id}>
+                                {lang === "ar" ? g.nameAr : g.nameEn}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Item category */}
+                        <div className="space-y-1 flex flex-col items-start text-start max-md:order-13">
+                          <label className="text-slate-500 block">
+                            {lang === "ar" ? "بنود الأصناف" : "Item category"}
+                          </label>
+                          <select
+                            value={formItemId}
+                            onChange={(e) => setFormItemId(e.target.value)}
+                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold text-xs px-2 outline-none focus:border-orange-500"
+                          >
+                            {items.map((i) => (
+                              <option key={i.id} value={i.id}>
+                                {lang === "ar" ? i.nameAr : i.nameEn}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                          </div>
                   {/* Images Section */}
-                  <div
-                    className="mx-auto md:mx-0 shrink-0 space-y-3 w-full md:w-[187px] max-md:order-2 max-md:mt-2"
-                    style={{
-                      minHeight: "393px",
-                      marginRight: "0px",
-                      marginLeft: "0px",
-                    }}
-                  >
+                  <div className="shrink-0 space-y-2 w-full md:w-[210px]">
                     {/* Main Image */}
-                    <label className="aspect-square bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl flex flex-col items-center justify-center text-slate-400 hover:border-orange-500 hover:text-orange-500 transition cursor-pointer relative overflow-hidden group block mx-auto md:mx-0 w-full md:w-[180px] md:h-[180px] mb-[9px]">
+                    <label className="aspect-square bg-slate-50 border-2 border-dashed border-slate-200 rounded-[6px] flex flex-col items-center justify-center text-slate-400 hover:border-orange-500 hover:text-orange-500 transition cursor-pointer relative overflow-hidden group w-full md:h-[168px]">
                       {formMainImage ? (
                         <>
                           <img
@@ -4233,20 +4902,21 @@ export function ProductsTab({
                         className="hidden"
                         accept="image/*"
                         onChange={(e) => {
-                          if (e.target.files?.[0])
-                            setFormMainImage(
-                              URL.createObjectURL(e.target.files[0]),
-                            );
+                          if (e.target.files?.[0]) {
+                            const file = e.target.files[0];
+                            setFormMainImageFile(file);
+                            setFormMainImage(URL.createObjectURL(file));
+                          }
                         }}
                       />
                     </label>
 
                     {/* Sub Images */}
-                    <div className="grid grid-cols-3 gap-3 mx-auto md:mx-0 w-full md:w-[178px] mb-[46px]">
+                    <div className="grid grid-cols-3 gap-2 w-full">
                       {[0, 1, 2].map((idx) => (
                         <label
                           key={idx}
-                          className="aspect-square bg-slate-50 border-2 border-dashed border-slate-200 rounded-xl flex items-center justify-center text-slate-300 hover:border-orange-400 hover:text-orange-400 transition cursor-pointer relative overflow-hidden group block"
+                          className="aspect-square bg-slate-50 border-2 border-dashed border-slate-200 rounded-[6px] flex items-center justify-center text-slate-300 hover:border-orange-400 hover:text-orange-400 transition cursor-pointer relative overflow-hidden group"
                         >
                           {formSubImages[idx] ? (
                             <>
@@ -4271,11 +4941,13 @@ export function ProductsTab({
                             accept="image/*"
                             onChange={(e) => {
                               if (e.target.files?.[0]) {
+                                const file = e.target.files[0];
                                 const newSub = [...formSubImages];
-                                newSub[idx] = URL.createObjectURL(
-                                  e.target.files[0],
-                                );
+                                newSub[idx] = URL.createObjectURL(file);
                                 setFormSubImages(newSub);
+                                const newFiles = [...formSubImageFiles];
+                                newFiles[idx] = file;
+                                setFormSubImageFiles(newFiles);
                               }
                             }}
                           />
@@ -4283,6 +4955,7 @@ export function ProductsTab({
                       ))}
                     </div>
 
+                    <div className="hidden">
                     {/* Financial Inputs under Images */}
                     <div className="hidden md:flex flex-row md:flex-col gap-2 mx-auto md:mx-0 w-full md:w-[180px] mt-2">
                       {/* Profit Margin */}
@@ -4417,318 +5090,14 @@ export function ProductsTab({
                         </div>
                       </div>
                     </div>
+                    </div>
                   </div>
 
-                  <div className="flex-1 flex flex-col gap-4 max-md:order-1 min-w-[280px]">
-                    {/* Form Inputs Grid */}
-                    <div className="flex flex-wrap lg:flex-nowrap gap-6 content-start justify-end">
-                      {/* Combined Inputs Block - 3 columns */}
-                      <div
-                        className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-3 shrink-0 w-full md:w-[542.667px]"
-                        style={{ marginLeft: "0px", paddingLeft: "0px" }}
-                      >
-                        {/* Code */}
-                        <div className="space-y-1 flex flex-col items-start text-start max-md:order-1">
-                          <label className="text-slate-500 block">
-                            {lang === "ar" ? "كود الموديل / SKU" : "Style Code"}
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={formCode}
-                            onChange={(e) => setFormCode(e.target.value)}
-                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] font-mono text-center font-bold outline-none focus:border-orange-500 text-[15px] px-2"
-                          />
-                        </div>
-
-                        {/* Barcode */}
-                        <div className="space-y-1 flex flex-col items-start text-start max-md:order-2">
-                          <label className="text-slate-500 block">
-                            {lang === "ar" ? "باركود الصنف" : "EAN / Barcode"}
-                          </label>
-                          <div className="relative w-full h-[34px]">
-                            <input
-                              type="text"
-                              required
-                              disabled={formAutoBarcode}
-                              value={formBarcode}
-                              onChange={(e) => setFormBarcode(e.target.value)}
-                              className={cn(
-                                "w-full h-full border border-slate-200 rounded-[8px] font-mono text-center font-bold outline-none focus:border-orange-500 text-[15px] pl-2 pr-7 transition-colors",
-                                formAutoBarcode
-                                  ? "bg-slate-100 text-slate-500 cursor-not-allowed"
-                                  : "bg-slate-50 text-slate-800",
-                              )}
-                            />
-                            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center">
-                              <input
-                                type="checkbox"
-                                checked={formAutoBarcode}
-                                onChange={(e) =>
-                                  handleAutoBarcodeChange(e.target.checked)
-                                }
-                                className="accent-orange-500 w-3.5 h-3.5 cursor-pointer"
-                                title={
-                                  lang === "ar"
-                                    ? "إنشاء الباركود آلياً"
-                                    : "Auto Generate Barcode"
-                                }
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Purchase Price */}
-                        <div className="space-y-1 flex flex-col items-start text-start max-md:order-4">
-                          <label className="text-slate-500 block">
-                            {lang === "ar" ? "سعر الشراء" : "Purchase Price"}
-                          </label>
-                          <input
-                            type="number"
-                            required
-                            min="0"
-                            step="0.01"
-                            value={formCostPrice || ""}
-                            onChange={(e) => {
-                              const cost = Number(e.target.value);
-                              setFormCostPrice(cost);
-                              setFormSellPrice(
-                                Number(
-                                  (cost * (1 + formProfitMargin / 100)).toFixed(
-                                    2,
-                                  ),
-                                ),
-                              );
-                            }}
-                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] font-mono text-center font-bold text-[15px] px-2 outline-none focus:border-orange-500 text-slate-800"
-                          />
-                        </div>
-
-                        {/* Mobile Profit Margin */}
-                        <div className="md:hidden space-y-1 flex flex-col items-start text-start max-md:order-5">
-                          <label className="text-slate-500 block">
-                            {lang === "ar" ? "نسبة الربح (%)" : "Profit Margin"}
-                          </label>
-                          <input
-                            type="number"
-                            step="1"
-                            value={formProfitMargin || ""}
-                            onChange={(e) => {
-                              const margin = Number(e.target.value);
-                              setFormProfitMargin(margin);
-                              setFormSellPrice(
-                                Number(
-                                  (formCostPrice * (1 + margin / 100)).toFixed(
-                                    2,
-                                  ),
-                                ),
-                              );
-                            }}
-                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] font-mono text-center font-bold outline-none focus:border-orange-500 text-[15px] px-2 text-emerald-600"
-                          />
-                        </div>
-
-                        {/* Mobile Selling Price */}
-                        <div className="md:hidden space-y-1 flex flex-col items-start text-start max-md:order-6">
-                          <label className="text-slate-500 block">
-                            {lang === "ar" ? "سعر البيع" : "Selling Price"}
-                          </label>
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={formSellPrice || ""}
-                            onChange={(e) => {
-                              const sell = Number(e.target.value);
-                              setFormSellPrice(sell);
-                              if (formCostPrice > 0) {
-                                setFormProfitMargin(
-                                  Number(
-                                    (
-                                      ((sell - formCostPrice) / formCostPrice) *
-                                      100
-                                    ).toFixed(0),
-                                  ),
-                                );
-                              }
-                            }}
-                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] font-mono text-center font-bold outline-none focus:border-orange-500 text-[15px] px-2 text-[#0a1945]"
-                          />
-                        </div>
-
-                        {/* Mobile Offer Price */}
-                        <div className="md:hidden space-y-1 flex flex-col items-start text-start max-md:order-7">
-                          <label className="text-slate-500 block">
-                            {lang === "ar" ? "سعر العرض" : "Offer Price"}
-                          </label>
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={formPromoPrice || ""}
-                            onChange={(e) =>
-                              setFormPromoPrice(
-                                e.target.value === ""
-                                  ? ""
-                                  : Number(e.target.value),
-                              )
-                            }
-                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] font-mono text-center font-bold outline-none focus:border-orange-500 text-[15px] px-2 text-red-500"
-                          />
-                        </div>
-
-                        {/* Name (Both Languages) */}
-                        <div className="space-y-1 flex flex-col items-start text-start col-span-2 md:col-span-3 max-md:order-3">
-                          <label className="text-slate-500 block">
-                            {lang === "ar" ? "الوصف" : "Description"}
-                          </label>
-                          <textarea
-                            required
-                            value={formNameAr}
-                            onChange={(e) => {
-                              setFormNameAr(e.target.value);
-                              setFormNameEn(e.target.value);
-                            }}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold outline-none focus:border-orange-500 text-xs px-2 py-2 resize-none"
-                            style={{ height: "69px" }}
-                          />
-                        </div>
-
-                        {/* Supplier Name Dropdown */}
-                        <div className="space-y-1 flex flex-col items-start text-start max-md:order-8">
-                          <label className="text-slate-500 block">
-                            {lang === "ar" ? "اسم المورد" : "Supplier Name"}
-                          </label>
-                          <select
-                            value={formSupplierName}
-                            onChange={(e) =>
-                              setFormSupplierName(e.target.value)
-                            }
-                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold text-xs px-2 outline-none focus:border-orange-500"
-                          >
-                            <option value="">
-                              {lang === "ar"
-                                ? "اختر المورد..."
-                                : "Select Supplier..."}
-                            </option>
-                            {[
-                              "مورد عام",
-                              "شركة النسيج العربية",
-                              "محلات المصطفى",
-                              "مؤسسة التوحيد",
-                              "استيراد دولي",
-                            ].map((sup) => (
-                              <option key={sup} value={sup}>
-                                {sup}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        {/* Division */}
-                        <div className="space-y-1 flex flex-col items-start text-start max-md:order-11">
-                          <label className="text-slate-500 block">
-                            {lang === "ar" ? "القسم الرئيسي" : "Division"}
-                          </label>
-                          <select
-                            value={formDivisionId}
-                            onChange={(e) => setFormDivisionId(e.target.value)}
-                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold text-xs px-2 outline-none focus:border-orange-500"
-                          >
-                            {divisions.map((d) => (
-                              <option key={d.id} value={d.id}>
-                                {lang === "ar" ? d.nameAr : d.nameEn}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        {/* Season */}
-                        <div className="space-y-1 flex flex-col items-start text-start max-md:order-9">
-                          <label className="text-slate-500 block">
-                            {lang === "ar" ? "الموسم" : "Season"}
-                          </label>
-                          <select
-                            value={formSeason}
-                            onChange={(e) => setFormSeason(e.target.value)}
-                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold text-xs px-2 outline-none focus:border-orange-500"
-                          >
-                            <option value="">
-                              {lang === "ar"
-                                ? "اختر الموسم..."
-                                : "Select Season..."}
-                            </option>
-                            {[
-                              "صيفي",
-                              "شتوي",
-                              "خريفي",
-                              "ربيعي",
-                              "محير (All seasons)",
-                            ].map((season) => (
-                              <option key={season} value={season}>
-                                {season}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        {/* Brand */}
-                        <div className="space-y-1 flex flex-col items-start text-start max-md:order-10">
-                          <label className="text-slate-500 block">
-                            {lang === "ar" ? "العلامة التجارية" : "Brand"}
-                          </label>
-                          <select
-                            value={formBrandId}
-                            onChange={(e) => setFormBrandId(e.target.value)}
-                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold text-xs px-2 outline-none focus:border-orange-500"
-                          >
-                            {brands.map((b) => (
-                              <option key={b.id} value={b.id}>
-                                {lang === "ar" ? b.nameAr : b.nameEn}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        {/* Group */}
-                        <div className="space-y-1 flex flex-col items-start text-start max-md:order-12">
-                          <label className="text-slate-500 block">
-                            {lang === "ar" ? "مجموعة الصنف" : "Item Group"}
-                          </label>
-                          <select
-                            value={formGroupId}
-                            onChange={(e) => setFormGroupId(e.target.value)}
-                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold text-xs px-2 outline-none focus:border-orange-500"
-                          >
-                            {groups.map((g) => (
-                              <option key={g.id} value={g.id}>
-                                {lang === "ar" ? g.nameAr : g.nameEn}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        {/* Item category */}
-                        <div className="space-y-1 flex flex-col items-start text-start max-md:order-13">
-                          <label className="text-slate-500 block">
-                            {lang === "ar" ? "البند التابع له" : "Category"}
-                          </label>
-                          <select
-                            value={formItemId}
-                            onChange={(e) => setFormItemId(e.target.value)}
-                            className="w-full h-[34px] bg-slate-50 border border-slate-200 rounded-[8px] text-right font-bold text-xs px-2 outline-none focus:border-orange-500"
-                          >
-                            {items.map((i) => (
-                              <option key={i.id} value={i.id}>
-                                {lang === "ar" ? i.nameAr : i.nameEn}
-                              </option>
-                            ))}
-                          </select>
                         </div>
 
                         {/* Reorder settings */}
                         <div
-                          className="bg-slate-50/50 p-2.5 rounded-2xl border border-slate-200 text-right w-full col-span-2 md:col-span-3 max-md:order-14"
+                          className="bg-slate-50/50 p-2.5 rounded-[6px] border border-slate-200 text-right w-full col-span-2 md:col-[span_20] order-[17]"
                           style={{ marginTop: "-1px", borderRadius: "8px" }}
                         >
                           <div className="flex justify-between items-center rtl:flex-row-reverse mb-2">
@@ -4857,8 +5226,8 @@ export function ProductsTab({
                                   style={{ marginRight: "8px" }}
                                 >
                                   {lang === "ar"
-                                    ? "تنبيه عند مبيعات بنسبة:"
-                                    : "Alert at sales percentage:"}
+                                    ? "تنبيه عند مبيعات"
+                                    : "Alert at sales %"}
                                 </span>
                               </div>
 
@@ -4913,12 +5282,122 @@ export function ProductsTab({
                             </div>
                           </div>
                         </div>
-                      </div>
+                        {/* Seller commission */}
+                        <div
+                          className="bg-slate-50/50 p-2.5 rounded-[6px] border border-slate-200 text-right w-full col-span-2 md:col-[span_20] order-[18]"
+                          style={{ borderRadius: "8px" }}
+                        >
+                          <div className="flex justify-between items-center rtl:flex-row-reverse mb-2">
+                            <span className="text-[11px] font-extrabold text-slate-800 shrink-0">
+                              {lang === "ar"
+                                ? "طريقه احتساب عموله البائع عن الصنف"
+                                : "Seller commission for this item"}
+                            </span>
+                          </div>
+                          <div className="flex flex-col sm:flex-row gap-4 justify-between w-full">
+                            <div
+                              className={
+                                "flex-1 flex items-center justify-between p-2 rounded-xl border transition-colors cursor-pointer " +
+                                (formCommissionType === "fixed"
+                                  ? "bg-orange-50/50 border-orange-400"
+                                  : "bg-white border-slate-200 hover:border-orange-200")
+                              }
+                              onClick={() =>
+                                setFormCommissionType(
+                                  formCommissionType === "fixed" ? "none" : "fixed",
+                                )
+                              }
+                              style={{ height: "46px", borderRadius: "8px" }}
+                            >
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={formCommissionType === "fixed"}
+                                  onChange={() =>
+                                    setFormCommissionType(
+                                      formCommissionType === "fixed" ? "none" : "fixed",
+                                    )
+                                  }
+                                  className="accent-orange-500 w-4 h-4 cursor-pointer"
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                                <span className="text-[11.5px] font-bold text-slate-700">
+                                  {lang === "ar"
+                                    ? "مبلغ ثابت عن كل قطعه مباعه"
+                                    : "Fixed amount per sold unit"}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  disabled={formCommissionType !== "fixed"}
+                                  value={formCommissionType === "fixed" ? formCommissionValue : ""}
+                                  onChange={(e) => setFormCommissionValue(Number(e.target.value) || 0)}
+                                  className="bg-white border border-slate-300 font-bold outline-none focus:border-orange-500 text-slate-800 text-center"
+                                  style={{ width: "70px", height: "32px", borderRadius: "8px" }}
+                                />
+                                <span className="text-[11px] font-bold text-slate-500">
+                                  {lang === "ar" ? "ج.م" : "EGP"}
+                                </span>
+                              </div>
+                            </div>
+                            <div
+                              className={
+                                "flex-1 flex items-center justify-between p-2 rounded-xl border transition-colors cursor-pointer " +
+                                (formCommissionType === "percent"
+                                  ? "bg-orange-50/50 border-orange-400"
+                                  : "bg-white border-slate-200 hover:border-orange-200")
+                              }
+                              onClick={() =>
+                                setFormCommissionType(
+                                  formCommissionType === "percent" ? "none" : "percent",
+                                )
+                              }
+                              style={{ height: "46px", borderRadius: "8px" }}
+                            >
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={formCommissionType === "percent"}
+                                  onChange={() =>
+                                    setFormCommissionType(
+                                      formCommissionType === "percent" ? "none" : "percent",
+                                    )
+                                  }
+                                  className="accent-orange-500 w-4 h-4 cursor-pointer"
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                                <span className="text-[11.5px] font-bold text-slate-700">
+                                  {lang === "ar"
+                                    ? "نسبه مئويه من سعر البيع"
+                                    : "% of selling price"}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  step="0.1"
+                                  disabled={formCommissionType !== "percent"}
+                                  value={formCommissionType === "percent" ? formCommissionValue : ""}
+                                  onChange={(e) => setFormCommissionValue(Number(e.target.value) || 0)}
+                                  className="bg-white border border-slate-300 font-bold outline-none focus:border-orange-500 text-slate-800 text-center"
+                                  style={{ width: "70px", height: "32px", borderRadius: "8px" }}
+                                />
+                                <span className="text-[11px] font-bold text-slate-500">%</span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
                     </div>
                   </div>
 
                   {/* Variants and Options Bar */}
-                  <div className="w-full mt-2 bg-slate-50 rounded-xl border border-slate-200 overflow-hidden text-xs font-bold text-slate-700 max-md:order-3">
+                  <div className="w-full mt-2 bg-slate-50 rounded-[6px] border border-slate-200 overflow-hidden text-xs font-bold text-slate-700 max-md:order-3">
                     {/* Header Bar */}
                     <div
                       className="flex flex-row justify-between items-center p-3 cursor-pointer bg-slate-100 hover:bg-slate-200 transition-colors select-none"
@@ -5087,7 +5566,7 @@ export function ProductsTab({
                                 <div className="col-span-3 flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-1.5 h-8">
                                   <input
                                     type="text"
-                                    disabled={item.autoBarcode}
+                                    disabled={false}
                                     value={item.barcode}
                                     onKeyDown={(e) =>
                                       handleVariantKeyDown(e, idx)
@@ -5158,25 +5637,151 @@ export function ProductsTab({
                     )}
                   </div>
 
+                  {/* Extra units */}
+                  <div className="w-full mt-2 bg-white rounded-[6px] border border-slate-200 overflow-hidden text-xs font-bold text-slate-700 max-md:order-3">
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-200">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={formHasExtraUnits}
+                          onChange={(e) => setFormHasExtraUnits(e.target.checked)}
+                          className="accent-orange-500 w-4 h-4 cursor-pointer"
+                        />
+                        <span>
+                          {lang === "ar"
+                            ? "اضافة وحدات مختلفه للصنف ( لترى - دسته ....)"
+                            : "Add different units for this item"}
+                        </span>
+                      </label>
+                      <span className="text-[11px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-full px-2 py-0.5">
+                        {lang === "ar" ? "الوحدة الأساسية : قطعة" : "Base unit: piece"}
+                      </span>
+                    </div>
+                    {(formHasExtraUnits || (productViewMode && formExtraUnits.length > 0)) && (
+                      <div className="p-3 space-y-3">
+                        {!productViewMode && (
+                        <>
+                        <div className="text-slate-500">{lang === "ar" ? "بيانات الوحدة الجديدة:" : "New unit details:"}</div>
+                        <div className="flex items-end gap-2" dir={lang === "ar" ? "rtl" : "ltr"}>
+                          <div className="flex-[1.4] space-y-1">
+                            <label className="text-slate-500 block">
+                              {lang === "ar" ? "اسم الوحدة" : "Unit name"} <span className="text-rose-500">*</span>
+                            </label>
+                            <select
+                              value={formUnitId}
+                              onChange={(e) => setFormUnitId(e.target.value)}
+                              className="w-full h-[36px] bg-white border border-slate-200 rounded-[6px] px-2 font-bold outline-none focus:border-orange-400"
+                            >
+                              <option value="">
+                                {lang === "ar" ? "-- اختر من قائمة الوحدات --" : "-- Select unit --"}
+                              </option>
+                              {units.map((unit) => (
+                                <option key={unit.id} value={unit.id}>
+                                  {lang === "ar" ? unit.nameAr : unit.nameEn || unit.nameAr}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="flex-1 space-y-1">
+                            <label className="text-slate-500 block">
+                              {lang === "ar" ? "عدد القطع" : "Pieces"} <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                              type="number"
+                              min="1"
+                              value={formUnitPieces}
+                              onChange={(e) => setFormUnitPieces(e.target.value)}
+                              placeholder={lang === "ar" ? "مثال: 12 (ثلدسته) أو 4 (ثلثري)" : "e.g. 12"}
+                              className="w-full h-[36px] bg-white border border-slate-200 rounded-[6px] px-2 text-center font-bold outline-none focus:border-orange-400"
+                            />
+                          </div>
+                          {!productFormReadOnly && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const unit = units.find((u) => u.id === formUnitId) || units[0];
+                                const pieces = Number(formUnitPieces);
+                                if (!unit || !Number.isFinite(pieces) || pieces <= 0) {
+                                  triggerToast(
+                                    lang === "ar"
+                                      ? "اختر الوحدة وأدخل عدد القطع"
+                                      : "Select a unit and enter piece count",
+                                  );
+                                  return;
+                                }
+                                setFormExtraUnits((prev) => [
+                                  ...prev,
+                                  {
+                                    unitId: unit.id,
+                                    unitName: lang === "ar" ? unit.nameAr : unit.nameEn || unit.nameAr,
+                                    pieces,
+                                  },
+                                ]);
+                                setFormUnitPieces("");
+                              }}
+                              className="w-10 h-10 rounded-[6px] bg-emerald-500 hover:bg-emerald-600 text-white flex items-center justify-center cursor-pointer shrink-0"
+                            >
+                              <Plus size={18} />
+                            </button>
+                          )}
+                        </div>
+                        </>
+                        )}
+                        {formExtraUnits.length === 0 ? (
+                          <div className="border border-dashed border-slate-200 rounded-[6px] py-4 text-center text-slate-400">
+                            {lang === "ar"
+                              ? "لم يتم إضافة وحدات إضافية بعد (الوحدة الأساسية: قطعة واحدة)"
+                              : "No extra units added yet (base unit: one piece)"}
+                          </div>
+                        ) : (
+                          <div className="border border-slate-200 rounded-[6px] overflow-hidden">
+                            {formExtraUnits.map((row, idx) => (
+                              <div key={`${row.unitId}-${idx}`} className="flex items-center justify-between px-3 py-2 border-b border-slate-100 last:border-b-0">
+                                <span>
+                                  {row.unitName} = {row.pieces} {lang === "ar" ? "قطعة" : "pcs"}
+                                </span>
+                                {!productFormReadOnly && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setFormExtraUnits((prev) => prev.filter((_, i) => i !== idx))
+                                    }
+                                    className="text-rose-500 cursor-pointer"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
                   {/* Submit / Cancel */}
-                  <div className="flex gap-3 pt-4 border-t border-slate-100 max-md:order-4 max-md:mt-6 mt-auto">
+                  <div className={`flex gap-3 pt-3 border-t border-slate-100 mt-auto pointer-events-auto ${productViewMode ? "justify-end" : "justify-between"}`}>
                     <button
                       type="button"
-                      onClick={() => setEditingProduct(null)}
-                      className="py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-lg text-xs transition cursor-pointer"
-                      style={{
-                        width: "103px",
-                        borderRadius: '8px',
-                        borderColor: "#b02c0a",
-                        borderWidth: "0.1px",
+                      onClick={() => {
+                        setProductFormReadOnly(false);
+                        setProductViewMode(false);
+                        setEditingProduct(null);
                       }}
+                      className={`py-2 px-4 font-bold rounded-[6px] text-xs transition cursor-pointer ${productViewMode ? "bg-white text-red-500 border border-slate-200 hover:bg-red-50" : "bg-red-50 hover:bg-red-100 text-red-600 border border-red-100"}`}
                     >
-                      {lang === "ar" ? "إلغاء" : "Cancel"}
+                      {productViewMode
+                        ? lang === "ar"
+                          ? "← إلغاء ورجوع"
+                          : "← Cancel & Back"
+                        : lang === "ar"
+                          ? "الغاء ورجوع"
+                          : "Cancel & Back"}
                     </button>
+                    {productFormReadOnly ? null : (
                     <button
                       type="submit"
-                      className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-black rounded-lg text-xs transition cursor-pointer shadow-md"
-                      style={{ width: "170px", borderRadius: '8px' }}
+                      className="py-2 px-5 bg-[#FF6900] hover:bg-orange-600 text-white font-black rounded-[6px] text-xs transition cursor-pointer shadow-md"
                     >
                       {isTransferMode
                         ? lang === "ar"
@@ -5194,6 +5799,7 @@ export function ProductsTab({
                             ? "حفظ الصنف بالكامل"
                             : "Save style details"}
                     </button>
+                    )}
                   </div>
                 </form>
               </motion.div>
@@ -5534,7 +6140,7 @@ export function ProductsTab({
                 exit={{ scale: 0.9, opacity: 0 }}
                 className="bg-white rounded-3xl w-full max-w-4xl border border-slate-100 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
               >
-                {/* Header resembling the attached Excel format — title on the right for Arabic */}
+                {/* Header — Studio transfer modal */}
                 <div
                   style={{ height: "56px", direction: lang === "ar" ? "rtl" : "ltr" }}
                   className="px-5 border-b border-orange-600 bg-orange-500 text-white flex items-center gap-2"
@@ -5561,14 +6167,14 @@ export function ProductsTab({
                               ? "إذن صرف أصناف جديد"
                             : isDestructionMode
                               ? "إذن اهلاك أصناف جديد"
-                              : "إذن تحويل أصناف جديد بين الفروع"
+                              : "إضافة إذن تحويل جديد"
                           : isAdditionMode
                             ? "New Item Addition Voucher"
                             : isIssueMode
                               ? "New Item Issue Voucher"
                             : isDestructionMode
                               ? "New Item Destruction Voucher"
-                              : "New Item Transfer Permit Between Branches"}
+                              : "Add New Transfer Permit"}
                     </h3>
                   </div>
                   <button
@@ -6131,25 +6737,25 @@ export function ProductsTab({
                     </div>
                   </div>
 
-                  {/* Form actions footer */}
-                  <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+                  {/* Form actions footer — Studio */}
+                  <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
                     <button
                       type="button"
                       onClick={() => setTransferFormOpen(false)}
-                      className="w-[120px] py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-lg text-xs transition cursor-pointer"
+                      className="flex items-center justify-center gap-1.5 px-3 sm:px-4 h-[32px] border border-red-100 text-red-500 bg-red-50/50 hover:bg-red-50 rounded-[5px] text-[12px] font-bold transition cursor-pointer"
                     >
-                      {lang === "ar" ? "إلغاء وإغلاق" : "Cancel"}
+                      {lang === "ar" ? "الغاء ورجوع" : "Cancel & Return"}
                     </button>
                     <button
                       type="submit"
-                      className="w-[120px] py-2 bg-orange-500 hover:bg-orange-600 text-white font-black rounded-lg text-xs transition cursor-pointer shadow-md"
+                      className="w-[85px] sm:w-[110px] h-[32px] bg-[#FF6900] hover:bg-[#e05d00] text-white font-black rounded-[5px] text-[12px] transition cursor-pointer shadow-md"
                     >
                       {lang === "ar" ? "حفظ" : "Save"}
                     </button>
                     <button
                       type="button"
                       onClick={handleSaveAndPrintTransferOrder}
-                      className="w-[150px] py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-lg text-xs transition cursor-pointer shadow-md flex items-center justify-center gap-1.5"
+                      className="w-[115px] sm:w-[140px] h-[32px] bg-emerald-600 hover:bg-emerald-700 text-white font-black rounded-[5px] text-[12px] transition cursor-pointer shadow-md flex items-center justify-center gap-1.5"
                     >
                       <Printer size={13} />
                       {lang === "ar" ? "حفظ وطباعة" : "Save & Print"}

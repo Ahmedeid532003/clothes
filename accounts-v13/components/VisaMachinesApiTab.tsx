@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useCallback, useEffect, useState } from 'react';
 import { bankAccountsApi, cardAccountsApi, cardNetworksApi } from '@/lib/api/banking';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 
 /** Visa / card merchant accounts — Turso CRUD via banking card APIs. */
 export function VisaMachinesApiTab({ lang }: { lang: 'ar' | 'en' }) {
@@ -31,26 +32,27 @@ export function VisaMachinesApiTab({ lang }: { lang: 'ar' | 'en' }) {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    const run = async () => {
       try {
-        if (!localStorage.getItem('access_token')) {
-          setLoading(false);
-          return;
-        }
         await reload();
       } catch (e: any) {
         if (!cancelled) setError(e?.message || String(e));
       } finally {
         if (!cancelled) setLoading(false);
       }
-    })();
+    };
+    const stop = whenCanvasAuthReady('mahaly-accounts-auth-ready', () => {
+      void run();
+    });
     return () => {
       cancelled = true;
+      stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const create = async () => {
+    if (busy) return;
     if (!nameAr.trim() || !networkId || !bankAccountId) {
       setError(isAr ? 'أكمل البيانات' : 'Complete fields');
       return;

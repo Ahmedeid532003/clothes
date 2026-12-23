@@ -116,7 +116,7 @@ export function DeployGate({ children }: { children: React.ReactNode }) {
         </div>
         <button
           type="submit"
-          className="mt-6 w-full rounded-lg bg-blue-600 py-2.5 font-semibold text-white hover:bg-blue-500"
+          className="mt-6 w-full rounded-lg bg-[var(--mahaly-accent)] py-2.5 font-semibold text-white hover:bg-[var(--mahaly-accent-hover)]"
         >
           {isRtl ? 'دخول' : 'Enter'}
         </button>

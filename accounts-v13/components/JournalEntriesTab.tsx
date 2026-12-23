@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import {
   BookOpen,
   Plus,
@@ -15,6 +16,14 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
+import {
+  loadJournalEntries,
+  persistJournalEntry,
+  postJournalEntry,
+  removeJournalEntry,
+} from '@/lib/canvas/accountingPersistence';
+import { fetchBranches } from '@/lib/api/branches';
+import { whenCanvasAuthReady } from '@/lib/canvas/waitAuth';
 
 type Lang = 'ar' | 'en';
 
@@ -45,14 +54,6 @@ type JournalEntry = {
 };
 
 type AccountOption = { code: string; name: string };
-
-const BRANCHES: string[] = [
-  "كل الفروع",
-  "المسرح الرومانى",
-  "فرع النزهة",
-  "فرع المعادي",
-  "فرع مصر الجديدة"
-];
 
 const ACCOUNT_OPTIONS: AccountOption[] = [
   {
@@ -145,166 +146,7 @@ const ACCOUNT_OPTIONS: AccountOption[] = [
   }
 ];
 
-const INITIAL_ENTRIES: JournalEntry[] = [
-  {
-    id: "JE-2026-001",
-    entryNumber: "JV-2026-0089",
-    date: "2026-09-03",
-    branch: "المسرح الرومانى",
-    entryType: "sales",
-    referenceNo: "INV-2026-1045",
-    description: "قيد مبيعات نقدية وفيزا لنقاط البيع وردية صباحية",
-    createdBy: "أحمد علي",
-    status: "posted",
-    totalAmount: 24700,
-    lines: [
-      {
-        id: "L-1",
-        accountCode: "1201",
-        accountName: "الصندوق والخزائن النقدية الرئيسية",
-        lineMemo: "تحصيل كاش نقاط البيع",
-        debit: 18500,
-        credit: 0
-      },
-      {
-        id: "L-2",
-        accountCode: "1203",
-        accountName: "بنك CIB - حساب الشركات",
-        lineMemo: "مبيعات شبكة فيزا POS",
-        debit: 6200,
-        credit: 0
-      },
-      {
-        id: "L-3",
-        accountCode: "4101",
-        accountName: "إيرادات المبيعات النقدية",
-        lineMemo: "إجمالي المبيعات المحققة",
-        debit: 0,
-        credit: 24700
-      }
-    ]
-  },
-  {
-    id: "JE-2026-002",
-    entryNumber: "JV-2026-0090",
-    date: "2026-09-03",
-    branch: "فرع النزهة",
-    entryType: "expenses",
-    referenceNo: "EXP-502",
-    description: "سداد فاتورة كهرباء الفرع نقداً من الخزينة",
-    createdBy: "محمد هاني",
-    status: "posted",
-    totalAmount: 4200,
-    lines: [
-      {
-        id: "L-4",
-        accountCode: "5203",
-        accountName: "مصروفات الكهرباء والمياه والمرافق",
-        lineMemo: "فاتورة كهرباء فرع النزهة",
-        debit: 4200,
-        credit: 0
-      },
-      {
-        id: "L-5",
-        accountCode: "1201",
-        accountName: "الصندوق والخزائن النقدية الرئيسية",
-        lineMemo: "صرف نقدي من الخزينة",
-        debit: 0,
-        credit: 4200
-      }
-    ]
-  },
-  {
-    id: "JE-2026-003",
-    entryNumber: "JV-2026-0091",
-    date: "2026-09-02",
-    branch: "المسرح الرومانى",
-    entryType: "purchases",
-    referenceNo: "PO-2026-044",
-    description: "فاتورة توريد بضاعة ملابس شتوية من مصنع النيل للغزل",
-    createdBy: "سارة أحمد",
-    status: "posted",
-    totalAmount: 58000,
-    lines: [
-      {
-        id: "L-6",
-        accountCode: "1206",
-        accountName: "مخزون البضاعة بالمستودعات والمعارض",
-        lineMemo: "إضافة بضاعة ملابس للمخزن",
-        debit: 58000,
-        credit: 0
-      },
-      {
-        id: "L-7",
-        accountCode: "2101",
-        accountName: "الموردون والدائنون",
-        lineMemo: "استحقاق مصنع النيل للغزل",
-        debit: 0,
-        credit: 58000
-      }
-    ]
-  },
-  {
-    id: "JE-2026-004",
-    entryNumber: "JV-2026-0092",
-    date: "2026-09-02",
-    branch: "فرع مصر الجديدة",
-    entryType: "salaries",
-    referenceNo: "SAL-08-2026",
-    description: "استحقاق رواتب موظفي فرع مصر الجديدة عن شهر أغسطس",
-    createdBy: "محمود كمال",
-    status: "posted",
-    totalAmount: 32000,
-    lines: [
-      {
-        id: "L-8",
-        accountCode: "5202",
-        accountName: "مصروفات الرواتب والأجور",
-        lineMemo: "رواتب موظفي الفرع",
-        debit: 32000,
-        credit: 0
-      },
-      {
-        id: "L-9",
-        accountCode: "1202",
-        accountName: "البنك الأهلي المصري - حساب جاري",
-        lineMemo: "تحويلات رواتب لحسابات الموظفين",
-        debit: 0,
-        credit: 32000
-      }
-    ]
-  },
-  {
-    id: "JE-2026-005",
-    entryNumber: "JV-2026-0093",
-    date: "2026-09-01",
-    branch: "فرع المعادي",
-    entryType: "manual",
-    referenceNo: "MEMO-99",
-    description: "قيد تسوية فروق جرد مخزني وتسوية نقدية مؤقتة",
-    createdBy: "كريم حسن",
-    status: "draft",
-    totalAmount: 1850,
-    lines: [
-      {
-        id: "L-10",
-        accountCode: "5206",
-        accountName: "مصروفات الصيانة والتجهيزات",
-        lineMemo: "تسوية فواتير صيانة طارئة",
-        debit: 1850,
-        credit: 0
-      },
-      {
-        id: "L-11",
-        accountCode: "1201",
-        accountName: "الصندوق والخزائن النقدية الرئيسية",
-        lineMemo: "عهدة الكاشير المؤقتة",
-        debit: 0,
-        credit: 1850
-      }
-    ]
-  }
-];
+const INITIAL_ENTRIES: JournalEntry[] = [];
 
 const EMPTY_LINES: JournalLine[] = [
   {
@@ -327,16 +169,18 @@ const EMPTY_LINES: JournalLine[] = [
 
 export function JournalEntriesTab({ lang }: { lang: Lang }) {
   const isAr = lang === 'ar';
+  const allBranchesLabel = isAr ? 'كل الفروع' : 'All Branches';
   const [entries, setEntries] = useState<JournalEntry[]>(INITIAL_ENTRIES);
   const [search, setSearch] = useState('');
-  const [branch, setBranch] = useState('كل الفروع');
+  const [branch, setBranch] = useState(allBranchesLabel);
+  const [branchNames, setBranchNames] = useState<string[]>([]);
   const [entryTypeFilter, setEntryTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFrom] = useState('');
   const [dateTo] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [formBranch, setFormBranch] = useState('المسرح الرومانى');
+  const [formBranch, setFormBranch] = useState('');
   const [formDate, setFormDate] = useState(new Date().toISOString().split('T')[0]);
   const [formType, setFormType] = useState<string>('manual');
   const [formRef, setFormRef] = useState('');
@@ -344,10 +188,44 @@ export function JournalEntriesTab({ lang }: { lang: Lang }) {
   const [formLines, setFormLines] = useState<JournalLine[]>(EMPTY_LINES);
   const [printEntry, setPrintEntry] = useState<JournalEntry | null>(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      try {
+        const [rows, branches] = await Promise.all([
+          loadJournalEntries(),
+          fetchBranches().catch(() => []),
+        ]);
+        if (cancelled) return;
+        setEntries(rows as JournalEntry[]);
+        const names = (Array.isArray(branches) ? branches : [])
+          .filter((b) => b.is_active !== false)
+          .map((b) => (isAr ? b.name_ar || b.name_en : b.name_en || b.name_ar) || b.code)
+          .filter(Boolean);
+        setBranchNames(names);
+        setFormBranch((prev) => (names.includes(prev) ? prev : names[0] || ''));
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const stop = whenCanvasAuthReady('mahaly-accounts-auth-ready', () => {
+      void run();
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [isAr]);
+
+  const branchFilterOptions = useMemo(
+    () => [allBranchesLabel, ...branchNames],
+    [allBranchesLabel, branchNames],
+  );
+
   const filtered = useMemo(
     () =>
       entries.filter((row) => {
-        if (branch !== 'كل الفروع' && row.branch !== branch) return false;
+        if (branch !== allBranchesLabel && row.branch !== branch) return false;
         if (entryTypeFilter !== 'all' && row.entryType !== entryTypeFilter) return false;
         if (statusFilter !== 'all' && row.status !== statusFilter) return false;
         if (dateFrom && row.date < dateFrom) return false;
@@ -370,7 +248,7 @@ export function JournalEntriesTab({ lang }: { lang: Lang }) {
         }
         return true;
       }),
-    [entries, branch, entryTypeFilter, statusFilter, dateFrom, dateTo, search],
+    [entries, branch, allBranchesLabel, entryTypeFilter, statusFilter, dateFrom, dateTo, search],
   );
 
   const stats = useMemo(() => {
@@ -447,7 +325,7 @@ export function JournalEntriesTab({ lang }: { lang: Lang }) {
     ]);
   };
 
-  const saveEntry = (status: EntryStatus) => {
+  const saveEntry = async (status: EntryStatus) => {
     if (!formDesc.trim()) {
       alert(isAr ? 'يرجى إدخال بيان القيد العام' : 'Please enter general entry description');
       return;
@@ -477,28 +355,46 @@ export function JournalEntriesTab({ lang }: { lang: Lang }) {
         credit: Number(l.credit) || 0,
       })),
     };
-    setEntries([entry, ...entries]);
-    setModalOpen(false);
-    resetForm();
-  };
-
-  const deleteEntry = (id: string) => {
-    if (
-      confirm(isAr ? 'هل أنت متأكد من حذف هذا القيد؟' : 'Are you sure you want to delete this entry?')
-    ) {
-      setEntries(entries.filter((e) => e.id !== id));
+    try {
+      const saved = (await persistJournalEntry(entry, status)) as JournalEntry;
+      setEntries([...entries, saved]);
+      setModalOpen(false);
+      resetForm();
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message || (isAr ? 'فشل حفظ القيد' : 'Failed to save journal entry'));
     }
   };
 
-  const togglePost = (id: string) => {
-    setEntries(
-      entries.map((e) => {
-        if (e.id === id) {
-          return { ...e, status: e.status === 'posted' ? 'draft' : 'posted' };
-        }
-        return e;
-      }),
-    );
+  const deleteEntry = async (id: string) => {
+    if (
+      !await confirmDelete(isAr ? 'هل أنت متأكد من حذف هذا القيد؟' : 'Are you sure you want to delete this entry?')
+    ) {
+      return;
+    }
+    try {
+      await removeJournalEntry(id);
+      setEntries(entries.filter((e) => e.id !== id));
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message || (isAr ? 'فشل حذف القيد' : 'Failed to delete entry'));
+    }
+  };
+
+  const togglePost = async (id: string) => {
+    const current = entries.find((e) => e.id === id);
+    if (!current) return;
+    if (current.status === 'posted') {
+      alert(isAr ? 'لا يمكن إلغاء ترحيل قيد مرحّل من الواجهة' : 'Cannot unpost from UI');
+      return;
+    }
+    try {
+      const saved = (await postJournalEntry(id)) as JournalEntry;
+      setEntries(entries.map((e) => (e.id === id ? saved : e)));
+    } catch (err: any) {
+      console.error(err);
+      alert(err?.message || (isAr ? 'فشل ترحيل القيد' : 'Failed to post entry'));
+    }
   };
 
   const typeLabel = (t: string) =>
@@ -618,7 +514,7 @@ export function JournalEntriesTab({ lang }: { lang: Lang }) {
               onChange={(e) => setBranch(e.target.value)}
               className="w-full bg-slate-50 border border-gray-300 rounded-[8px] py-1.5 px-2.5 text-xs font-bold text-slate-700 outline-none focus:border-[#FF6900]"
             >
-              {BRANCHES.map((b) => (
+              {branchFilterOptions.map((b) => (
                 <option key={b} value={b}>
                   {b}
                 </option>
@@ -895,11 +791,15 @@ export function JournalEntriesTab({ lang }: { lang: Lang }) {
                     onChange={(e) => setFormBranch(e.target.value)}
                     className="w-full bg-white border border-gray-300 rounded p-1.5 text-xs font-bold outline-none focus:border-[#FF6900]"
                   >
-                    {BRANCHES.filter((b) => b !== 'كل الفروع').map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
+                    {branchNames.length === 0 ? (
+                      <option value="">{isAr ? 'لا توجد فروع' : 'No branches'}</option>
+                    ) : (
+                      branchNames.map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
                 <div>

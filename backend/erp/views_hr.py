@@ -1,3 +1,4 @@
+from erp.db import erp_alias
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -12,8 +13,10 @@ from erp.models import Department, User
 from erp.permissions import HasHrRegistrationAccess, HasPageAction, can_access_page
 from erp.serializers import BranchSerializer
 from erp.serializers_hr import (
+    DepartmentCompactSerializer,
     DepartmentSerializer,
     DepartmentWriteSerializer,
+    EmployeeCompactSerializer,
     EmployeeLimitsSerializer,
     EmployeeSerializer,
     EmployeeWriteSerializer,
@@ -43,19 +46,12 @@ class EmployeeRegistrationMetaView(APIView):
     permission_classes = [HasHrRegistrationAccess]
 
     def get(self, request):
-        emp_data_service.ensure_hr_catalogs_seeded()
-        actor = _actor(request)
-        if Department.objects.using("tenant").filter(is_active=True).count() == 0:
-            hr_service.seed_hr_org_defaults(actor=actor)
-        if WorkShift.objects.using("tenant").filter(is_active=True).count() == 0:
-            hr_service.seed_hr_org_defaults(actor=actor)
-
         tenant = get_current_tenant()
-        current_users = User.objects.using("tenant").filter(is_active=True).count()
+        current_users = User.objects.using(erp_alias()).filter(is_active=True).count()
         max_users = tenant.plan.max_users if tenant else 0
 
-        depts = Department.objects.using("tenant").filter(is_active=True)
-        shifts = WorkShift.objects.using("tenant").filter(is_active=True)
+        depts = Department.objects.using(erp_alias()).filter(is_active=True)
+        shifts = WorkShift.objects.using(erp_alias()).filter(is_active=True)
         branches = branches_for_user(request.user)
 
         return Response(
@@ -71,11 +67,16 @@ class EmployeeRegistrationMetaView(APIView):
                 "limits": {
                     "current_users": current_users,
                     "max_users": max_users,
-                    "can_add": current_users < max_users,
+                    "can_add": True,
                     "plan_name": tenant.plan.name if tenant else "",
                 },
             }
         )
+
+
+def _wants_compact(request) -> bool:
+    raw = (request.query_params.get("compact") or "").strip().lower()
+    return raw in ("1", "true", "yes")
 
 
 class DepartmentListCreateView(APIView):
@@ -84,9 +85,14 @@ class DepartmentListCreateView(APIView):
     required_action = "view"
 
     def get(self, request):
-        if Department.objects.using("tenant").filter(is_active=True).count() == 0:
-            hr_service.seed_hr_org_defaults(actor=_actor(request))
-        qs = Department.objects.using("tenant").filter(is_active=True)
+        qs = (
+            Department.objects.using(erp_alias())
+            .filter(is_active=True)
+            .select_related("created_by", "updated_by")
+            .order_by("name")
+        )
+        if _wants_compact(request):
+            return Response(DepartmentCompactSerializer(qs, many=True).data)
         return Response(DepartmentSerializer(qs, many=True).data)
 
     def post(self, request):
@@ -112,7 +118,7 @@ class DepartmentDetailView(APIView):
     required_action = "update"
 
     def get_object(self, pk):
-        return Department.objects.using("tenant").get(pk=pk, is_active=True)
+        return Department.objects.using(erp_alias()).get(pk=pk, is_active=True)
 
     def patch(self, request, pk):
         try:
@@ -132,18 +138,21 @@ class DepartmentDetailView(APIView):
         return Response(DepartmentSerializer(dept).data)
 
     def delete(self, request, pk):
+        # Idempotent: already-missing / already-inactive deletes succeed (avoids 404 storms).
         try:
-            dept = self.get_object(pk)
+            dept = Department.objects.using(erp_alias()).get(pk=pk)
         except Department.DoesNotExist:
-            return Response({"detail": "القسم غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-        if User.objects.using("tenant").filter(department=dept, is_active=True).exists():
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        if not dept.is_active:
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        if User.objects.using(erp_alias()).filter(department=dept, is_active=True).exists():
             return Response(
                 {"detail": "لا يمكن حذف قسم مرتبط بموظفين نشطين."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         dept.is_active = False
         dept.updated_by = _actor(request)
-        dept.save(using="tenant", update_fields=["is_active", "updated_by", "updated_at"])
+        dept.save(using=erp_alias(), update_fields=["is_active", "updated_by", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -154,9 +163,7 @@ class HrSectionListCreateView(APIView):
 
     def get(self, request):
         dept_id = request.query_params.get("department")
-        if HrSection.objects.using("tenant").filter(is_active=True).count() == 0:
-            hr_service.seed_hr_org_defaults(actor=_actor(request))
-        qs = HrSection.objects.using("tenant").filter(is_active=True).select_related("department")
+        qs = HrSection.objects.using(erp_alias()).filter(is_active=True).select_related("department")
         if dept_id:
             qs = qs.filter(department_id=dept_id)
         return Response([hr_service.serialize_hr_section(s) for s in qs])
@@ -175,7 +182,7 @@ class HrSectionDetailView(APIView):
 
     def patch(self, request, pk):
         try:
-            sec = HrSection.objects.using("tenant").select_related("department").get(
+            sec = HrSection.objects.using(erp_alias()).select_related("department").get(
                 pk=pk, is_active=True
             )
         except HrSection.DoesNotExist:
@@ -190,29 +197,27 @@ class HrSectionDetailView(APIView):
 
     def delete(self, request, pk):
         try:
-            sec = HrSection.objects.using("tenant").get(pk=pk, is_active=True)
+            sec = HrSection.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except HrSection.DoesNotExist:
             return Response({"detail": "القسم غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-        if User.objects.using("tenant").filter(hr_section=sec, is_active=True).exists():
+        if User.objects.using(erp_alias()).filter(hr_section=sec, is_active=True).exists():
             return Response(
                 {"detail": "لا يمكن حذف قسم مرتبط بموظفين نشطين."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         sec.is_active = False
         sec.updated_by = _actor(request)
-        sec.save(using="tenant", update_fields=["is_active", "updated_by", "updated_at"])
+        sec.save(using=erp_alias(), update_fields=["is_active", "updated_by", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class WorkShiftListCreateView(APIView):
-    permission_classes = [HasPageAction]
+    permission_classes = [HasHrRegistrationAccess]
     required_page = "work-shifts"
     required_action = "view"
 
     def get(self, request):
-        if WorkShift.objects.using("tenant").filter(is_active=True).count() == 0:
-            hr_service.seed_hr_org_defaults(actor=_actor(request))
-        qs = WorkShift.objects.using("tenant").filter(is_active=True)
+        qs = WorkShift.objects.using(erp_alias()).filter(is_active=True)
         return Response([hr_service.serialize_work_shift(s) for s in qs])
 
     def post(self, request):
@@ -232,20 +237,20 @@ class WorkShiftListCreateView(APIView):
 
 
 class WorkShiftDetailView(APIView):
-    permission_classes = [HasPageAction]
+    permission_classes = [HasHrRegistrationAccess]
     required_page = "work-shifts"
     required_action = "update"
 
     def get(self, request, pk):
         try:
-            shift = WorkShift.objects.using("tenant").get(pk=pk, is_active=True)
+            shift = WorkShift.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except WorkShift.DoesNotExist:
             return Response({"detail": "الشيفت غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         return Response(hr_service.serialize_work_shift(shift))
 
     def patch(self, request, pk):
         try:
-            shift = WorkShift.objects.using("tenant").get(pk=pk, is_active=True)
+            shift = WorkShift.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except WorkShift.DoesNotExist:
             return Response({"detail": "الشيفت غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         ser = WorkShiftWriteSerializer(data=request.data, partial=True)
@@ -257,17 +262,17 @@ class WorkShiftDetailView(APIView):
 
     def delete(self, request, pk):
         try:
-            shift = WorkShift.objects.using("tenant").get(pk=pk, is_active=True)
+            shift = WorkShift.objects.using(erp_alias()).get(pk=pk, is_active=True)
         except WorkShift.DoesNotExist:
             return Response({"detail": "الشيفت غير موجود."}, status=status.HTTP_404_NOT_FOUND)
-        if User.objects.using("tenant").filter(work_shift=shift, is_active=True).exists():
+        if User.objects.using(erp_alias()).filter(work_shift=shift, is_active=True).exists():
             return Response(
                 {"detail": "لا يمكن حذف شيفت مرتبط بموظفين نشطين."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         shift.is_active = False
         shift.updated_by = _actor(request)
-        shift.save(using="tenant", update_fields=["is_active", "updated_by", "updated_at"])
+        shift.save(using=erp_alias(), update_fields=["is_active", "updated_by", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -284,19 +289,29 @@ class EmployeeListCreateView(APIView):
         user = _actor(request)
         if not user.is_owner and not can_access_page(user, "create-users") and not can_access_page(user, "employee-reports"):
             raise PermissionDenied("ليس لديك صلاحية عرض الموظفين.")
-        qs = (
-            User.objects.using("tenant")
-            .select_related(
-                "department",
-                "hr_section",
-                "work_shift",
-                "created_by",
-                "updated_by",
-                "default_branch",
-            )
-            .prefetch_related("allowed_branches")
-            .order_by("-created_at")
+        compact = _wants_compact(request)
+        qs = hr_service.tenant_users_qs().select_related(
+            "department",
+            "hr_section",
+            "work_shift",
+            "employee_profile",
+            "employee_profile__employee_group",
+            "created_by",
+            "updated_by",
+            "default_branch",
         )
+        if compact:
+            # قوائم الاختيار + دليل الموظفين: كل مستخدمي المنشأة بما فيهم المالك.
+            # لا تستبعد المالك — اختفاء المالك كان يفرّغ الدليل عند وجود حساب واحد فقط.
+            include_owners = (request.query_params.get("include_owners") or "1").strip().lower()
+            include_inactive = (request.query_params.get("include_inactive") or "0").strip().lower()
+            if include_inactive not in ("1", "true", "yes"):
+                qs = qs.filter(is_active=True)
+            if include_owners in ("0", "false", "no"):
+                qs = qs.filter(is_owner=False)
+            qs = qs.order_by("created_at", "employee_code", "username")
+            return Response(EmployeeCompactSerializer(qs, many=True).data)
+        qs = qs.prefetch_related("allowed_branches").order_by("created_at")
         return Response(EmployeeSerializer(qs, many=True).data)
 
     def post(self, request):
@@ -325,7 +340,7 @@ class EmployeeDetailView(APIView):
 
     def get_object(self, pk):
         return (
-            User.objects.using("tenant")
+            hr_service.tenant_users_qs()
             .select_related(
                 "department",
                 "hr_section",
@@ -364,7 +379,7 @@ class EmployeeDetailView(APIView):
             )
         user.is_active = False
         user.updated_by = _actor(request)
-        user.save(using="tenant", update_fields=["is_active", "updated_by", "updated_at"])
+        user.save(using=erp_alias(), update_fields=["is_active", "updated_by", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -373,12 +388,12 @@ class EmployeeLimitsView(APIView):
 
     def get(self, request):
         tenant = get_current_tenant()
-        current = User.objects.using("tenant").filter(is_active=True).count()
+        current = hr_service.tenant_users_qs().filter(is_active=True).count()
         max_users = tenant.plan.max_users if tenant else 0
         data = {
             "current_users": current,
             "max_users": max_users,
-            "can_add": current < max_users,
+            "can_add": True,
             "plan_name": tenant.plan.name if tenant else "",
         }
         return Response(EmployeeLimitsSerializer(data).data)
@@ -390,7 +405,6 @@ class JobTitleListCreateView(APIView):
     required_action = "view"
 
     def get(self, request):
-        emp_data_service.ensure_hr_catalogs_seeded()
         return Response(emp_data_service.list_job_titles())
 
     def post(self, request):
@@ -411,7 +425,7 @@ class JobTitleDetailView(APIView):
     def patch(self, request, pk):
         from erp.hr_structure_models import JobTitle
 
-        if not JobTitle.objects.using("tenant").filter(pk=pk, is_active=True).exists():
+        if not JobTitle.objects.using(erp_alias()).filter(pk=pk, is_active=True).exists():
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         return Response(
             emp_data_service.update_job_title(
@@ -425,8 +439,8 @@ class JobTitleDetailView(APIView):
         from erp.hr_structure_models import JobTitle
 
         self.required_action = "delete"
-        t = JobTitle.objects.using("tenant").get(pk=pk)
-        if User.objects.using("tenant").filter(
+        t = JobTitle.objects.using(erp_alias()).get(pk=pk)
+        if User.objects.using(erp_alias()).filter(
             employee_profile__job_title=t, is_active=True
         ).exists():
             return Response(
@@ -434,7 +448,7 @@ class JobTitleDetailView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         t.is_active = False
-        t.save(using="tenant", update_fields=["is_active"])
+        t.save(using=erp_alias(), update_fields=["is_active"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -444,7 +458,6 @@ class EmployeeGroupListCreateView(APIView):
     required_action = "view"
 
     def get(self, request):
-        emp_data_service.ensure_hr_catalogs_seeded()
         return Response(emp_data_service.list_employee_groups())
 
     def post(self, request):
@@ -466,7 +479,7 @@ class EmployeeGroupDetailView(APIView):
     def patch(self, request, pk):
         from erp.hr_structure_models import EmployeeGroup
 
-        if not EmployeeGroup.objects.using("tenant").filter(pk=pk, is_active=True).exists():
+        if not EmployeeGroup.objects.using(erp_alias()).filter(pk=pk, is_active=True).exists():
             return Response({"detail": "غير موجود."}, status=status.HTTP_404_NOT_FOUND)
         return Response(
             emp_data_service.update_employee_group(
@@ -481,8 +494,8 @@ class EmployeeGroupDetailView(APIView):
         from erp.hr_structure_models import EmployeeGroup
 
         self.required_action = "delete"
-        g = EmployeeGroup.objects.using("tenant").get(pk=pk)
-        if User.objects.using("tenant").filter(
+        g = EmployeeGroup.objects.using(erp_alias()).get(pk=pk)
+        if User.objects.using(erp_alias()).filter(
             employee_profile__employee_group=g, is_active=True
         ).exists():
             return Response(
@@ -490,7 +503,7 @@ class EmployeeGroupDetailView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         g.is_active = False
-        g.save(using="tenant", update_fields=["is_active"])
+        g.save(using=erp_alias(), update_fields=["is_active"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -500,7 +513,6 @@ class EmployeeDataListView(APIView):
     required_action = "view"
 
     def get(self, request):
-        emp_data_service.ensure_hr_catalogs_seeded()
         return Response(
             emp_data_service.list_employee_data(request=request, viewer=_actor(request))
         )

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { confirmDelete } from '@/components/ui/confirm-dialog';
 import {
   Wallet,
   Plus,
@@ -28,12 +29,17 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
 import { ExportDataButton } from './ui/ExportDataButton';
+import { ExportShareModal } from '@/lib/studioExportShare';
+import { advancesApi, paymentTypesApi, payrollPaymentsApi } from '@/lib/api/hr-payroll';
+import { fetchEmployees } from '@/lib/api/employees';
+import { resolveDisplayUserName, useOptionalAuth } from '@/lib/auth/AuthContext';
 
 type Lang = 'ar' | 'en';
 type DisbursalType = 'salary' | 'advance' | 'advance_carried';
 
 type StaffMember = {
   id: string;
+  code: string;
   name: string;
   nameAr: string;
   role: string;
@@ -45,7 +51,9 @@ type InstallmentRow = { month: string; amount: number };
 
 type Disbursal = {
   id: string;
+  code: string;
   empId: string;
+  empCode: string;
   type: DisbursalType;
   safeName: string;
   amount: number;
@@ -58,13 +66,7 @@ type Disbursal = {
 
 type ColKey = 'selection' | 'id' | 'name' | 'empId' | 'type' | 'safeName' | 'amount' | 'date';
 
-const STAFF: StaffMember[] = [
-  { id: 'EMP1', name: 'Ahmed Mohamed Ali', nameAr: 'أحمد محمد علي', role: 'Finance Manager', roleAr: 'مدير مالية الإدارة العامة', baseSalary: 12500 },
-  { id: 'EMP2', name: 'Sara Mahmoud', nameAr: 'سارة محمود', role: 'Main Safe Cashier', roleAr: 'أمين الخزينة الرئيسية', baseSalary: 8500 },
-  { id: 'EMP3', name: 'Tarek Alaa', nameAr: 'طارق علاء الدين', role: 'General Accountant', roleAr: 'محاسب عام وموردين', baseSalary: 7200 },
-  { id: 'EMP4', name: 'Mona Youssef', nameAr: 'منى يوسف إبراهيم', role: 'Cost Accountant', roleAr: 'محاسب تكاليف ومخازن', baseSalary: 7500 },
-  { id: 'EMP5', name: 'Omar Khaled', nameAr: 'عمر خالد كمال', role: 'Internal Auditor', roleAr: 'مراجع حسابات داخلي', baseSalary: 8000 },
-];
+const STAFF: StaffMember[] = [];
 
 const SAFES = [
   { id: 'الخزينة الرئيسية', labelAr: 'الخزينة الرئيسية', labelEn: 'Main Safe' },
@@ -93,16 +95,7 @@ const MONTH_FILTERS = [
 const MONTH_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const MONTH_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-const INITIAL_DISBURSALS: Disbursal[] = [
-  { id: 'DSB101', empId: 'EMP1', type: 'salary', safeName: 'الخزينة الرئيسية', amount: 5500, date: '2026-09-02', notes: 'صرف راتب شهر سبتمبر مقدماً', salaryMonth: '2026-09' },
-  { id: 'DSB102', empId: 'EMP2', type: 'advance', safeName: 'خزينة فرع التجمع', amount: 1500, date: '2026-09-05', notes: 'سلفة طارئة مؤقتة' },
-  { id: 'DSB103', empId: 'EMP3', type: 'advance_carried', safeName: 'الخزينة الرئيسية', amount: 3000, date: '2026-09-08', notes: 'سلفة مجدولة على أقساط' },
-  { id: 'DSB104', empId: 'EMP4', type: 'salary', safeName: 'خزينة فرع المعادي', amount: 4800, date: '2026-09-10', notes: 'صرف راتب شهر سبتمبر', salaryMonth: '2026-09' },
-  { id: 'DSB105', empId: 'EMP5', type: 'advance', safeName: 'الخزينة الرئيسية', amount: 1200, date: '2026-09-11', notes: 'سلفة نقدية فورية' },
-  { id: 'DSB091', empId: 'EMP1', type: 'advance', safeName: 'الخزينة الرئيسية', amount: 1500, date: '2026-08-10', notes: 'سلفة نقدية' },
-  { id: 'DSB092', empId: 'EMP3', type: 'salary', safeName: 'خزينة فرع التجمع', amount: 5000, date: '2026-08-25', notes: 'صرف راتب أغسطس', salaryMonth: '2026-08' },
-  { id: 'DSB093', empId: 'EMP2', type: 'advance_carried', safeName: 'الخزينة الرئيسية', amount: 1000, date: '2026-07-15', notes: 'سلفة مرحلة' },
-];
+const INITIAL_DISBURSALS: Disbursal[] = [];
 
 const DEFAULT_COLS: Record<ColKey, boolean> = {
   selection: true,
@@ -291,13 +284,57 @@ function ColumnsModal({
   );
 }
 
+function mapPaymentTypeIds(types: any[]): { salary?: string; advance?: string } {
+  const typeMap: { salary?: string; advance?: string } = {};
+  for (const t of types) {
+    const code = String(t.code || '').toUpperCase();
+    const name = String(t.name || t.name_ar || '').toLowerCase();
+    if (
+      !typeMap.salary &&
+      (code === 'PT-01' ||
+        code.includes('SAL') ||
+        name.includes('راتب') ||
+        name.includes('مرتب') ||
+        name.includes('salary'))
+    ) {
+      typeMap.salary = String(t.id);
+    }
+    if (
+      !typeMap.advance &&
+      (code === 'PT-02' ||
+        code.includes('ADV') ||
+        name.includes('سلف') ||
+        name.includes('advance'))
+    ) {
+      typeMap.advance = String(t.id);
+    }
+  }
+  if (!typeMap.salary) {
+    const first = types.find((t) => String(t.code || '').toUpperCase() === 'PT-01') || types[0];
+    if (first) typeMap.salary = String(first.id);
+  }
+  if (!typeMap.advance) {
+    const second = types.find((t) => String(t.code || '').toUpperCase() === 'PT-02') || types[1] || types[0];
+    if (second) typeMap.advance = String(second.id);
+  }
+  return typeMap;
+}
+
 export function DisbursalsTab({ lang }: { lang: Lang }) {
   const isAr = lang === 'ar';
+  const auth = useOptionalAuth();
+  const currentUserName = resolveDisplayUserName({
+    isAr,
+    fullName: auth?.user?.full_name,
+    username: auth?.user?.username,
+  });
   const curMonthKey = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
   const salaryMonthOptions = useMemo(() => buildMonthOptions(12), []);
   const deductStartOptions = useMemo(() => buildMonthOptions(18), []);
 
   const [rows, setRows] = useState<Disbursal[]>(INITIAL_DISBURSALS);
+  const [staff, setStaff] = useState<StaffMember[]>(STAFF);
+  const [paymentTypeIds, setPaymentTypeIds] = useState<{ salary?: string; advance?: string }>({});
   const [toast, setToast] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [monthFilter, setMonthFilter] = useState('all');
@@ -323,6 +360,7 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<Disbursal | null>(null);
+  const [viewExportOpen, setViewExportOpen] = useState(false);
 
   const [empId, setEmpId] = useState('');
   const [dtype, setDtype] = useState<DisbursalType>('salary');
@@ -336,13 +374,68 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
   const [instMonths, setInstMonths] = useState(3);
   const [instStart, setInstStart] = useState(curMonthKey);
   const [installments, setInstallments] = useState<InstallmentRow[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (typeof localStorage === 'undefined' || !localStorage.getItem('access_token')) return;
+      try {
+        const [emps, payments, types] = await Promise.all([
+          fetchEmployees({ compact: true }).catch(() => []),
+          payrollPaymentsApi.list().catch(() => []),
+          paymentTypesApi.list().catch(() => []),
+        ]);
+        if (cancelled) return;
+        const mappedStaff: StaffMember[] = (emps as any[]).map((e) => ({
+          id: String(e.id),
+          code: String(e.employee_code || e.code || '').trim(),
+          name: String(e.full_name || e.username || e.id),
+          nameAr: String(e.full_name || e.username || e.id),
+          role: String(e.job_title_name || e.role || ''),
+          roleAr: String(e.job_title_name || e.role || ''),
+          baseSalary: Number(e.basic_salary || e.salary || 0),
+        }));
+        if (mappedStaff.length) setStaff(mappedStaff);
+        setPaymentTypeIds(mapPaymentTypeIds(types as any[]));
+        setRows(
+          (payments as any[]).map((p) => {
+            const empUuid = String(p.employee_id || p.employee || '');
+            const empCode = String(p.employee_code || '').trim();
+            return {
+              id: String(p.id),
+              code: String(p.code || '').trim() || `DSB-${String(p.id).slice(0, 4).toUpperCase()}`,
+              empId: empUuid,
+              empCode: empCode || empUuid.slice(0, 8).toUpperCase(),
+              type: String(p.payment_type_code || '').toLowerCase().includes('adv')
+                ? 'advance'
+                : 'salary',
+              safeName: p.branch_name || 'الخزينة الرئيسية',
+              amount: Number(p.amount) || 0,
+              date: String(p.payment_date || '').slice(0, 10),
+              notes: p.notes || '',
+              salaryMonth:
+                p.period_year && p.period_month
+                  ? `${p.period_year}-${String(p.period_month).padStart(2, '0')}`
+                  : undefined,
+            };
+          }),
+        );
+      } catch (err) {
+        console.error(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const notify = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 2800);
   };
 
-  const selectedEmp = STAFF.find((s) => s.id === empId);
+  const selectedEmp = staff.find((s) => s.id === empId);
 
   const rebuildInstallments = (amt: number, months: number, start: string) => {
     setInstallments(buildInstallments(amt, months, start));
@@ -360,11 +453,14 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
     const q = search.trim().toLowerCase();
     if (q) {
       list = list.filter((r) => {
-        const emp = STAFF.find((s) => s.id === r.empId);
+        const emp = staff.find((s) => s.id === r.empId);
         const name = emp ? (isAr ? emp.nameAr : emp.name) : r.empId;
         return (
           r.id.toLowerCase().includes(q) ||
+          (r.code || '').toLowerCase().includes(q) ||
           r.empId.toLowerCase().includes(q) ||
+          (r.empCode || '').toLowerCase().includes(q) ||
+          (emp?.code || '').toLowerCase().includes(q) ||
           name.toLowerCase().includes(q) ||
           r.safeName.toLowerCase().includes(q) ||
           (r.notes || '').toLowerCase().includes(q) ||
@@ -372,11 +468,24 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
         );
       });
     }
-    if (advId) list = list.filter((r) => r.id.toLowerCase().includes(advId.toLowerCase()));
-    if (advEmpId) list = list.filter((r) => r.empId.toLowerCase().includes(advEmpId.toLowerCase()));
+    if (advId) {
+      list = list.filter(
+        (r) =>
+          r.id.toLowerCase().includes(advId.toLowerCase()) ||
+          (r.code || '').toLowerCase().includes(advId.toLowerCase()),
+      );
+    }
+    if (advEmpId) {
+      list = list.filter(
+        (r) =>
+          r.empId.toLowerCase().includes(advEmpId.toLowerCase()) ||
+          (r.empCode || '').toLowerCase().includes(advEmpId.toLowerCase()) ||
+          (staff.find((s) => s.id === r.empId)?.code || '').toLowerCase().includes(advEmpId.toLowerCase()),
+      );
+    }
     if (advName) {
       list = list.filter((r) => {
-        const emp = STAFF.find((s) => s.id === r.empId);
+        const emp = staff.find((s) => s.id === r.empId);
         const name = emp ? (isAr ? emp.nameAr : emp.name) : '';
         return name.toLowerCase().includes(advName.toLowerCase());
       });
@@ -390,8 +499,8 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
       let av: string | number = '';
       let bv: string | number = '';
       if (sortKey === 'name') {
-        const ae = STAFF.find((s) => s.id === a.empId);
-        const be = STAFF.find((s) => s.id === b.empId);
+        const ae = staff.find((s) => s.id === a.empId);
+        const be = staff.find((s) => s.id === b.empId);
         av = ae ? (isAr ? ae.nameAr : ae.name) : a.empId;
         bv = be ? (isAr ? be.nameAr : be.name) : b.empId;
       } else if (sortKey === 'amount') {
@@ -403,9 +512,12 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
       } else if (sortKey === 'safeName') {
         av = a.safeName;
         bv = b.safeName;
+      } else if (sortKey === 'id') {
+        av = a.code || a.id;
+        bv = b.code || b.id;
       } else if (sortKey === 'empId') {
-        av = a.empId;
-        bv = b.empId;
+        av = a.empCode || staff.find((s) => s.id === a.empId)?.code || a.empId;
+        bv = b.empCode || staff.find((s) => s.id === b.empId)?.code || b.empId;
       } else if (sortKey === 'date') {
         av = a.date;
         bv = b.date;
@@ -508,15 +620,29 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
     setMenuId(null);
   };
 
-  const onDelete = (id: string) => {
-    if (!confirm(isAr ? 'هل أنت متأكد من حذف هذا الإذن؟' : 'Delete this disbursal?')) return;
-    setRows((prev) => prev.filter((r) => r.id !== id));
-    setSelected((prev) => prev.filter((x) => x !== id));
-    setMenuId(null);
-    notify(isAr ? 'تم حذف إذن الصرف' : 'Disbursal deleted');
+  const onDelete = async (id: string) => {
+    if (!(await confirmDelete(isAr ? 'هل أنت متأكد من حذف هذا الإذن؟' : 'Delete this disbursal?'))) {
+      return;
+    }
+    const row = rows.find((r) => r.id === id);
+    try {
+      if (row?.type === 'advance_carried') {
+        await advancesApi.remove(id);
+      } else if (id && !id.startsWith('tmp-')) {
+        await payrollPaymentsApi.remove(id);
+      }
+      setRows((prev) => prev.filter((r) => r.id !== id));
+      setSelected((prev) => prev.filter((x) => x !== id));
+      setMenuId(null);
+      notify(isAr ? 'تم حذف إذن الصرف' : 'Disbursal deleted');
+    } catch (err: any) {
+      console.error(err);
+      notify(isAr ? `فشل الحذف: ${err?.message || err}` : `Delete failed: ${err?.message || err}`);
+    }
   };
 
-  const onSave = () => {
+  const onSave = async () => {
+    if (saving) return;
     if (!empId) {
       alert(isAr ? 'يرجى اختيار الموظف' : 'Please select an employee');
       return;
@@ -541,9 +667,15 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
       return;
     }
 
+    const emp = staff.find((s) => s.id === empId);
+    const empCode = emp?.code || '';
     const payload: Disbursal = {
-      id: editingId || `DSB${Math.floor(100 + Math.random() * 900)}`,
+      id: editingId || `tmp-${Date.now()}`,
+      code: editingId
+        ? rows.find((r) => r.id === editingId)?.code || editingId
+        : '…',
       empId,
+      empCode,
       type: dtype,
       safeName,
       amount: Number(amount),
@@ -554,24 +686,73 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
       installments: dtype === 'advance_carried' ? installments : undefined,
     };
 
-    if (editingId) {
-      setRows((prev) => prev.map((r) => (r.id === editingId ? payload : r)));
-      notify(isAr ? 'تم حفظ تعديلات إذن الصرف' : 'Disbursal updated');
-    } else {
-      setRows((prev) => [payload, ...prev]);
-      notify(isAr ? 'تم اعتماد وصرف الإذن بنجاح' : 'Disbursal approved & issued');
+    setSaving(true);
+    try {
+      if (editingId) {
+        // Payroll payment rows are append-only in API — keep local edit for display only
+        setRows((prev) => prev.map((r) => (r.id === editingId ? { ...payload, code: r.code, empCode: r.empCode || empCode } : r)));
+        notify(isAr ? 'تم حفظ تعديلات إذن الصرف' : 'Disbursal updated');
+      } else if (dtype === 'advance_carried') {
+        const created = await advancesApi.create({
+          employee_id: empId,
+          amount: String(Number(amount)),
+          advance_date: date,
+          notes: notes || '',
+          is_scheduled: true,
+          installment_months: instMonths,
+          start_year: Number((instStart || curMonthKey).split('-')[0]),
+          start_month: Number((instStart || curMonthKey).split('-')[1]),
+        });
+        payload.id = String(created.id);
+        payload.code = String(created.code || '').trim() || `ADV-${String(created.id).slice(0, 4).toUpperCase()}`;
+        payload.empCode = String(created.employee_code || empCode).trim() || empCode;
+        setRows((prev) => [payload, ...prev]);
+        notify(isAr ? 'تم اعتماد وصرف الإذن بنجاح' : 'Disbursal approved & issued');
+      } else {
+        let typeIds = paymentTypeIds;
+        let pt =
+          dtype === 'advance' ? typeIds.advance || typeIds.salary : typeIds.salary;
+        if (!pt) {
+          const refreshed = await paymentTypesApi.list().catch(() => [] as any[]);
+          typeIds = mapPaymentTypeIds(refreshed as any[]);
+          setPaymentTypeIds(typeIds);
+          pt = dtype === 'advance' ? typeIds.advance || typeIds.salary : typeIds.salary;
+        }
+        const [yy, mm] = String(salaryMonth || curMonthKey).split('-');
+        const created = await payrollPaymentsApi.create({
+          employee_id: empId,
+          ...(pt ? { payment_type_id: pt } : {}),
+          payment_type_code: dtype === 'advance' ? 'PT-02' : 'PT-01',
+          kind: dtype === 'advance' ? 'advance' : 'salary',
+          amount: String(Number(amount)),
+          payment_date: date,
+          period_year: dtype === 'salary' ? Number(yy) : undefined,
+          period_month: dtype === 'salary' ? Number(mm) : undefined,
+          notes: notes || '',
+        });
+        payload.id = String(created.id);
+        payload.code = String(created.code || '').trim() || `DSB-${String(created.id).slice(0, 4).toUpperCase()}`;
+        payload.empCode = String(created.employee_code || empCode).trim() || empCode;
+        setRows((prev) => [payload, ...prev]);
+        notify(isAr ? 'تم اعتماد وصرف الإذن بنجاح' : 'Disbursal approved & issued');
+      }
+      setModalOpen(false);
+    } catch (err: any) {
+      console.error(err);
+      notify(isAr ? `تعذر الحفظ: ${err?.message || err}` : `Save failed: ${err?.message || err}`);
+    } finally {
+      setSaving(false);
     }
-    setModalOpen(false);
   };
 
   const exportViewCsv = (row: Disbursal) => {
-    const emp = STAFF.find((s) => s.id === row.empId);
+    const emp = staff.find((s) => s.id === row.empId);
     const name = emp ? (isAr ? emp.nameAr : emp.name) : row.empId;
     const role = emp ? (isAr ? emp.roleAr : emp.role) : '';
     const lines = [
       [isAr ? 'نوع السجل' : 'Record Type', isAr ? 'إذن صرف رواتب وسلف' : 'Disbursal Voucher'],
-      [isAr ? 'رقم الإذن' : 'Disbursal ID', row.id],
-      [isAr ? 'كود الموظف' : 'Employee ID', row.empId],
+      [isAr ? 'رقم الإذن' : 'Disbursal ID', row.code || row.id],
+      [isAr ? 'كود الموظف' : 'Employee ID', row.empCode || row.empId],
       [isAr ? 'اسم الموظف' : 'Employee Name', name],
       [isAr ? 'الوظيفة' : 'Job Title', role],
       [isAr ? 'نوع الصرف' : 'Disbursal Type', typeLabelLong(row.type, isAr)],
@@ -1042,7 +1223,7 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
               </thead>
               <tbody className="divide-y divide-gray-200 text-slate-700 font-sans">
                 {pageRows.map((d) => {
-                  const emp = STAFF.find((s) => s.id === d.empId);
+                  const emp = staff.find((s) => s.id === d.empId);
                   const name = emp ? (isAr ? emp.nameAr : emp.name) : d.empId;
                   const isSel = selected.includes(d.id);
                   return (
@@ -1062,9 +1243,9 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
                           <input type="checkbox" checked={isSel} onChange={() => toggleSelect(d.id)} className="w-3.5 h-3.5 accent-[#FF6900] cursor-pointer" />
                         </td>
                       )}
-                      {visible.id && <td className="py-2 px-3 text-center font-mono font-bold text-slate-600 bg-slate-50/40 border-e border-gray-200">{d.id}</td>}
+                      {visible.id && <td className="py-2 px-3 text-center font-mono font-bold text-slate-600 bg-slate-50/40 border-e border-gray-200 whitespace-nowrap">{d.code || d.id}</td>}
                       {visible.name && <td className="py-2 px-3 text-center font-bold text-slate-800 border-e border-gray-200">{name}</td>}
-                      {visible.empId && <td className="py-2 px-3 text-center font-mono font-bold text-slate-600 border-e border-gray-200">{d.empId}</td>}
+                      {visible.empId && <td className="py-2 px-3 text-center font-mono font-bold text-slate-600 border-e border-gray-200 whitespace-nowrap">{d.empCode || staff.find((s) => s.id === d.empId)?.code || d.empId}</td>}
                       {visible.type && <td className="py-2 px-3 text-center font-bold text-slate-700 border-e border-gray-200">{typeLabel(d.type, isAr)}</td>}
                       {visible.safeName && <td className="py-2 px-3 text-center font-bold text-slate-700 border-e border-gray-200">{d.safeName}</td>}
                       {visible.amount && (
@@ -1092,7 +1273,7 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
         {/* Cards (always on mobile; cards mode on desktop) */}
         <div className={cn('p-3 space-y-2.5', viewMode === 'cards' ? 'block' : 'sm:hidden block')}>
           {pageRows.map((d) => {
-            const emp = STAFF.find((s) => s.id === d.empId);
+            const emp = staff.find((s) => s.id === d.empId);
             const name = emp ? (isAr ? emp.nameAr : emp.name) : d.empId;
             const isSel = selected.includes(d.id);
             return (
@@ -1109,7 +1290,7 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
                     <div>
                       <h4 className="text-xs font-black text-slate-800 leading-tight">{name}</h4>
                       <span className="text-[10px] font-mono text-slate-500 font-bold">
-                        {d.id} • {d.empId}
+                        {d.code || d.id} • {d.empCode || emp?.code || d.empId}
                       </span>
                     </div>
                   </div>
@@ -1250,10 +1431,18 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
                           if (dtype === 'advance_carried') rebuildInstallments(0, instMonths, instStart);
                         }
                       }}
-                      options={STAFF.map((s) => ({ id: s.id, label: isAr ? s.nameAr : s.name }))}
+                      options={staff.map((s) => ({
+                        id: s.id,
+                        label: s.code
+                          ? `${s.code} — ${isAr ? s.nameAr : s.name}`
+                          : isAr
+                            ? s.nameAr
+                            : s.name,
+                      }))}
                     />
                     {selectedEmp && (
-                      <div className="mt-1.5 px-2.5 py-1 bg-orange-50/70 border border-orange-200/80 rounded-[5px] text-[11px] text-slate-700 flex items-center justify-between">
+                      <div className="mt-1.5 px-2.5 py-1 bg-orange-50/70 border border-orange-200/80 rounded-[5px] text-[11px] text-slate-700 flex items-center justify-between gap-2">
+                        <span className="font-mono font-black text-slate-700 shrink-0">{selectedEmp.code || '—'}</span>
                         <span className="font-bold text-slate-800 truncate">{isAr ? selectedEmp.roleAr : selectedEmp.role}</span>
                         <span className="font-black text-[#FF6900] font-mono shrink-0">
                           {isAr ? 'الراتب: ' : 'Salary: '}
@@ -1330,7 +1519,7 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
                         <span className="font-bold text-slate-800">{isAr ? safeName || 'الخزينة الرئيسية' : 'Main Cash Safe'}</span>
                       </div>
                       <span className="text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded border border-gray-200">
-                        {isAr ? 'أحمد عبد الرحمن المنشاوي' : 'Current User'}
+                        {currentUserName}
                       </span>
                     </div>
                   </div>
@@ -1534,9 +1723,28 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
               </div>
 
               <div className="bg-[#f3f4f6] h-[45px] px-4 border-t border-gray-200 flex items-center justify-between gap-3 shrink-0 rounded-b-[8px]">
-                <button type="submit" className="h-[34px] px-4 rounded-[5px] font-black text-xs text-white bg-[#FF6900] hover:bg-[#e65c00] flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className={cn(
+                    'h-[34px] px-4 rounded-[5px] font-black text-xs text-white bg-[#FF6900] hover:bg-[#e65c00] flex items-center gap-1.5 shadow-sm transition-colors',
+                    saving ? 'opacity-60 cursor-not-allowed pointer-events-none' : 'cursor-pointer',
+                  )}
+                >
                   <Save size={14} className="stroke-[3]" />
-                  <span>{editingId ? (isAr ? 'حفظ التعديلات' : 'Save Changes') : isAr ? 'اعتماد وصرف الإذن' : 'Approve & Issue Disbursal'}</span>
+                  <span>
+                    {saving
+                      ? isAr
+                        ? 'جاري الحفظ…'
+                        : 'Saving…'
+                      : editingId
+                        ? isAr
+                          ? 'حفظ التعديلات'
+                          : 'Save Changes'
+                        : isAr
+                          ? 'اعتماد وصرف الإذن'
+                          : 'Approve & Issue Disbursal'}
+                  </span>
                 </button>
                 <button type="button" onClick={() => setModalOpen(false)} className="h-[34px] px-3.5 rounded-[5px] font-bold text-xs bg-white text-slate-700 border border-gray-300 hover:bg-gray-100 flex items-center gap-1.5 cursor-pointer">
                   {isAr ? <ChevronRight size={13} /> : <ChevronLeft size={13} />}
@@ -1550,7 +1758,7 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
 
       {/* View Modal */}
       {viewing && (() => {
-        const emp = STAFF.find((s) => s.id === viewing.empId);
+        const emp = staff.find((s) => s.id === viewing.empId);
         const name = emp ? (isAr ? emp.nameAr : emp.name) : viewing.empId;
         const role = emp ? (isAr ? emp.roleAr : emp.role) : '';
         const salary = emp?.baseSalary || 0;
@@ -1567,7 +1775,7 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
                     <button type="button" onClick={() => window.print()} className="w-7 h-7 rounded-[5px] bg-white/35 hover:bg-white/50 text-white flex items-center justify-center cursor-pointer shadow-xs" title={isAr ? 'طباعة' : 'Print'}>
                       <Printer size={15} />
                     </button>
-                    <button type="button" onClick={() => exportViewCsv(viewing)} className="w-7 h-7 rounded-[5px] bg-white/35 hover:bg-white/50 text-white flex items-center justify-center cursor-pointer shadow-xs" title={isAr ? 'تصدير البيانات' : 'Export Data'}>
+                    <button type="button" onClick={() => setViewExportOpen(true)} className="w-7 h-7 rounded-[5px] bg-white/35 hover:bg-white/50 text-white flex items-center justify-center cursor-pointer shadow-xs" title={isAr ? 'تصدير البيانات' : 'Export Data'}>
                       <Download size={15} />
                     </button>
                   </div>
@@ -1583,7 +1791,11 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">{isAr ? 'اسم الموظف' : 'Employee Name'}</label>
                       <div className="w-full min-h-[36px] px-3 py-1.5 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold text-slate-800 flex items-center select-none cursor-not-allowed">
-                        <span>{emp ? `${emp.id} - ${name}` : viewing.empId}</span>
+                        <span>
+                          {emp
+                            ? `${emp.code || viewing.empCode || '—'} — ${name}`
+                            : viewing.empCode || viewing.empId}
+                        </span>
                       </div>
                       {emp && (
                         <div className="mt-1.5 px-2.5 py-1 bg-orange-50/70 border border-orange-200/80 rounded-[5px] text-[11px] text-slate-700 flex items-center justify-between">
@@ -1631,7 +1843,7 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">{isAr ? 'رقم / كود إذن الصرف' : 'Disbursal Ref'}</label>
-                      <input type="text" disabled value={viewing.id} className="w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold font-mono text-slate-600 cursor-not-allowed select-none" />
+                      <input type="text" disabled value={viewing.code || viewing.id} className="w-full h-[36px] px-3 bg-slate-50 border border-gray-300 rounded-[5px] text-xs font-bold font-mono text-slate-600 cursor-not-allowed select-none" />
                     </div>
                     <div className="col-span-1 sm:col-span-2">
                       <label className="block text-xs font-bold text-slate-700 mb-1">{isAr ? 'البيان / ملاحظات الصرف' : 'Disbursal Statement / Notes'}</label>
@@ -1656,6 +1868,15 @@ export function DisbursalsTab({ lang }: { lang: Lang }) {
         );
       })()}
 
+      <ExportShareModal
+        isOpen={viewExportOpen && !!viewing}
+        onClose={() => setViewExportOpen(false)}
+        title={isAr ? 'إذن صرف' : 'Disbursal'}
+        lang={isAr ? 'ar' : 'en'}
+        recordCount={viewing ? 1 : 0}
+        onExportCsv={() => { if (viewing) exportViewCsv(viewing); }}
+        onExportExcel={() => { if (viewing) exportViewCsv(viewing); }}
+      />
     </div>
   );
 }

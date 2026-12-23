@@ -199,7 +199,7 @@ export function ExpenseTypesPage() {
     name_ar: form.name_ar,
     name_en: form.name_ar.trim(),
     parent: form.parent || null,
-    code: autoCode && !editing ? undefined : form.code || undefined,
+    code: form.code || codePreview || undefined,
     code_segment: form.code_segment || undefined,
     gl_account: form.gl_account || null,
     cost_center: form.cost_center || null,
@@ -422,9 +422,12 @@ export function ExpenseTypesPage() {
                 ) : null}
               </div>
               <Input
-                value={autoCode && !editing ? codePreview || form.code : form.code}
-                disabled={autoCode && !editing}
-                onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
+                value={form.code || codePreview}
+                disabled={false}
+                onChange={(e) => {
+                  setAutoCode(false);
+                  setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }));
+                }}
                 className="font-mono"
               />
               <p className="text-xs text-slate-500">{t('accounting.codeHelp')}</p>

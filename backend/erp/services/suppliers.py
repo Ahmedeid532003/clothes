@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal
 
 from django.db import transaction
@@ -191,7 +193,7 @@ def seed_supplier_defaults() -> dict:
 
 def supplier_meta() -> dict:
     types = []
-    for row in SupplierType.objects.using("tenant").filter(is_active=True).order_by("code"):
+    for row in SupplierType.objects.using(erp_alias()).filter(is_active=True).order_by("code"):
         types.append(
             {
                 "id": str(row.id),
@@ -205,7 +207,7 @@ def supplier_meta() -> dict:
             }
         )
     groups = []
-    for row in SupplierGroup.objects.using("tenant").filter(is_active=True).order_by("code"):
+    for row in SupplierGroup.objects.using(erp_alias()).filter(is_active=True).order_by("code"):
         groups.append(
             {
                 "id": str(row.id),
@@ -236,7 +238,7 @@ def supplier_meta() -> dict:
 
 def _catalog_rows(model, kind_field: str, choices_class) -> list[dict]:
     rows = []
-    for row in model.objects.using("tenant").filter(is_active=True).order_by("code"):
+    for row in model.objects.using(erp_alias()).filter(is_active=True).order_by("code"):
         kind = getattr(row, kind_field)
         rows.append(
             {
@@ -266,13 +268,13 @@ def resolve_supplier_refs(
     type_row = None
     if supplier_type_id:
         type_row = (
-            SupplierType.objects.using("tenant")
+            SupplierType.objects.using(erp_alias())
             .filter(pk=supplier_type_id, is_active=True)
             .first()
         )
     elif entity_kind:
         type_row = (
-            SupplierType.objects.using("tenant")
+            SupplierType.objects.using(erp_alias())
             .filter(entity_kind=entity_kind, is_active=True)
             .first()
         )
@@ -280,7 +282,7 @@ def resolve_supplier_refs(
             code = next((c for c, k, *_ in DEFAULT_TYPES if k == entity_kind), None)
             if code:
                 type_row = (
-                    SupplierType.objects.using("tenant")
+                    SupplierType.objects.using(erp_alias())
                     .filter(code=code, is_active=True)
                     .first()
                 )
@@ -288,13 +290,13 @@ def resolve_supplier_refs(
     group_row = None
     if supplier_group_id:
         group_row = (
-            SupplierGroup.objects.using("tenant")
+            SupplierGroup.objects.using(erp_alias())
             .filter(pk=supplier_group_id, is_active=True)
             .first()
         )
     elif settlement_mode:
         group_row = (
-            SupplierGroup.objects.using("tenant")
+            SupplierGroup.objects.using(erp_alias())
             .filter(settlement_mode=settlement_mode, is_active=True)
             .first()
         )
@@ -302,7 +304,7 @@ def resolve_supplier_refs(
             code = next((c for c, m, *_ in DEFAULT_GROUPS if m == settlement_mode), None)
             if code:
                 group_row = (
-                    SupplierGroup.objects.using("tenant")
+                    SupplierGroup.objects.using(erp_alias())
                     .filter(code=code, is_active=True)
                     .first()
                 )
@@ -318,30 +320,33 @@ def resolve_supplier_refs(
     return type_row, group_row
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def create_supplier_payment(*, data: dict, user) -> SupplierPayment:
     amount = Decimal(str(data["amount"]))
     if amount <= 0:
         raise ValidationError("مبلغ الدفع يجب أن يكون أكبر من صفر.")
 
     code = (data.get("code") or "").strip() or catalog_service._next_code("SP", SupplierPayment)
-    payment = SupplierPayment.objects.using("tenant").create(
+    payment = SupplierPayment.objects.using(erp_alias()).create(
         code=code,
         supplier_id=data["supplier"],
         amount=amount,
         payment_date=data["payment_date"],
         payment_method=data.get("payment_method", SupplierPayment.PaymentMethod.CASH),
         notes=(data.get("notes") or "").strip(),
+        paper_cheque_number=(data.get("paper_cheque_number") or "").strip(),
+        paper_bank_account_id=data.get("paper_bank_account") or None,
+        paper_due_date=data.get("paper_due_date") or None,
         status=SupplierPayment.Status.DRAFT,
         created_by=user,
     )
     return payment
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def approve_supplier_payment(payment_id, user) -> SupplierPayment:
     payment = (
-        SupplierPayment.objects.using("tenant")
+        SupplierPayment.objects.using(erp_alias())
         .select_for_update()
         .select_related("supplier")
         .get(pk=payment_id)
@@ -349,8 +354,32 @@ def approve_supplier_payment(payment_id, user) -> SupplierPayment:
     if payment.status != SupplierPayment.Status.DRAFT:
         raise ValidationError("لا يمكن اعتماد هذا الإذن.")
 
+    from erp.services import financial_posting as fin_post
+    from erp.services import accounting_treasury as treasury_service
+
+    # Pre-validate treasury / paper BEFORE mutating payment status.
+    # Turso immediate-write patch means failed later steps cannot roll back.
+    paper_methods = {
+        SupplierPayment.PaymentMethod.CHEQUE,
+        SupplierPayment.PaymentMethod.PROMISSORY_NOTE,
+        SupplierPayment.PaymentMethod.OTHER_PAPERS,
+    }
+    method = payment.payment_method or SupplierPayment.PaymentMethod.CASH
+    if method not in paper_methods:
+        treasury = fin_post.resolve_treasury_for_method(method)
+        bal = treasury_service.treasury_balance(treasury.pk)
+        if bal < payment.amount:
+            raise ValidationError(f"رصيد الحساب غير كافٍ. الرصيد الحالي: {bal}")
+    else:
+        # Validate paper fields early (same rules as sync_supplier_payment_paper)
+        number = (payment.paper_cheque_number or "").strip()
+        if not number or not payment.paper_bank_account_id or not payment.paper_due_date:
+            raise ValidationError(
+                "لطرق الشيك وأوراق الدفع: أدخل رقم الورقة والحساب البنكي وتاريخ الاستحقاق."
+            )
+
     entry_code = catalog_service._next_code("SA", SupplierAccountEntry)
-    entry = SupplierAccountEntry.objects.using("tenant").create(
+    entry = SupplierAccountEntry.objects.using(erp_alias()).create(
         code=entry_code,
         supplier=payment.supplier,
         entry_type=SupplierAccountEntry.EntryType.CREDIT,
@@ -362,18 +391,21 @@ def approve_supplier_payment(payment_id, user) -> SupplierPayment:
     payment.approved_by = user
     payment.approved_at = timezone.now()
     payment.save(
-        using="tenant",
+        using=erp_alias(),
         update_fields=["status", "account_entry", "approved_by", "approved_at"],
     )
     sync_supplier_payment_paper(payment, user)
+
+    # Treasury out + AP JE (idempotent; skipped on re-approve via status guard)
+    fin_post.post_supplier_payment_financials(payment=payment, user=user)
     return payment
 
 
-@transaction.atomic(using="tenant")
+@transaction.atomic(using=erp_alias())
 def cancel_supplier_payment(payment_id) -> SupplierPayment:
-    payment = SupplierPayment.objects.using("tenant").select_for_update().get(pk=payment_id)
+    payment = SupplierPayment.objects.using(erp_alias()).select_for_update().get(pk=payment_id)
     if payment.status == SupplierPayment.Status.APPROVED:
         raise ValidationError("لا يمكن إلغاء إذن دفع معتمد.")
     payment.status = SupplierPayment.Status.CANCELLED
-    payment.save(using="tenant", update_fields=["status"])
+    payment.save(using=erp_alias(), update_fields=["status"])
     return payment

@@ -14,7 +14,7 @@ export type HrSectionDto = {
 
 export function fetchHrSections(departmentId?: string) {
   const q = departmentId ? `?department=${departmentId}` : '';
-  return apiFetch<HrSectionDto[]>(`/hr/sections${q}`);
+  return apiFetch<HrSectionDto[]>(`/hr/sections/${q}`);
 }
 
 export function createHrSection(body: {

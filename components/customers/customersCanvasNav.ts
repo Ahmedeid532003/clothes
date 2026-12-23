@@ -1,4 +1,4 @@
-/** ERP customer tabs ↔ customers-v13 sub-tabs (AI Studio customers module). */
+/** ERP customer tabs ↔ customers-v13 sub-tabs (Kipu customers module). */
 
 export const CUSTOMERS_CANVAS_TABS = [
   'customer-categories',

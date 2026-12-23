@@ -89,6 +89,8 @@ export type EmployeeRegistrationModalProps = {
   identityTypes?: any[];
   financialSettings?: any[];
   lang?: 'en' | 'ar';
+  suggestedCode?: string;
+  currentUserName?: string;
 };
 
 export function EmployeeRegistrationModal({
@@ -104,6 +106,8 @@ export function EmployeeRegistrationModal({
   identityTypes = [],
   financialSettings = [],
   lang = 'ar',
+  suggestedCode = '',
+  currentUserName = '',
 }: EmployeeRegistrationModalProps) {
   return e.jsx(Yj, {
     isOpen,
@@ -118,6 +122,8 @@ export function EmployeeRegistrationModal({
     identityTypes,
     financialSettings,
     lang,
+    suggestedCode,
+    currentUserName,
   });
 }
 

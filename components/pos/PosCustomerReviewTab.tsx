@@ -586,7 +586,7 @@ function groupPurchaseItems(rows: CustomerPurchaseItem[]) {
       });
     }
   }
-  return Array.from(map.values()).sort((a, b) => b.sale_date.localeCompare(a.sale_date));
+  return Array.from(map.values()).sort((a, b) => a.sale_date.localeCompare(b.sale_date));
 }
 
 function fmtSaleDate(iso: string) {

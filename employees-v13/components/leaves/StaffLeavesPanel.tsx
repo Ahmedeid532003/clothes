@@ -1,20 +1,55 @@
 /**
- * Studio Staff Leaves & Permissions panel host (CSP-safe, no eval).
+ * Studio Staff Leaves & Permissions panel — Turso-backed via leaves API.
  */
-import React from 'react';
-import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Plus, X, Search, Download, Settings2, LayoutGrid, List, Calendar, Check, Minus,
-  Filter, CalendarRange, ChevronDown, Eye, Pencil, Trash2, ChevronLeft,
-  ArrowLeft, ArrowRight, Calculator, Building2, Save, Printer, ArrowUpDown, ArrowUp,
-  ArrowDown, CalendarDays, ClipboardSignature, Columns3, Grip,
+  jsx,
+  jsxs,
+  Fragment } from 'react/jsx-runtime';
+import { AnimatePresence,
+  motion } from 'motion/react';
+import {
+  Plus,
+  X,
+  Search,
+  Download,
+  Settings,
+  LayoutGrid,
+  List,
+  Calendar,
+  Check,
+  Minus,
+  Filter,
+  CalendarRange,
+  ChevronDown,
+  Eye,
+  Pencil,
+  Trash2,
+  ChevronLeft,
+  ArrowLeft,
+  ArrowRight,
+  Calculator,
+  Building2,
+  Save,
+  Printer,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  CalendarDays,
+  ClipboardSignature,
+  Grip,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { ExportDataButton } from '../ui/ExportDataButton';
 import { SearchableSelect } from '../ui/SearchableSelect';
 import { createStudioEr } from './studioEr.js';
 import { createStudioJj } from './studioJj.js';
+import {
+  loadStudioLeaves,
+  persistStudioLeave,
+  persistStudioPermission,
+  type StudioLeaveRecord,
+} from '../../lib/attendanceLeavesBridge';
 
 const s = React;
 const e = { jsx, jsxs, Fragment };
@@ -54,7 +89,7 @@ const er = createStudioEr({
   Rt: Check,
   Yt: ArrowLeft,
   Gt: ArrowRight,
-  Vh: Columns3,
+  Vh: Settings,
   yg: Grip,
   nj: [],
 });
@@ -65,7 +100,7 @@ const Jj = createStudioJj({
   je: X,
   Ee: Search,
   Ts: Download,
-  ds: Settings2,
+  ds: Settings,
   Ia: LayoutGrid,
   Ks: List,
   Rs: Calendar,
@@ -94,18 +129,9 @@ const Jj = createStudioJj({
   er,
 });
 
-export const DEFAULT_LEAVE_TYPES = [
-  { id: 'H1', nameAr: 'عطلة رسمية / أعياد', nameEn: 'Official Holiday', payType: 'full', customPayRate: 100, code: 'ع' },
-  { id: 'H2', nameAr: 'إجازة اعتيادية سنوية', nameEn: 'Annual Leave', payType: 'full', customPayRate: 100, code: 'س' },
-  { id: 'H3', nameAr: 'إجازة مرضية', nameEn: 'Sick Leave', payType: 'custom', customPayRate: 75, code: 'م' },
-  { id: 'H4', nameAr: 'إجازة عارضة', nameEn: 'Casual Leave', payType: 'unpaid', customPayRate: 0, code: 'ض' },
-];
-
-export const DEFAULT_PERMIT_TYPES = [
-  { id: 'P1', nameAr: 'إذن انصراف مبكر شخصي', nameEn: 'Early Departure (Personal)', payType: 'unpaid', customPayRate: 0 },
-  { id: 'P2', nameAr: 'إذن حضور متأخر', nameEn: 'Late Arrival Permit', payType: 'unpaid', customPayRate: 0 },
-  { id: 'P3', nameAr: 'إذن مأمورية عمل', nameEn: 'Work Errand Permit', payType: 'paid', customPayRate: 100 },
-];
+/** No mock catalogs — only DB/API-backed types from parent. */
+export const DEFAULT_LEAVE_TYPES: any[] = [];
+export const DEFAULT_PERMIT_TYPES: any[] = [];
 
 type Props = {
   lang: 'en' | 'ar';
@@ -115,13 +141,123 @@ type Props = {
   triggerToast?: (msg: string) => void;
 };
 
-export function StaffLeavesPanel({ lang, staff = [], leaveTypes, permitTypes, triggerToast }: Props) {
+function resolveLeaveTypeId(
+  leaveTypes: any[],
+  preferredId?: string,
+  preferredName?: string,
+): string {
+  if (preferredId && leaveTypes.some((t) => t.id === preferredId)) return preferredId;
+  if (preferredName) {
+    const hit = leaveTypes.find(
+      (t) => t.nameAr === preferredName || t.nameEn === preferredName || t.name === preferredName,
+    );
+    if (hit?.id) return hit.id;
+  }
+  return leaveTypes[0]?.id || '';
+}
+
+export function StaffLeavesPanel({
+  lang,
+  staff = [],
+  leaveTypes,
+  permitTypes,
+  triggerToast,
+}: Props) {
+  const types = leaveTypes ?? DEFAULT_LEAVE_TYPES;
+  const permits = permitTypes ?? DEFAULT_PERMIT_TYPES;
+  // Show UI immediately; hydrate rows in the background (no blocking loader).
+  const [initialRecords, setInitialRecords] = useState<StudioLeaveRecord[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const rows = await loadStudioLeaves();
+        if (!cancelled) setInitialRecords(rows);
+      } catch (err) {
+        console.error(err);
+        if (!cancelled) {
+          triggerToast?.(
+            lang === 'ar' ? 'تعذر تحميل الإجازات من قاعدة البيانات' : 'Failed to load leaves',
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Load once on mount — do not depend on unstable triggerToast identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const onPersistLeave = useCallback(
+    async (payload: {
+      empId: string;
+      leaveTypeId: string;
+      startDate: string;
+      endDate: string;
+      notes?: string;
+    }) => {
+      const leaveTypeId = resolveLeaveTypeId(types, payload.leaveTypeId);
+      if (!leaveTypeId) {
+        throw new Error(
+          lang === 'ar'
+            ? 'عرّف نوع إجازة أولاً من إعدادات الموظفين'
+            : 'Define a leave type first in HR settings',
+        );
+      }
+      return persistStudioLeave({
+        empId: payload.empId,
+        leaveTypeId,
+        startDate: payload.startDate,
+        endDate: payload.endDate,
+        notes: payload.notes,
+      });
+    },
+    [types, lang],
+  );
+
+  const onPersistPermission = useCallback(
+    async (payload: {
+      empId: string;
+      permissionTypeId?: string;
+      permissionLabel?: string;
+      date: string;
+      hours: string | number;
+      notes?: string;
+    }) => {
+      // Permissions persist as hourly leave rows (same Turso leave table).
+      const leaveTypeId =
+        resolveLeaveTypeId(types, payload.permissionTypeId, payload.permissionLabel) ||
+        resolveLeaveTypeId(types);
+      if (!leaveTypeId) {
+        throw new Error(
+          lang === 'ar'
+            ? 'عرّف نوع إجازة أولاً لحفظ الأذونات'
+            : 'Define a leave type first to save permissions',
+        );
+      }
+      return persistStudioPermission({
+        empId: payload.empId,
+        leaveTypeId,
+        date: payload.date,
+        hours: payload.hours,
+        notes: payload.notes,
+        permissionLabel: payload.permissionLabel,
+      });
+    },
+    [types, lang],
+  );
+
   return e.jsx(Jj, {
     lang,
     staff,
-    leaveTypes: leaveTypes && leaveTypes.length ? leaveTypes : DEFAULT_LEAVE_TYPES,
-    permitTypes: permitTypes && permitTypes.length ? permitTypes : DEFAULT_PERMIT_TYPES,
+    leaveTypes: types,
+    permitTypes: permits,
     triggerToast,
+    initialRecords,
+    onPersistLeave,
+    onPersistPermission,
   });
 }
 

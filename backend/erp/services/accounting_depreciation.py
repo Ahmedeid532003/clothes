@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from erp.db import erp_alias
+
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
@@ -12,7 +14,7 @@ from erp.accounting_models import DepreciationEntry, FixedAsset, JournalEntry, J
 from erp.services import catalog as catalog_service
 from erp.services.accounting_chart import ensure_default_chart
 
-_USING = "tenant"
+_USING = erp_alias()
 _QUANT = Decimal("0.01")
 
 
